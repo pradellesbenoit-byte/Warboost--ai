@@ -83,6 +83,7 @@ import {buildScanReviewGroups,serializeScanReviewGear} from "./lib/scan-review-p
 import {renderScanReviewMarkup} from "./lib/scan-review-markup.js";
 import {mergeTechnologyBranches,finalizeTechnologyReview} from "./lib/technology-scan.js";
 import {buildTechnologyAdvice} from "./lib/technology-advisor.js";
+import {technologyBranchDisplayName,localizeTechnologyAdviceText} from "./lib/technology-display.js";
 import {mergeFreshRecord,stampConfirmedRecord} from "./lib/field-freshness.js";
 import {playerAdviceInputSignature} from "./lib/player-advice-signature.js";
 import {renderKnowledgeGuidance} from "./lib/knowledge-guidance-ui.js";
@@ -2191,7 +2192,7 @@ function renderEndgameCoachDrawer(){
   const technology=`<p>${qg35Text("qg35_squad_main_type",{type_key:report.technology_route.main_type_label_key})}</p>
     <p>${report.technology_route.mastery_pct===null?qg35Text("qg35_mastery_unknown"):qg35Text(report.technology_route.mastery_type_confirmed?"qg35_mastery_known":"qg35_mastery_untyped",{value:report.technology_route.mastery_pct})}</p>
     ${report.technology_route.next_research
-      ?`<p>${qg35Text("qg35_next_technology")}: <b>${esc(report.technology_route.next_research.name)}</b> · ${qg35Text("qg35_source_label")}: ${esc(report.technology_route.next_research.source)}</p>`
+      ?`<p>${qg35Text("qg35_next_technology")}: <b>${esc(technologyBranchDisplayName(null,report.technology_route.next_research.name,lang))}</b> · ${qg35Text("qg35_source_label")}: ${esc(report.technology_route.next_research.source)}</p>`
       :`<p>${qg35Text("qg35_next_tech_unknown")}</p>`}
     ${report.technology_route.known_fields.length?`<ul class="qg35FactList">${report.technology_route.known_fields.map(item=>`<li>${qg35Text(`qg35_tech_${item.key}`)}: ${qg35Value(item.value)}%</li>`).join("")}</ul>`:`<p class="qg35NoData">${qg35Text("qg35_missing_technology")}</p>`}`;
   const heroWeaponDetail=`${heroRows}<p>${qg35Text(report.heroes_weapons.status_key)}</p>`;
@@ -2545,10 +2546,10 @@ function renderTechnologyAdvicePanel(advice){
   const panel=$("#proTechnologyAdvice");if(!panel)return;
   if(!advice){panel.classList.add("hidden");panel.replaceChildren();return}
   const objective=String(advice.context?.objective||"auto"),objectiveLabel=adaptiveObjectiveLabel(objective);
-  const branchCard=(branch,rank)=>`<article class="techAdviceCard"><div class="techAdviceHead"><b>${esc(branch.name)}</b><span>${rank?`${esc(t("technology_advice_priority"))} ${rank} · ${esc(branch.percent)}%`:`${esc(branch.percent)}%`}</span></div><p>${esc(t(branch.reason_key||"technology_advice_reason_general",{goal:objectiveLabel}))}</p></article>`;
+  const branchCard=(branch,rank)=>`<article class="techAdviceCard"><div class="techAdviceHead"><b>${esc(technologyBranchDisplayName(branch.key,branch.name,lang))}</b><span>${rank?`${esc(t("technology_advice_priority"))} ${rank} · ${esc(branch.percent)}%`:`${esc(branch.percent)}%`}</span></div><p>${esc(localizeTechnologyAdviceText(t(branch.reason_key||"technology_advice_reason_general",{goal:objectiveLabel}),lang))}</p></article>`;
   const primary=advice.main?branchCard(advice.main,1):"";
   const next=(advice.next||[]).map((branch,index)=>branchCard(branch,index+2)).join("");
-  const locked=(advice.locked||[]).length?`<div class="techAdviceLocked"><h4>${esc(t("technology_advice_locked"))}</h4><ul>${advice.locked.map(branch=>`<li><b>${esc(branch.name)}</b> — ${esc(branch.prerequisite?t("technology_advice_locked_requirement",{requirement:branch.prerequisite}):t("technology_advice_locked_unknown"))}</li>`).join("")}</ul></div>`:"";
+  const locked=(advice.locked||[]).length?`<div class="techAdviceLocked"><h4>${esc(t("technology_advice_locked"))}</h4><ul>${advice.locked.map(branch=>`<li><b>${esc(technologyBranchDisplayName(branch.key,branch.name,lang))}</b> — ${esc(localizeTechnologyAdviceText(branch.prerequisite?t("technology_advice_locked_requirement",{requirement:branch.prerequisite}):t("technology_advice_locked_unknown"),lang))}</li>`).join("")}</ul></div>`:"";
   const notice=advice.status==="separate_path"?t(advice.path_key||"technology_advice_t11_route"):
     advice.status==="no_data"?t("technology_advice_no_data"):advice.status==="no_action"?t("technology_advice_no_action"):"";
   const preserve=advice.preserve_key?`<p class="techAdviceNotice">${esc(t(advice.preserve_key))}</p>`:"";

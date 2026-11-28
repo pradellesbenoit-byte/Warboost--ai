@@ -5,6 +5,8 @@ import {sanitizeTechnologyCards,mergeTechnologyBranches,finalizeTechnologyReview
 import {createScanReviewDraft,applyScanReviewEdits,scanReviewEntries} from "../lib/scan-review.js";
 import {buildScanReviewGroups} from "../lib/scan-review-presentation.js";
 import {buildTechnologyAdvice} from "../lib/technology-advisor.js";
+import {technologyBranchDisplayName,localizeTechnologyAdviceText} from "../lib/technology-display.js";
+import {buildAdaptiveContext,technologyOpportunity} from "../lib/adaptive-context.js";
 import {normalizeState} from "../lib/normalize.js";
 import {translator} from "../i18n.js";
 import technologyI18nWest from "../lib/technology-i18n-west.js";
@@ -129,6 +131,31 @@ test("growth recommendations use goal and stage rather than completion-percent o
   assert.equal(advice.main.key,"development");
   assert.equal(advice.main.percent,98);
   assert.equal(advice.main.reason_key,"technology_advice_reason_foundation");
+});
+
+test("Siege to Seize is a display-only French label and remains English for English users",()=>{
+  const advice=buildTechnologyAdvice(stateWith("pvp",{
+    siege_to_seize:techBranch("siege_to_seize",60,{name:"Siege to Seize"}),
+    development:techBranch("development",20)
+  }));
+  assert.equal(advice.main.key,"siege_to_seize");
+  assert.equal(advice.main.name,"Siege to Seize","canonical/source name remains unchanged");
+  assert.equal(advice.main.score,undefined,"the display mapping does not introduce or change scoring");
+  assert.equal(technologyBranchDisplayName(advice.main.key,advice.main.name,"fr"),"Siège et conquête");
+  assert.equal(technologyBranchDisplayName(advice.main.key,advice.main.name,"en-US"),"Siege to Seize");
+  assert.equal(technologyBranchDisplayName(advice.main.key,"Assiéger pour Saisir","en-GB"),"Siege to Seize");
+  assert.equal(technologyBranchDisplayName(advice.main.key,"Assiéger pour Saisir","es"),"Assiéger pour Saisir","other supported language output is preserved");
+  assert.equal(localizeTechnologyAdviceText("Avancer Siege to Seize","fr"),"Avancer Siège et conquête");
+  assert.equal(localizeTechnologyAdviceText("Advance Siège et conquête","en-US"),"Advance Siege to Seize");
+  assert.equal(localizeTechnologyAdviceText("Siege to Seize","es"),"Siege to Seize");
+  assert.equal(translator("fr")("qg35_tech_siege_to_seize_pct"),"Siège et conquête");
+  const state={player_context:{objective:"pvp"},technology:{branches:{
+    siege_to_seize:{name:"Siege to Seize",state:"percent",percent:60,updated_at:"2026-09-30T10:00:00.000Z"}
+  }}};
+  const opportunity=locale=>technologyOpportunity(state,buildAdaptiveContext(state,{locale}));
+  assert.equal(opportunity("fr").label,"Siège et conquête","server-generated recommendation copy receives the French display label");
+  assert.equal(opportunity("en-US").label,"Siege to Seize");
+  assert.equal(opportunity("es").label,"Siege to Seize","other locales keep their existing label");
 });
 
 test("season progression and Oil Era availability change the ranked branch",()=>{

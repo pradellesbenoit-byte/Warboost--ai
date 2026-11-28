@@ -1,5 +1,6 @@
 import {buildHqProgressionIntel} from "../lib/hq-progression-reference.js";
 import {buildTechnologyAdvice} from "../lib/technology-advisor.js";
+import {technologyBranchDisplayName} from "../lib/technology-display.js";
 import {roleAwareGearAdvice} from "../lib/ai-advice-reliability.js";
 import {loadKnowledge} from "./_knowledge.js";
 import {scopedDiagnosticState,buildKnowledgeGuidance} from "../lib/knowledge-guidance.js";
@@ -1415,7 +1416,7 @@ function season6AwakeningContext(state,locale,player){
   if(best?.hero)text=tx.action(best.hero);
   if(formation>=20)text=`${text} ${tx.mono(formation)}`.trim();
   else if(formation<20&&!measuredHybrid)text=`${text} ${tx.hybrid}`.trim();
-  return {active:true,title:tx.title,target:best?.hero||null,decision_value_index:best?.decision_value_index??null,text,formation_bonus_pct:formation,main_type:player?.composition?.main_type||null,tech_priority:tech?{key:tech.key,label:tech.label,pct:tech.pct,score:tech.score}:null,awakening_swap:s6.awakening_swap||null,exact_power_projection:false,model:"relative-decision-value-only"};
+  return {active:true,title:tx.title,target:best?.hero||null,decision_value_index:best?.decision_value_index??null,text,formation_bonus_pct:formation,main_type:player?.composition?.main_type||null,tech_priority:tech?{key:tech.key,label:technologyBranchDisplayName(tech.key,tech.label,locale),pct:tech.pct,score:tech.score}:null,awakening_swap:s6.awakening_swap||null,exact_power_projection:false,model:"relative-decision-value-only"};
 }
 function staleSeasonRefreshText(lang,name){
   const title=name?`${name}: `:"";

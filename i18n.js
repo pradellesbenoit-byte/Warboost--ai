@@ -2463,7 +2463,7 @@ const QG35_FR={
   qg35_mastery_untyped:"Une valeur de maîtrise est enregistrée ({value}%), mais elle n’est reliée à aucun type de troupes.",
   qg35_next_technology:"Recherche suivante enregistrée",qg35_next_tech_unknown:"Aucune recherche suivante précise n’est enregistrée; scanne le Centre Technologie avant de choisir un nœud.",
   qg35_source_label:"Source",qg35_tech_type_mastery_pct:"Maîtrise du type",qg35_tech_hero_tech_pct:"Technologie des héros",
-  qg35_tech_siege_to_seize_pct:"Siège à conquête",qg35_tech_defensive_fortification_pct:"Fortification défensive",
+  qg35_tech_siege_to_seize_pct:"Siège et conquête",qg35_tech_defensive_fortification_pct:"Fortification défensive",
   qg35_tech_tactical_weapon_pct:"Arme tactique",
   qg35_next_hero_tier_unknown:"Aucun palier ou effet enregistré ne permet d’identifier le prochain palier d’un héros ou d’une arme exclusive.",
   qg35_drone_level_label:"Niveau du Drone",qg35_drone_power_label:"Puissance du Drone",
