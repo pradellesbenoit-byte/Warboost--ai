@@ -14,6 +14,7 @@ function isUnpublishedDraft(html){
 }
 await rm(out,{recursive:true,force:true});
 await mkdir(out,{recursive:true});
+for(const file of ["robots.txt","sitemap.xml"])await cp(file,`${out}/${file}`);
 const publishedPages=[],excludedDraftPages=[];
 for(const file of pages){
   if(isUnpublishedDraft(await readFile(file,"utf8"))){excludedDraftPages.push(file);continue}
