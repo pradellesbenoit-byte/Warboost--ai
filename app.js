@@ -2561,7 +2561,18 @@ function renderTechnologyAdvicePanel(advice){
     ?(["fr","en"].includes(s7.copy_locale)?s7.domains?.find(row=>row.id==="combat_plans")?.guidance:t("technology_advice_rank_note"))
     :s7?.refresh_required?t("season_unknown_note"):"";
   const s7Notice=s7Tech?`<p class="techAdviceNotice">${esc(s7Tech)}</p>`:"";
-  panel.innerHTML=`<div class="techAdviceTitle"><h3>${esc(t("technology_advice_title"))}</h3><span class="pill">${esc(objectiveLabel)}</span></div><p class="techAdviceIntro">${esc(t("technology_advice_intro"))}</p>${notice?`<p class="techAdviceNotice">${esc(notice)}</p>`:""}${primary?`<h4>${esc(t("technology_advice_priority"))}</h4>${primary}`:""}${next?`<h4>${esc(t("technology_advice_next"))}</h4><div class="techAdviceGrid">${next}</div>`:""}${preserve}${typeUnknown}${locked}${s7Notice}<p class="techAdviceDisclaimer">${esc(t("technology_advice_rank_note"))}</p><div class="techAdviceSources"><b>${esc(t("technology_advice_source"))}</b><br>${sources}</div>`;
+  const tactical=advice.tactical_weapon_guidance;
+  const tacticalWeapon=tactical?`<section class="techAdviceNotice tacticalWeaponGuidance">
+    <b>${esc(t("tactical_weapon_guidance_title"))}</b>
+    <p>${esc(t(tactical.stage_key,{total:tactical.total??"",gap:tactical.gap_to_180??"",level:tactical.tech_center_level??""}))}</p>
+    <p>${esc(t(tactical.total===null?"tactical_weapon_guidance_total_unknown":"tactical_weapon_guidance_total",{total:tactical.total??"",count:tactical.confirmed_specialization_count}))}</p>
+    <p>${esc(t(tactical.tech_center_level_known?"tactical_weapon_guidance_center_known":"tactical_weapon_guidance_center_unknown",{level:tactical.tech_center_level??""}))}</p>
+    <p>${esc(t("tactical_weapon_guidance_caution"))}</p>
+    <details><summary>${esc(t("tactical_weapon_guidance_sources",{date:tactical.checked_on}))}</summary>
+      <div class="techAdviceSources">${(tactical.sources||[]).map(source=>`<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a>${source.kind==="community_anecdote"?` <small>${esc(t("tactical_weapon_guidance_anecdote"))}</small>`:""}`).join("<br>")}</div>
+    </details>
+  </section>`:"";
+  panel.innerHTML=`<div class="techAdviceTitle"><h3>${esc(t("technology_advice_title"))}</h3><span class="pill">${esc(objectiveLabel)}</span></div><p class="techAdviceIntro">${esc(t("technology_advice_intro"))}</p>${notice?`<p class="techAdviceNotice">${esc(notice)}</p>`:""}${primary?`<h4>${esc(t("technology_advice_priority"))}</h4>${primary}`:""}${next?`<h4>${esc(t("technology_advice_next"))}</h4><div class="techAdviceGrid">${next}</div>`:""}${preserve}${typeUnknown}${locked}${s7Notice}${tacticalWeapon}<p class="techAdviceDisclaimer">${esc(t("technology_advice_rank_note"))}</p><div class="techAdviceSources"><b>${esc(t("technology_advice_source"))}</b><br>${sources}</div>`;
   panel.classList.remove("hidden");
 }
 

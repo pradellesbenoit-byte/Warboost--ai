@@ -522,7 +522,20 @@ const TECH_ADVICE_EN={
   technology_advice_reason_vs_now:"The visible timing is VS Day 3; research can support this VS cycle.",
   technology_advice_reason_vs:"Relevant to the VS goal; wait for the recommended timing.",
   technology_advice_main_type_unknown:"Your main troop type is not confirmed, so troop specialization is not ranked.",
-  technology_advice_rank_note:"Priorities use your stage and goal, not a sort by completion percentage."
+  technology_advice_rank_note:"Priorities use your stage and goal, not a sort by completion percentage.",
+  tactical_weapon_guidance_title:"Tactical Weapon · conditional path",
+  tactical_weapon_guidance_data_unknown:"The Tactical Weapon tree starts at Tech Center 33. Its unlock thresholds use all three confirmed Tank, Aircraft and Missile specialization values; unknown, locked or stale values do not count.",
+  tactical_weapon_guidance_center_below_33:"The confirmed Tech Center level is {level}, below the community-reported level 33 entry point. Tactical Weapon research is not yet available.",
+  tactical_weapon_guidance_below_180:"The three confirmed specialization branches total {total}%: {gap}% remains to the community-reported 180% entry threshold. Choose a direction from your primary and secondary squads and goal; do not invest in a third branch just because it is lowest.",
+  tactical_weapon_guidance_180_299:"At {total}% confirmed specialization, the first Tactical Weapon nodes may be available only if the Tech Center is at least 33 and each node's prerequisites are met. Phase III has a later 300% threshold; weigh hero or Drone needs against your verified badge stock.",
+  tactical_weapon_guidance_300_plus:"At {total}% confirmed specialization, some Phase III nodes may be available, subject to the individual Tech Center 34/35 gates and earlier node prerequisites. Verify each node in game.",
+  tactical_weapon_guidance_total_unknown:"A confirmed total needs fresh values for all three specializations ({count}/3 currently usable). A confirmed 0% is valid; missing, locked, unreviewed or stale values are not treated as zero.",
+  tactical_weapon_guidance_total:"Confirmed Tank + Aircraft + Missile specialization total: {total}%.",
+  tactical_weapon_guidance_center_unknown:"WarBoost has no confirmed Tech Center level for this profile. HQ level is not a substitute, so unlock availability cannot be concluded from HQ alone.",
+  tactical_weapon_guidance_center_known:"Confirmed Tech Center level: {level}. Individual node requirements still need to be checked in game.",
+  tactical_weapon_guidance_caution:"These are cautious community references, not official rules. Check current in-game requirements, badge stock and costs before investing; no exact costs or power gains are inferred. Tactical Weapon is separate from Siege to Seize, hero Exclusive Weapons and the T11 Armament Institute.",
+  tactical_weapon_guidance_sources:"Community references checked {date}",
+  tactical_weapon_guidance_anecdote:"Anecdotal discussion; not used to set unlock thresholds."
 };
 const TECH_ADVICE_FR={
   scan_technology:"Centre Technologie",scan_technology_help:"Sélectionne une ou plusieurs captures du Centre Technologie. Les cartes qui se chevauchent sont dédoublonnées; les lectures incertaines ou contradictoires restent à vérifier.",
@@ -549,7 +562,20 @@ const TECH_ADVICE_FR={
   technology_advice_reason_vs_now:"Le moment visible est le jour 3 du VS; la recherche peut servir ce cycle.",
   technology_advice_reason_vs:"Pertinent pour l’objectif VS; attends le moment recommandé.",
   technology_advice_main_type_unknown:"Le type de troupes principal n’est pas confirmé; aucune spécialisation de troupes n’est classée.",
-  technology_advice_rank_note:"Les priorités tiennent compte de l’étape et de l’objectif, pas d’un tri par pourcentage terminé."
+  technology_advice_rank_note:"Les priorités tiennent compte de l’étape et de l’objectif, pas d’un tri par pourcentage terminé.",
+  tactical_weapon_guidance_title:"Arme Tactique · parcours conditionnel",
+  tactical_weapon_guidance_data_unknown:"L’arbre Arme Tactique commence au Centre Technologie 33. Le seuil d’accès prend en compte les trois valeurs confirmées Tank, Avion et Missile; une valeur inconnue, verrouillée ou ancienne ne compte pas.",
+  tactical_weapon_guidance_center_below_33:"Le niveau confirmé du Centre Technologie est {level}, sous le niveau 33 indiqué par les sources communautaires. La recherche Arme Tactique n’est pas encore accessible.",
+  tactical_weapon_guidance_below_180:"Les trois spécialisations confirmées totalisent {total} % : il manque {gap} % au seuil d’entrée communautaire de 180 %. Choisis selon tes escouades principale et secondaire et ton objectif; ne monte pas une troisième branche uniquement parce qu’elle est la plus basse.",
+  tactical_weapon_guidance_180_299:"À {total} % de spécialisations confirmées, les premiers nœuds Arme Tactique peuvent être accessibles uniquement avec un Centre Technologie au moins niveau 33 et leurs prérequis remplis. La phase III a un seuil ultérieur de 300 %; compare les besoins des héros ou du Drone à ton stock confirmé de badges.",
+  tactical_weapon_guidance_300_plus:"À {total} % de spécialisations confirmées, certains nœuds de phase III peuvent devenir accessibles, sous réserve des seuils individuels du Centre Technologie 34/35 et des nœuds précédents. Vérifie chaque nœud en jeu.",
+  tactical_weapon_guidance_total_unknown:"Un total confirmé exige des valeurs récentes pour les trois spécialisations ({count}/3 utilisables). Un 0 % confirmé est valide; les valeurs manquantes, verrouillées, non vérifiées ou anciennes ne sont pas assimilées à zéro.",
+  tactical_weapon_guidance_total:"Total confirmé Tank + Avion + Missile : {total} %.",
+  tactical_weapon_guidance_center_unknown:"Le niveau du Centre Technologie n’est pas confirmé dans ce profil. Le niveau du QG ne le remplace pas; WarBoost ne peut donc pas conclure que l’arbre est accessible.",
+  tactical_weapon_guidance_center_known:"Niveau confirmé du Centre Technologie : {level}. Les prérequis de chaque nœud restent à vérifier en jeu.",
+  tactical_weapon_guidance_caution:"Ces repères communautaires restent prudents et non officiels. Vérifie les prérequis, le stock de badges et les coûts dans le jeu avant d’investir; aucun coût ni gain de puissance exact n’est déduit. Arme Tactique est distincte de Siège et conquête, des armes exclusives de héros et de l’Institut d’Armement T11.",
+  tactical_weapon_guidance_sources:"Références communautaires vérifiées le {date}",
+  tactical_weapon_guidance_anecdote:"Discussion anecdotique, non utilisée pour fixer les seuils."
 };
 Object.assign(EN,TECH_ADVICE_EN);Object.assign(EN_GB,TECH_ADVICE_EN);Object.assign(EN_US,TECH_ADVICE_EN);Object.assign(FR,TECH_ADVICE_FR);
 const TECHNOLOGY_REVIEW_TEXT={
