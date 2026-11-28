@@ -94,6 +94,144 @@ export function hydrateHeroFromMemory(state,raw={}){
   }
   out.name=name;return out;
 }
+const CONFIRMED_HERO_MEMORY_SOURCES=new Set(["confirmed_scan","confirmed_manual","owner_confirmed_scan","lastwar_scan_confirmed","owner_confirmed","manual","explicit_confirmation"]);
+const HERO_MEMORY_DETAIL_FIELDS=["level","stars","power","exclusive","gear","awakening"];
+function namedHero(value){
+  const name=canonicalHeroName(value);
+  return name&&!/^(hero|héros)\s*\d+$/i.test(name)?name:"";
+}
+function memoryFieldConfirmed(record,field,kind){
+  const source=String(record?.field_source?.[field]||record?.source||"");
+  return CONFIRMED_HERO_MEMORY_SOURCES.has(source)||
+    (field==="exclusive"&&source==="exclusive_weapon")||
+    (kind==="weapon"&&field==="level"&&source==="exclusive_weapon");
+}
+function memoryRowBelongsToPlayer(record,{ownerId=null,playerId=null}={}){
+  for(const key of ["owner_id","user_id","account_id","beta_user_id"]){
+    const value=record?.[key];
+    if(value!=null&&value!==""){
+      if(!ownerId||String(value)!==String(ownerId))return false;
+    }
+  }
+  if(record?.player_id!=null&&record.player_id!==""){
+    if(!playerId||String(record.player_id)!==String(playerId))return false;
+  }
+  return true;
+}
+function confirmedMemoryRows(rows,{names,nameField,kind,ownerId,playerId}={}){
+  const allow=new Set((names||[]).map(heroKey).filter(Boolean));
+  const out=[];
+  for(const record of Array.isArray(rows)?rows:[]){
+    const name=namedHero(record?.[nameField]||record?.name);
+    if(!name||!allow.has(heroKey(name))||!memoryRowBelongsToPlayer(record,{ownerId,playerId}))continue;
+    const kept={...record,[nameField]:name};
+    let found=false;
+    for(const field of HERO_MEMORY_DETAIL_FIELDS){
+      if(record[field]===null||record[field]===undefined||record[field]===""||!memoryFieldConfirmed(record,field,kind))delete kept[field];
+      else found=true;
+    }
+    if(kind==="weapon"){
+      const level=Number(record.level);
+      if(!Number.isFinite(level))delete kept.level;
+      else found=true;
+      delete kept.power;
+    }
+    if(!found)continue;
+    kept.field_source={...(record.field_source||{})};
+    kept.field_updated_at={...(record.field_updated_at||{})};
+    out.push(kept);
+  }
+  return out;
+}
+function squadReviewContextFor(input={},id=1){
+  const rows=(Array.isArray(input?.squads)?input.squads:[]).filter(row=>Number(row?.id)===Number(id));
+  const raw=rows.length===1?rows[0]:rows.length?{}:
+    (input?.squads?.[Number(id)-1]?.id==null?input.squads?.[Number(id)-1]:{});
+  const composition=confirmedCompositionForSquad(raw||{},id);
+  const rawHeroes=Array.isArray(raw?.heroes)?raw.heroes:[];
+  const names=(composition||rawHeroes.map(hero=>hero?.name||hero?.hero_name||"")).map(namedHero);
+  const present=names.map((name,index)=>({name,index})).filter(row=>row.name);
+  const uniqueNames=new Set(present.map(row=>heroKey(row.name)));
+  const conflict=raw?.composition_conflict&&typeof raw.composition_conflict==="object"?raw.composition_conflict:{};
+  const pendingName=Array.isArray(conflict.scan_pending)&&conflict.scan_pending.some(item=>item?.field==="name");
+  const confirmedAt=raw?.composition_confirmed_at||raw?.last_confirmed_scan_at||null;
+  const changedAt=Date.parse(raw?.composition_changed_at||"");
+  const confirmationTime=Date.parse(raw?.composition_confirmed_at||"");
+  const changedAfterConfirmation=Number.isFinite(changedAt)&&Number.isFinite(confirmationTime)&&changedAt>confirmationTime;
+  const duplicateIdentities=uniqueNames.size<present.length;
+  const activeConflict=rows.length>1||conflict.status==="needs_verification"||pendingName||changedAfterConfirmation||duplicateIdentities;
+  const freshness=composition?freshnessInfo(confirmedAt,"player","en"):null;
+  const staleComposition=Boolean(composition&&freshness?.status==="stale");
+  const legacyNeedsRescan=Boolean(raw?.needs_rescan===true&&composition&&!activeConflict&&!staleComposition);
+  const missingSlots=Array.from({length:5},(_,index)=>index+1).filter(slot=>!names[slot-1]);
+  return {id:Number(id),identityConfirmed:Boolean(composition),identifiedCount:uniqueNames.size,identifiedNames:[...uniqueNames],
+    missingSlots,activeConflict,conflictStatus:activeConflict?(pendingName?"pending_identity":conflict.status||"composition_changed"):null,
+    confirmedAt,staleComposition,freshness,legacyNeedsRescan,needsRescan:raw?.needs_rescan===true,
+    duplicateSquadRows:rows.length>1,composition};
+}
+export function buildScopedPlayerAdviceState(input={},requested=1,ownerId=null){
+  const scoped=scopedDiagnosticState(input,requested),state=scoped.state;
+  const review=squadReviewContextFor(input,scoped.id);
+  if(review.legacyNeedsRescan){
+    const index=(state.squads||[]).findIndex(row=>Number(row?.id)===scoped.id);
+    if(index>=0)state.squads[index]={...state.squads[index],needs_rescan:false};
+  }
+  const names=scoped.identityConfirmed&&!review.activeConflict?scoped.squad.heroes.map(hero=>hero.name).filter(Boolean):[];
+  if(names.length){
+    const identity={ownerId,playerId:input?.player_id||input?.player?.player_id||null};
+    state.hero_profiles=confirmedMemoryRows(input?.hero_profiles,{...identity,names,nameField:"hero_name",kind:"profile"});
+    state.hero_progression=confirmedMemoryRows(input?.hero_progression,{...identity,names,nameField:"hero_name",kind:"progression"});
+    state.exclusive_weapons=confirmedMemoryRows(input?.exclusive_weapons,{...identity,names,nameField:"hero_name",kind:"weapon"});
+  }
+  return {state:resolveDiagnosticState(state),reviewContext:review};
+}
+function squadReviewCopy(lang){
+  const fr=lang==="fr";
+  return fr?{
+    incomplete:(n,slots)=>`Composition incomplète : ${n}/5 héros identifiés${slots.length?` ; emplacements à confirmer : ${slots.join(", ")}`:""}. Confirme uniquement les identités manquantes dans la revue du scan.`,
+    unconfirmed:"Cinq noms sont présents, mais la composition n’a pas de confirmation explicite. Vérifie les cinq identités avant les conseils complets.",
+    conflict:"Un conflit actuel touche l’identité ou la composition de cette escouade. Vérifie les noms signalés dans la revue avant de suivre les priorités.",
+    stale:f=>`La composition confirmée est ancienne (${f?.label||"date à actualiser"}). Actualise l’escouade avant d’utiliser un classement complet.`,
+    fieldLabels:{level:"niveau",stars:"étoiles",power:"puissance",exclusive:"arme exclusive (EX)",gear:"équipement"},
+    missing:(rows)=>`Détails non confirmés — ${rows.join(" ; ")}. Aucun rescannage complet n’est requis pour ces seuls détails ; confirme uniquement ceux utiles et visibles.`,
+    aged:(rows)=>`Détails anciens à revérifier — ${rows.join(" ; ")}. Les achats restent bloqués tant que les données concernées ne sont pas actualisées.`
+  }:{
+    incomplete:(n,slots)=>`Incomplete composition: ${n}/5 heroes identified${slots.length?`; slots to confirm: ${slots.join(", ")}`:""}. Confirm only the missing identities in scan review.`,
+    unconfirmed:"Five names are present, but the composition has no explicit confirmation. Verify all five identities before relying on full-squad advice.",
+    conflict:"A current identity or composition conflict affects this squad. Review the flagged names before following its priorities.",
+    stale:f=>`The confirmed composition is old (${f?.label||"date needs refresh"}). Refresh the squad before relying on a full ranking.`,
+    fieldLabels:{level:"level",stars:"stars",power:"power",exclusive:"exclusive weapon (EX)",gear:"gear"},
+    missing:(rows)=>`Unconfirmed details — ${rows.join("; ")}. These details alone do not require a full rescan; confirm only what is useful and visible.`,
+    aged:(rows)=>`Older details to recheck — ${rows.join("; ")}. Purchases remain blocked until the affected data is refreshed.`
+  };
+}
+function squadDetailsForNotice(heroes,lang){
+  const copy=squadReviewCopy(lang),missing=[],aged=[];
+  for(const {h} of heroes){
+    const name=namedHero(h?.name);if(!name)continue;
+    const absent=[],old=[];
+    for(const field of ["level","stars","power","exclusive","gear"]){
+      const value=field==="exclusive"?metric(h?.exclusive):field==="gear"?gearMetric(h?.gear):num(h?.[field]);
+      if(value===null||(field==="power"&&value<=0)){absent.push(copy.fieldLabels[field]);continue;}
+      const at=h?.field_updated_at?.[field]||h?.updated_at||null;
+      if(freshnessInfo(at,"player",lang).status==="stale")old.push(copy.fieldLabels[field]);
+    }
+    if(absent.length)missing.push(`${name}: ${absent.join(", ")}`);
+    if(old.length)aged.push(`${name}: ${old.join(", ")}`);
+  }
+  return {missing,aged};
+}
+function squadNotice(review,details,lang){
+  const copy=squadReviewCopy(lang),parts=[];
+  if(review?.activeConflict)parts.push(copy.conflict);
+  else if(review?.staleComposition)parts.push(copy.stale(review.freshness));
+  else if(review&&!review.identityConfirmed){
+    parts.push(review.identifiedCount>=5?copy.unconfirmed:copy.incomplete(review.identifiedCount,review.missingSlots));
+  }
+  if(details?.missing?.length)parts.push(copy.missing(details.missing));
+  if(details?.aged?.length)parts.push(copy.aged(details.aged));
+  return parts.join(" ");
+}
 function heroMemoryUpdatedAt(state,name,fallback=null){
   return latestIso(heroWeaponByName(state,name)?.updated_at,heroProgressionByName(state,name)?.updated_at,heroProfileByName(state,name)?.updated_at,fallback);
 }
@@ -162,9 +300,15 @@ const T={
 function heroName(h,i,lang){const n=canonicalHeroName(h?.name);if(n&&!/^(hero|héros)\s*\d+$/i.test(n))return n;return lang==="fr"?`Héros ${i+1}`:lang==="es"?`Héroe ${i+1}`:lang==="de"?`Held ${i+1}`:lang==="ja"?`英雄${i+1}`:lang==="zh"?`英雄${i+1}`:lang==="ar"?`البطل ${i+1}`:`Hero ${i+1}`}
 function squadName(s,i,lang){return lang==="fr"?`Escouade ${i+1}`:lang==="es"?`Escuadrón ${i+1}`:lang==="de"?`Trupp ${i+1}`:lang==="ja"?`部隊 ${i+1}`:lang==="zh"?`队伍 ${i+1}`:lang==="ar"?`الفريق ${i+1}`:`Squad ${i+1}`}
 function heroDetailCoverage(sq){
-  const hs=(sq?.heroes||[]).filter(heroConfigured);if(!hs.length)return 0;
+  const hs=(sq?.heroes||[]).filter(h=>namedHero(h?.name));if(!hs.length)return 0;
   let fields=0,total=hs.length*5;
-  hs.forEach(h=>{if(num(h?.level)!==null)fields++;if(num(h?.stars)!==null)fields++;if(num(h?.power)!==null)fields++;if(cleanName(h?.exclusive))fields++;if(cleanName(h?.gear))fields++});
+  hs.forEach(h=>{
+    if(num(h?.level)!==null)fields++;
+    if(num(h?.stars)!==null)fields++;
+    if(num(h?.power)!==null&&num(h?.power)>0)fields++;
+    if(metric(h?.exclusive)!==null)fields++;
+    if(gearMetric(h?.gear)!==null)fields++;
+  });
   return Math.round(fields/total*100);
 }
 function hasRecordedDroneDetail(value){return Array.isArray(value)?value.length>0:value&&typeof value==="object"?Object.keys(value).length>0:value!==null&&value!==undefined&&value!==""}
@@ -462,14 +606,18 @@ function avoidNowText(lang,mainName,topKinds){
   return out.slice(0,3);
 }
 
-function buildPlayerAnalysis(state,locale){
+function buildPlayerAnalysis(state,locale,reviewOverride=null){
   const lang=localePack(locale),p=T[lang],loc=String(locale||"en-GB");
   const season7Guidance=buildSeason7Guidance(state,locale);
-  const squads=Array.from({length:4},(_,i)=>state?.squads?.[i]||{id:i+1,heroes:[]});
+  const rawSquads=Array.from({length:4},(_,i)=>state?.squads?.[i]||{id:i+1,heroes:[]});
+  const reviewBySquad=rawSquads.map((s,i)=>reviewOverride?.id===i+1?reviewOverride:squadReviewContextFor({squads:[s]},i+1));
+  const squads=rawSquads.map((s,i)=>reviewBySquad[i]?.legacyNeedsRescan?{...s,needs_rescan:false}:s);
+  state={...(state||{}),squads};
   const configured=squads.map((s,i)=>({s,i})).filter(x=>squadConfigured(x.s));
   if(!configured.length)return {summary:p.noSquad,confidence:0,confidence_label:p.confidence(0),priorities:[],squads:squads.map((s,i)=>({id:i+1,name:squadName(s,i,lang),power:null,status:i===3?optionalSquadStatus(lang):p.squadStatusMissing,data_quality:0,gap_to_main:null,optional:i===3})),focus_squad:null,season7_guidance:season7Guidance};
   const selected=selectPrimarySquad({squads});
   const main=selected||configured[0],mainPower=num(main.s.power),mainName=squadName(main.s,main.i,lang);
+  const mainReview=reviewOverride?.id===main.i+1?reviewOverride:reviewBySquad[main.i]||squadReviewContextFor({squads:[main.s]},main.i+1);
   const strongestConfigured=[...configured].filter(x=>num(x.s.power)!==null).sort((a,b)=>num(b.s.power)-num(a.s.power))[0]||main;
   const weaponList=Array.isArray(state?.exclusive_weapons)?state.exclusive_weapons:[];
   const progressionList=Array.isArray(state?.hero_progression)?state.hero_progression:[];
@@ -481,11 +629,35 @@ function buildPlayerAnalysis(state,locale){
   // Squad slots provide identity/current visible data; hero_profiles, hero_progression and exclusive_weapons
   // restore only the SAME hero's known fields. Nothing is ever inherited from a previous slot occupant.
   const enhancedHeroes=squadHeroesForAnalysis(main.s).map(h=>hydrateHeroFromMemory(state,h));
-  const heroes=enhancedHeroes.map((h,i)=>({h,i})).filter(x=>heroConfigured(x.h));
+  const heroes=mainReview?.identityConfirmed?enhancedHeroes.map((h,i)=>({h,i})).filter(x=>namedHero(x.h?.name)):[];
   const coverage=heroDetailCoverage({...main.s,heroes:enhancedHeroes});
   const candidates=[];
-  if(heroes.length<5||coverage<60){candidates.push(candidate("scan",p.titles.scan,p.needHeroes(mainName),p.actionScan,p.freeNone,p.paidNone,mainName,99,.55,state,lang,{missing_field:"selected_squad_data",source_updated_at:main.s.updated_at||null}));}
-  else{
+  const reviewCopy=squadReviewCopy(lang);
+  if(mainReview?.activeConflict){
+    const countText=mainReview.identifiedCount<5?(lang==="fr"?` Identités présentes : ${mainReview.identifiedCount}/5.`:` Identities present: ${mainReview.identifiedCount}/5.`):"";
+    candidates.push(candidate("scan",lang==="fr"?"Vérifier la composition":"Verify composition",
+      `${reviewCopy.conflict}${countText}`,
+      lang==="fr"?"Vérifie les noms en conflit dans la revue du scan ; ne remplace pas les autres héros confirmés.":
+        "Review the conflicting names in scan review; do not replace the other confirmed heroes.",
+      p.freeNone,p.paidNone,mainName,100,.30,state,lang,{missing_field:"squad_identity_conflict",source_updated_at:main.s.updated_at||null}));
+  }else if(mainReview?.staleComposition){
+    candidates.push(candidate("scan",lang==="fr"?"Actualiser l’escouade":"Refresh squad",
+      reviewCopy.stale(mainReview.freshness),
+      lang==="fr"?"Refais ou confirme le scan de composition avant de classer les améliorations de l’escouade.":
+        "Rescan or reconfirm the composition before ranking squad upgrades.",
+      p.freeNone,p.paidNone,mainName,96,.35,state,lang,{missing_field:"stale_squad_composition",source_updated_at:mainReview.confirmedAt||null}));
+  }else if(mainReview&&!mainReview.identityConfirmed){
+    const reason=mainReview.identifiedCount>=5?reviewCopy.unconfirmed:
+      reviewCopy.incomplete(mainReview.identifiedCount,mainReview.missingSlots);
+    const action=mainReview.identifiedCount>=5
+      ?(lang==="fr"?"Confirme les cinq identités dans la revue du scan ; un nouveau scan n’est pas nécessaire si les noms sont corrects.":"Confirm all five identities in scan review; no new scan is needed if the names are correct.")
+      :(lang==="fr"?"Complète uniquement les identités manquantes dans la revue du scan, puis confirme la composition.":"Complete only the missing identities in scan review, then confirm the composition.");
+    candidates.push(candidate("scan",mainReview.identifiedCount>=5?
+      (lang==="fr"?"Confirmer l’escouade":"Confirm squad"):p.titles.scan,
+      reason,action,p.freeNone,p.paidNone,mainName,99,.55,state,lang,
+      {missing_field:"squad_identity",identified_heroes:mainReview.identifiedCount,expected_heroes:5,missing_slots:mainReview.missingSlots,source_updated_at:main.s.updated_at||null}));
+  }
+  {
     const squadType=squadTypeFromHeroes(heroes),formationBonus=formationBonusPct(enhancedHeroes),measuredHybrid=state?.season?.measured_hybrid_synergy===true,awTx=awakeningText(locale);
     const levels=heroes.map(x=>num(x.h.level)).filter(x=>x!==null), levelTarget=levels.length?Math.max(...levels):null;
     const gears=heroes.map(({h})=>gearMetric(h.gear)).filter(x=>x!==null), gearTarget=gears.length?Math.max(...gears):null;
@@ -507,21 +679,10 @@ function buildPlayerAnalysis(state,locale){
            source_updated_at:fieldUpdatedAt(h,"gear")}));
       }
     }
-    const exUnknown=heroes.map(({h,i})=>({h,i,name:heroName(h,i,lang)})).filter(x=>metric(x.h.exclusive)===null).map(x=>x.name);
-    const reliableHeroCandidates=candidates.filter(x=>["level","stars","exclusive","awakening","gear"].includes(x.kind)).length;
-    if(exUnknown.length&&reliableHeroCandidates<3&&!candidates.some(x=>x.kind==="scan")){
-      const gapText=missingExclusiveDataText(lang,mainName,exUnknown);
-      candidates.push(candidate("scan",gapText.title,gapText.reason,gapText.action,p.freeNone,p.paidNone,gapText.target,94,.22,state,lang,{missing_field:"exclusive",missing_heroes:exUnknown,source_updated_at:main.s.updated_at||null}));
-    }
     const dLevel=num(state?.drone?.level),dPower=num(state?.drone?.power_m);if(dLevel!==null||dPower!==null){const impact=dLevel===null?62:dLevel<100?84:dLevel<150?75:dLevel<200?66:58;candidates.push(candidate("drone",p.titles.drone,p.drone(dLevel,dPower!==null?fmt(dPower,loc):null),p.actionDrone,p.freeDrone,p.paidDrone,"Drone",impact,1.15,state,lang,{source_updated_at:state?.drone?.updated_at||null}));}
   }
-  const selectedEvidenceStale=heroes.some(({h})=>["level","stars","exclusive","gear"].some(key=>{
-    const value=key==="gear"?cleanName(h?.gear):key==="exclusive"?metric(h?.exclusive):num(h?.[key]);
-    return value!==null&&value!==""&&freshnessInfo(fieldUpdatedAt(h,key),"player",lang).blocks_paid;
-  }));
-  if((main.s.needs_rescan===true||selectedEvidenceStale)&&!candidates.some(x=>x.kind==="scan")){
-    candidates.push(candidate("scan",p.titles.scan,p.needHeroes(mainName),p.actionScan,p.freeNone,p.paidNone,mainName,96,.35,state,lang,{missing_field:selectedEvidenceStale?"selected_squad_stale":"selected_squad_review",source_updated_at:main.s.updated_at||null}));
-  }
+  const details=squadDetailsForNotice(heroes,lang);
+  const squadDataNotice=squadNotice(mainReview,details,lang);
   const formationBonus=formationBonusPct(enhancedHeroes),mainType=mainSquadType(enhancedHeroes);
   const adaptiveContext=buildAdaptiveContext(state,{mainType,formationBonusPct:formationBonus,locale:loc});
   const techContext=mainType?adaptiveContext:{...adaptiveContext,technology:{...adaptiveContext.technology,values:(adaptiveContext.technology?.values||[]).filter(item=>item.key!=="type_mastery_pct")}};
@@ -533,8 +694,8 @@ function buildPlayerAnalysis(state,locale){
   const exclusiveComparison=buildExclusiveComparison(enhancedHeroes,scoredCandidates,lang);
   const exclusiveLeader=unique.find(x=>x.kind==="exclusive")?.hero||unique.find(x=>x.kind==="exclusive")?.target||"#1";
   unique.forEach((x,i)=>{x.rank=i+1;if(x.kind==="exclusive"){x.comparison_note=rankAwareExclusiveWhy(exclusiveComparison,x,lang);x.action=rankedExclusiveAction(x.rank,canonicalHeroName(x.hero||x.target),canonicalHeroName(exclusiveLeader),lang)}});
-  const comparison=squads.map((s,i)=>{const power=num(s.power),configuredHere=squadConfigured(s),needsRescan=s?.needs_rescan===true,optional=i===3&&!configuredHere,isMain=i===main.i,ratio=mainPower&&power!==null?power/mainPower:null,dataQ=Math.round((configuredHere?20:0)+(power!==null?20:0)+heroDetailCoverage(s)*.6),detected=(s?.heroes||[]).filter(heroConfigured).length,complete=detected>=5;let status=optional?optionalSquadStatus(lang):p.squadStatusMissing;if(configuredHere&&!needsRescan)status=isMain?p.squadStatusMain:(ratio!==null&&ratio>=.75?p.squadStatusReady:p.squadStatusLow);if(needsRescan)status=p.squadStatusMissing;return {id:i+1,name:squadName(s,i,lang),power,power_label:power!==null?fmt(power,loc):"—",status,data_quality:Math.max(0,Math.min(needsRescan?45:100,dataQ)),gap_to_main:mainPower&&power!==null?Math.max(0,Math.round((mainPower-power)*100)/100):null,optional,needs_rescan:needsRescan,heroes_detected:detected,composition_complete:complete&&!needsRescan};});
-  const mainHeroesDetected=heroes.length,compositionComplete=mainHeroesDetected>=5;
+  const comparison=squads.map((s,i)=>{const review=reviewBySquad[i],power=num(s.power),configuredHere=squadConfigured(s),optional=i===3&&!configuredHere,needsRescan=configuredHere&&(s?.needs_rescan===true||!review?.identityConfirmed||review?.activeConflict||review?.staleComposition),isMain=i===main.i,ratio=mainPower&&power!==null?power/mainPower:null,dataQ=Math.round((configuredHere?20:0)+(power!==null?20:0)+heroDetailCoverage(s)*.6),detected=(s?.heroes||[]).filter(h=>namedHero(h?.name)).length,complete=Boolean(review?.identityConfirmed&&detected>=5&&!review?.activeConflict&&!review?.staleComposition);let status=optional?optionalSquadStatus(lang):p.squadStatusMissing;if(configuredHere&&!needsRescan)status=isMain?p.squadStatusMain:(ratio!==null&&ratio>=.75?p.squadStatusReady:p.squadStatusLow);if(needsRescan)status=p.squadStatusMissing;return {id:i+1,name:squadName(s,i,lang),power,power_label:power!==null?fmt(power,loc):"—",status,data_quality:Math.max(0,Math.min(needsRescan?45:100,dataQ)),gap_to_main:mainPower&&power!==null?Math.max(0,Math.round((mainPower-power)*100)/100):null,optional,needs_rescan:needsRescan,heroes_detected:Math.max(detected,review?.identifiedCount||0),composition_complete:complete};});
+  const mainHeroesDetected=Math.max(heroes.length,mainReview?.identifiedCount||0),compositionComplete=Boolean(mainReview?.identityConfirmed&&mainHeroesDetected>=5&&!mainReview?.activeConflict&&!mainReview?.staleComposition);
   let conf=dataConfidence(squads,state?.drone||{});if(coverage<60)conf=Math.min(conf,82);if(!compositionComplete)conf=Math.min(conf,72);if(weaponList.length)conf=Math.min(96,conf+3);conf=Math.round(conf*.85+adaptiveContext.confidence*.15);
   const top=unique[0];
   const metaTopicForKind=k=>k==="exclusive"?"exclusive":k==="gear"?"gear":k==="drone"?"drone":null;
@@ -550,12 +711,12 @@ function buildPlayerAnalysis(state,locale){
   const decisionFreshness=top?.data_freshness||freshnessInfo(main.s.updated_at||null,"player",lang);
   conf=Math.max(0,Math.min(96,conf-(decisionFreshness?.confidence_penalty||0)));
   const incompleteNote=!compositionComplete?(lang==="fr"?` Composition incomplète : ${mainHeroesDetected}/5 héros détectés, les recommandations restent prudentes.`:` Incomplete composition: ${mainHeroesDetected}/5 heroes detected; recommendations remain cautious.`):"";
-  const summary=(top?p.mainDetail(mainName,mainPower!==null?fmt(mainPower,loc):"—",top.reason):p.main(mainName,mainPower!==null?fmt(mainPower,loc):"—"))+incompleteNote+` ${droneDataNote(state,lang)}${season7Guidance.status==="active_confirmed"&&["fr","en"].includes(season7Guidance.copy_locale)?` ${season7Guidance.summary}`:""}`;
+  const summary=(top?p.mainDetail(mainName,mainPower!==null?fmt(mainPower,loc):"—",top.reason):p.main(mainName,mainPower!==null?fmt(mainPower,loc):"—"))+incompleteNote+(squadDataNotice?` ${squadDataNotice}`:"")+` ${droneDataNote(state,lang)}${season7Guidance.status==="active_confirmed"&&["fr","en"].includes(season7Guidance.copy_locale)?` ${season7Guidance.summary}`:""}`;
   const bottleneck=top?{kind:top.kind,target:top.target||null,hero:top.hero||null,next_target:top.next_target||null,resource_family:top.resource_family||resourceFamily(top.kind),severity:top.severity,impact_score:top.impact_score,roi_score:top.roi_score,marginal_value_score:top.marginal_value_score,certainty:top.certainty,condition_key:top.condition_key,timing_window:top.timing_window||null,data_freshness:top.data_freshness||null}:null;
   const decisionTrace=scoredCandidates.slice(0,6).map(x=>({kind:x.kind,target:x.target||null,hero:x.hero||null,next_target:x.next_target||null,breakpoint:x.breakpoint||null,severity:x.severity,impact_score:x.impact_score,roi_score:x.roi_score,marginal_value_score:x.marginal_value_score,context_adjustment:x.context_adjustment,certainty:x.certainty,condition_key:x.condition_key,calculated_at:x.calculated_at,relative_cost:x.relative_cost,resource_family:x.resource_family,timing_adjustment:x.timing_adjustment,timing_window:x.timing_window,evidence_ids:x.evidence_ids||[],data_freshness:x.data_freshness||null}));
   const resourcePlan=unique.map((x,i)=>({rank:i+1,resource_family:x.resource_family,target:x.target||null,spend_timing:x.timing_window?.status||"neutral",best_vs_day:x.timing_window?.best_day??null,relative_cost:x.relative_cost,marginal_value_score:x.marginal_value_score,certainty:x.certainty,condition_key:x.condition_key}));
   const activeS6=seasonIsActive(state?.season||{})&&Number(state?.season?.number)===6,reshapeValues=activeS6?enhancedHeroes.map(h=>heroReshapeDecisionValue({hero:h,weapons:weaponList,season:state?.season||{},mainType,formationBonus,importance:heroImportance(h,heroes,mainType)})).filter(Boolean).sort((a,b)=>b.decision_value_index-a.decision_value_index):[],tech=activeS6?season6TechPriorities(state?.technology||{},{mainType,offense:/pvp|offen|siege|attack/i.test(String(state?.season?.focus||"")),defense:/defen|garrison|protect/i.test(String(state?.season?.focus||""))}):{known:false,priorities:[]},swap=activeS6?awakeningSwapAssessment({swap:state?.season?.awakening_swap||{},heroes:[...enhancedHeroes,...(state?.hero_progression||[]).map(x=>({name:x.hero_name,stars:x.stars,exclusive:x.exclusive,awakening:x.awakening}))],weapons:weaponList}):null;
-  return {summary,confidence:conf,confidence_label:p.confidence(conf),priorities:unique,bottleneck,resource_plan:resourcePlan,decision_trace:decisionTrace,squads:comparison,focus_squad:main.i+1,primary_squad_policy:selected?.selection||"fallback",strongest_squad:{id:strongestConfigured.i+1,power:num(strongestConfigured.s.power),is_focus:strongestConfigured.i===main.i},candidates_evaluated:scoredCandidates.length,adaptive_context:adaptiveContext,generated_at:adaptiveContext.generated_at,composition:{heroes_detected:mainHeroesDetected,expected_heroes:5,complete:compositionComplete,main_type:mainType,formation_bonus_pct:formationBonus,measured_hybrid_synergy:state?.season?.measured_hybrid_synergy===true,label:compositionComplete?(lang==="fr"?"Composition confirmée":"Composition confirmed"):(lang==="fr"?`Composition partielle ${mainHeroesDetected}/5`:`Partial composition ${mainHeroesDetected}/5`)},season6_awakening:{active:activeS6,eligible_heroes:Object.keys(S6_AWAKENING_HEROES),hero_value_model:reshapeValues,exact_power_projection:false,model:"relative-decision-value-only",tech_priorities:tech,awakening_swap:swap},season7_guidance:season7Guidance,all_hero_value_model:allHeroDecisionValues(state,main.i),exclusive_comparison:exclusiveComparison,avoid_now:avoidNowText(lang,mainName,unique.map(x=>x.kind)),decision_model:"personalized adaptive global bottleneck arbitration: rankings are recalculated from this player’s selected main squad and never inherited from another player; Squad 1 is the player-selected main squad when configured; complete player context + all heroes + Awakening/Reshape relative value + EX breakpoints + formation synergy + gear + technology + Drone + explicit/inferred objective + account/server context + conditional VS/Season timing + dated multi-source evidence + certainty tiers",cost_policy:"No exact shard/material quantity or post-Awakening combat power is invented without a validated visible/official source; relative decision values are used otherwise.",meta_intelligence:metaInfo,data_freshness:decisionFreshness,engine:`warboost-ai-smart-v${ENGINE_VERSION}`};
+  return {summary,squad_data_notice:squadDataNotice||null,squad_detail_gaps:details,confidence:conf,confidence_label:p.confidence(conf),priorities:unique,bottleneck,resource_plan:resourcePlan,decision_trace:decisionTrace,squads:comparison,focus_squad:main.i+1,primary_squad_policy:selected?.selection||"fallback",strongest_squad:{id:strongestConfigured.i+1,power:num(strongestConfigured.s.power),is_focus:strongestConfigured.i===main.i},candidates_evaluated:scoredCandidates.length,adaptive_context:adaptiveContext,generated_at:adaptiveContext.generated_at,composition:{heroes_detected:mainHeroesDetected,expected_heroes:5,complete:compositionComplete,main_type:mainType,formation_bonus_pct:formationBonus,measured_hybrid_synergy:state?.season?.measured_hybrid_synergy===true,label:compositionComplete?(lang==="fr"?"Composition confirmée":"Composition confirmed"):(lang==="fr"?`Composition partielle ${mainHeroesDetected}/5`:`Partial composition ${mainHeroesDetected}/5`)},season6_awakening:{active:activeS6,eligible_heroes:Object.keys(S6_AWAKENING_HEROES),hero_value_model:reshapeValues,exact_power_projection:false,model:"relative-decision-value-only",tech_priorities:tech,awakening_swap:swap},season7_guidance:season7Guidance,all_hero_value_model:allHeroDecisionValues(state,main.i),exclusive_comparison:exclusiveComparison,avoid_now:avoidNowText(lang,mainName,unique.map(x=>x.kind)),decision_model:"personalized adaptive global bottleneck arbitration: rankings are recalculated from this player’s selected main squad and never inherited from another player; Squad 1 is the player-selected main squad when configured; complete player context + all heroes + Awakening/Reshape relative value + EX breakpoints + formation synergy + gear + technology + Drone + explicit/inferred objective + account/server context + conditional VS/Season timing + dated multi-source evidence + certainty tiers",cost_policy:"No exact shard/material quantity or post-Awakening combat power is invented without a validated visible/official source; relative decision values are used otherwise.",meta_intelligence:metaInfo,data_freshness:decisionFreshness,engine:`warboost-ai-smart-v${ENGINE_VERSION}`};
 }
 
 // ===== V1.4 · Last War Shop Advisor =====
@@ -1577,13 +1738,13 @@ return async function handler(req,res){
     catch{return res.status(503).json({ok:false,error:"knowledge_unavailable"})}
   }
   const scope=String(req.body?.scope||"player"),rawState=req.body?.state||{},loc=String(req.body?.locale||"en-GB");
-  let s=rawState;
+  let s=rawState,playerReviewContext=null;
   if(scope==="player"){
-    try{s=resolveDiagnosticState(scopedDiagnosticState(rawState,req.body?.squad_id).state)}
+    try{({state:s,reviewContext:playerReviewContext}=buildScopedPlayerAdviceState(rawState,req.body?.squad_id,betaUser?.id))}
     catch{return res.status(400).json({ok:false,error:"invalid_diagnostic_squad"})}
   }
   if(scope==="player"){
-    const analysis=buildPlayerAnalysis(s,loc);
+    const analysis=buildPlayerAnalysis(s,loc,playerReviewContext);
      analysis.shop=buildShopAdvice(s,loc,analysis);
      analysis.last_war_rules=lastWarRuleContext();
     analysis.seven_day_plan=buildSevenDayPlan(s,analysis);
