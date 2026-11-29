@@ -1,4 +1,5 @@
 import {LANGUAGES,resolveLanguage,localeFor,dirFor,translator} from "./i18n.js";
+import {adviceLanguage,adviceLanguageCopy,adviceResponseLanguageMatches,adviceTextLanguageMatches,hqPrerequisiteLabel} from "./lib/advice-language.js";
 import {createAnalysisIndicator,analysisFailureMessage,beginLoadingButton} from "./lib/analysis-indicator.js";
 import {loadingTargetIds,requestLoadingTargetIds} from "./lib/loading-targets.js";
 import {accountSyncErrorKind,accountSyncView,publicAccountSyncKind,verifiedAccountStateReply,verifiedAccountWriteReply,createCloudOperations,transientCloudFailure,deviceCloudSaveMetadata,confirmedWriteReceipt,mergeDeviceCloudSaveMetadata,staleProfileRestore} from "./lib/account-sync-feedback.js";
@@ -1480,7 +1481,7 @@ function updateScanCaptureMode(){
     ?t("scan_formation_help"):t("scan_same_type_help")}
   updateScanSquadTarget();updateTechnologyScanPreview();
 }
-function applyLanguage(){lang=resolveLanguage(languageChoice);locale=localeFor(lang);t=translator(lang);document.documentElement.lang=lang;document.documentElement.dir=dirFor(lang);$$('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});$$('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));$$('[data-i18n-alt]').forEach(el=>el.setAttribute('alt',t(el.dataset.i18nAlt)));$$('[data-i18n-placeholder]').forEach(el=>{const text=t(el.dataset.i18nPlaceholder);el.setAttribute('placeholder',text);if(el.isContentEditable)el.setAttribute('data-placeholder',text)});const sel=$("#languageSelect");if(sel){sel.innerHTML=LANGUAGES.map(([v,label])=>`<option value="${v}">${label}</option>`).join("");sel.value=languageChoice}renderScanTypeOptions();renderClock();render();renderAuth();renderBeta();renderPro();renderVoiceSettings();renderSupportAccess();renderSupportTickets();$("#proPriorityPanel")?.classList.add("hidden");$("#playerSyncInfo")?.classList.remove("hidden")}
+function applyLanguage(){const previous=lang;lang=resolveLanguage(languageChoice);locale=localeFor(lang);t=translator(lang);if(previous!==lang){invalidatePlayerAdvice({autoRefresh:false});for(const id of ["#playerAdviceBtn","#shopAdviceBtn"]){const button=$(id);if(button)delete button.dataset.playerAdviceIdleText;}}document.documentElement.lang=lang;document.documentElement.dir=dirFor(lang);$$('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});$$('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));$$('[data-i18n-alt]').forEach(el=>el.setAttribute('alt',t(el.dataset.i18nAlt)));$$('[data-i18n-placeholder]').forEach(el=>{const text=t(el.dataset.i18nPlaceholder);el.setAttribute('placeholder',text);if(el.isContentEditable)el.setAttribute('data-placeholder',text)});const sel=$("#languageSelect");if(sel){sel.innerHTML=LANGUAGES.map(([v,label])=>`<option value="${v}">${label}</option>`).join("");sel.value=languageChoice}renderScanTypeOptions();renderClock();render();renderAuth();renderBeta();renderPro();renderVoiceSettings();renderSupportAccess();renderSupportTickets();$("#proPriorityPanel")?.classList.add("hidden");$("#playerSyncInfo")?.classList.remove("hidden")}
 function saveState(options={}){const renderUi=options?.renderUi!==false,signedInUserId=String(cloudSession?.user?.id||""),ownerId=String(state?.player_id||"");if(signedInUserId&&ownerId&&ownerId!==signedInUserId){if(hasMeaningfulCore(state))rememberAccountState(ownerId,state);const own=readAccountState(signedInUserId);state=hasMeaningfulCore(own)?hydrateCloudState(own,initialState(),signedInUserId):initialState();state.player_id=signedInUserId;state.sync={...state.sync,status:"waiting",last_error:"account_owner_mismatch",pending_cloud_save:false};if(renderUi)render();return false}if(signedInUserId&&!ownerId)state.player_id=signedInUserId;state=repairLegacySquadIdentity(state).state;state=backfillConfirmedHeroPowers(state).state;state.updated_at=new Date().toISOString();state.version=APP_VERSION;localStateRevision++;const localOk=safeLocalSet(STORE_KEY,JSON.stringify(state));if(!localOk)state.sync={...state.sync,status:"waiting",last_error:"local_storage_unavailable",pending_cloud_save:true};rememberLastGoodState(state,"save");if(signedInUserId&&String(state.player_id||"")===signedInUserId)rememberAccountState(signedInUserId,state);if(renderUi)render();if(options.cloudSave!==false&&!suppressPush&&hasMeaningfulCore(state))scheduleServerSave(localOk?350:0);return localOk}
 function scheduleServerSave(delay=350){cloudDirty=true;clearTimeout(pushTimer);pushTimer=setTimeout(()=>pushServerState(),Math.max(0,Number(delay)||0))}
 function scheduleCloudRetry(delay=8000){
@@ -2790,6 +2791,9 @@ function renderSeason7Guidance(guidance){
 
 function renderHqProgressionReference(reference){
   const panel=$("#proHqProgressionReference");if(!panel)return;
+  if(!adviceLanguage(lang)){
+    panel.classList.remove("hidden");panel.innerHTML=`<p>${esc(adviceLanguageCopy(lang).unavailable)}</p>`;return;
+  }
   if(!reference){panel.classList.add("hidden");panel.replaceChildren();return}
   const fr=String(lang||"en").toLowerCase().startsWith("fr");
   const copy=fr
@@ -2809,7 +2813,7 @@ function renderHqProgressionReference(reference){
       body+=`<p>${esc(copy.next)} ${esc(String(reference.next_hq))} · ${esc(copy.nextCap)} : <b>${fmt(reference.next_hero_cap)}</b></p>`;
       const costs=reference.next_hq_costs;
       if(costs)body+=`<p>${esc(copy.costs)} — ${esc(copy.food)} ${fmt(costs.food)} · ${esc(copy.iron)} ${fmt(costs.iron)} · ${esc(copy.coin)} ${fmt(costs.coin)} · ${esc(copy.oil)} ${fmt(costs.oil)}</p>`;
-      if(reference.next_hq_buildings?.length)body+=`<p><b>${esc(copy.buildings)} :</b> ${reference.next_hq_buildings.map(esc).join(" · ")}</p>`;
+      if(reference.next_hq_buildings?.length)body+=`<p><b>${esc(copy.buildings)} :</b> ${reference.next_hq_buildings.map(value=>esc(hqPrerequisiteLabel(value,lang))).join(" · ")}</p>`;
       body+=`<p>${esc(copy.scope)} ${esc(copy.community)}</p>`;
     }else if(reference.status==="at_reference_max")body+=`<p>${esc(copy.max)}</p>`;
   }
@@ -2870,7 +2874,8 @@ function upgradePlanShoppingHtml(view){
   return `<section class="upgradePlanShopping" aria-label="${esc(t("upgrade_plan_buy_title"))}"><h4>${esc(t("upgrade_plan_buy_title"))}</h4><p>${esc(t("upgrade_plan_free_first"))}</p><b>${esc(t("upgrade_plan_game_currency"))}</b><div class="upgradePlanCards">${rows}</div><p class="upgradePlanCaveat">${esc(t(view.blocks_purchases?"upgrade_plan_discovery_blocked":"upgrade_plan_discovery_only"))}</p><p>${esc(t("upgrade_plan_honor_tradeoff"))}</p><p>${esc(t("upgrade_plan_paid_optional"))}</p></section>`;
 }
 function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
-  playerUpgradeDisclosure.refresh({open:t("upgrade_plan_open"),close:t("upgrade_plan_close")});
+  const languageCopy=adviceLanguageCopy(lang),supported=Boolean(adviceLanguage(lang));
+  playerUpgradeDisclosure.refresh({open:supported?t("upgrade_plan_open"):languageCopy.open,close:supported?t("upgrade_plan_close"):languageCopy.close});
   const section=$("#playerUpgradePlan"),content=$("#playerUpgradePlanContent"),status=$("#playerUpgradePlanStatus"),
     reminderBox=$("#playerUpgradeReminder"),select=$("#playerUpgradeSquadSelect");
   if(!section||!content)return;
@@ -2884,6 +2889,14 @@ function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
     return;
   }
   section.classList.remove("hidden");
+  section.querySelector('[data-i18n="upgrade_plan_local_note"]')?.classList.toggle("hidden",!supported);
+  if(!supported){
+    $("#proPriorityPanel")?.classList.add("hidden");reminderBox?.classList.add("hidden");
+    if($("#playerUpgradePlanTitle"))$("#playerUpgradePlanTitle").textContent=languageCopy.title;
+    if(status)status.textContent="—";
+    content.innerHTML=`<div class="notice" role="status"><p>${esc(languageCopy.unavailable)}</p><div class="buttonRow"><button type="button" class="secondaryBtn" data-advice-language="fr">Français</button><button type="button" class="secondaryBtn" data-advice-language="en-GB">English</button></div></div>`;
+    return;
+  }
   const squad=Array.isArray(state?.squads)?state.squads.find(row=>Number(row?.id)===id)||state.squads[id-1]:null;
   const plan=readPlayerUpgradePlan(localStorage,owner,id);
   const signature=playerUpgradePlanContextSignature(state,id);
@@ -2899,12 +2912,18 @@ function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
       :"";
   }
   if(view?.visible){
+    if(view.language_mismatch){
+      if(status)status.textContent=t("upgrade_plan_saved_history");
+      content.innerHTML=`${currentConflict}<div class="notice warn" role="status"><p>${esc(languageCopy.mismatch)}</p><p>${esc(t("upgrade_plan_no_purchase"))}</p><button type="button" class="secondaryBtn" data-upgrade-plan-regenerate ${playerAdvicePendingSignature?"disabled":""}>${esc(languageCopy.refresh)}</button></div>`;
+      return;
+    }
     if(status)status.textContent=t(view.historical?"upgrade_plan_saved_history":"upgrade_plan_saved_current");
     const savedDate=new Date(view.saved_at).toLocaleString(locale||lang);
     const cards=view.improvements.map((item,index)=>upgradePlanCardHtml(item,index,view.blocks_purchases)).join("");
     const branch=view.technology?.branch;
+    const squadTypeLabel=["aircraft","tank","missile"].includes(view.technology?.squad_type)?t(`unit_type_${view.technology.squad_type}`):"";
     const technology=branch
-      ?`<div class="upgradePlanTechnology"><b>${esc(t("upgrade_plan_technology"))}</b><p>${esc(technologyBranchDisplayName(branch.key,branch.name,lang))}${branch.percent!==null?` · ${esc(String(branch.percent))}%`:branch.state==="max"?` · ${esc(t("upgrade_plan_tech_max"))}`:""}${branch.prerequisite?` · ${esc(branch.prerequisite)}`:""}</p>${view.technology?.squad_type?`<small>${esc(t("upgrade_plan_squad_type",{type:view.technology.squad_type}))}</small>`:""}</div>`
+      ?`<div class="upgradePlanTechnology"><b>${esc(t("upgrade_plan_technology"))}</b><p>${esc(technologyBranchDisplayName(branch.key,branch.name,lang))}${branch.percent!==null?` · ${esc(String(branch.percent))}%`:branch.state==="max"?` · ${esc(t("upgrade_plan_tech_max"))}`:""}${branch.prerequisite?` · ${esc(branch.prerequisite)}`:""}</p>${squadTypeLabel?`<small>${esc(t("upgrade_plan_squad_type",{type:squadTypeLabel}))}</small>`:""}</div>`
       :`<div class="upgradePlanTechnology"><b>${esc(t("upgrade_plan_technology"))}</b><p>${esc(t("upgrade_plan_technology_unknown"))}</p></div>`;
     const historical=view.historical?`<p class="notice warn upgradePlanCaveat">${esc(view.composition_changed?t("upgrade_plan_composition_changed"):view.active_conflict?t("upgrade_plan_conflict",{squad:`${t("squad")} ${id}`}):view.stale_composition?t("upgrade_plan_composition_stale"):view.stale_improvement||view.stale_technology?t("upgrade_plan_data_stale"):t("upgrade_plan_recalculate"))} ${esc(t("upgrade_plan_no_purchase"))}</p>`:"";
     content.innerHTML=`<p class="upgradePlanMeta">${esc(t("upgrade_plan_saved_at",{squad:view.squad_name,date:savedDate}))}</p>${currentConflict}${historical}<p>${esc(t("upgrade_plan_rank_reason"))}</p><div class="upgradePlanCards">${cards}</div>${upgradePlanShoppingHtml(view)}${technology}`;
@@ -2916,6 +2935,11 @@ function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
 }
 
 function renderProPriority(analysis){
+  if(!adviceLanguage(lang)||analysis?.locale&&adviceLanguage(analysis.locale)!==adviceLanguage(lang)||
+    !adviceTextLanguageMatches({priorities:analysis?.global_diagnostic?.priorities},lang)){
+    $("#proPriorityPanel")?.classList.add("hidden");
+    renderPlayerUpgradePlan();return;
+  }
   const native=aiUsesNativeCopy(),ui=aiUiText(),panel=$("#proPriorityPanel"),summary=$("#proPrioritySummary"),contextBox=$("#proAdaptiveContext"),list=$("#proPriorityList"),compare=$("#proSquadCompare"),exCompare=$("#proExclusiveCompare"),metaSources=$("#proMetaSources"),confidence=$("#proConfidence"),note=$("#playerSyncInfo"),shopConfidence=$("#shopConfidence"),shopCatalogPill=$("#shopCatalogPill"),avoid=$("#proAvoidList");
   if(!panel||!analysis)return;
   if(currentPlayerAdviceAnalysis!==analysis)activeAcquisitionShopView=null;
@@ -4815,12 +4839,13 @@ $("#collapseAllSquadsBtn")?.addEventListener("click",e=>{e.preventDefault();docu
 $("#squadCaptureHelpBtn")?.addEventListener("click",()=>openSquadCaptureHelp(false));
 $("#squadCaptureAckBtn")?.addEventListener("click",closeSquadCaptureHelp);
 
-async function requestAdvice(scope,stateForRequest=state){
+async function requestAdvice(scope,stateForRequest=state,requestLocale=lang){
+  if(scope==="player"&&!adviceLanguage(requestLocale))return null;
   if(scope==="vs"){state.vs.week=currentVsWeek();state.vs.day=currentVsDay()}
   const finishAnalysis=beginActiveLoadingOperation(`advice:${scope}`);
   try{
-    const {response:r,json:j}=await fetchJsonBounded("/api/advice",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify({scope,state:stateForRequest,locale:lang,squad_id:scope==="player"?(stateForRequest.diagnostic_squad_id||1):undefined})},25000);
-    if(r.ok)return j;
+    const {response:r,json:j}=await fetchJsonBounded("/api/advice",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify({scope,state:stateForRequest,locale:requestLocale,squad_id:scope==="player"?(stateForRequest.diagnostic_squad_id||1):undefined})},25000);
+    if(r.ok&&(scope!=="player"||requestLocale===lang&&adviceResponseLanguageMatches(j,requestLocale,stateForRequest)))return j;
   }catch{}
   finally{finishAnalysis()}
   return null;
@@ -4861,6 +4886,14 @@ function refreshPlayerAdviceIfChanged({autoRefresh=true}={}){
 }
 async function runPlayerAdvice(scrollShop=false){
   if(!requirePro())return;
+  if(!adviceLanguage(lang)){
+    renderPlayerUpgradePlan();
+    const note=$("#playerSyncInfo");if(note){note.classList.remove("hidden");note.textContent=adviceLanguageCopy(lang).unavailable;}
+    return;
+  }
+  if(playerAdvicePendingSignature)return; // One explicit regeneration, no retry/extra billing loop.
+  const requestLocale=lang;
+  const requestSession=sessionApplyKey(cloudSession);
   const note=$("#playerSyncInfo"),selected=Number($("#playerUpgradeSquadSelect")?.value||state?.diagnostic_squad_id||1),
     owner=String(cloudSession?.user?.id||"");
   if(!Number.isInteger(selected)||selected<1||selected>4||!owner||owner!==String(state?.player_id||""))return;
@@ -4876,8 +4909,9 @@ async function runPlayerAdvice(scrollShop=false){
   if(note){note.classList.remove("hidden");note.textContent=t("pro_analyzing")}
   if(panel)panel.classList.add("hidden");
   try{
-    const response=await requestAdvice("player",requestState);
-    if(generation!==playerAdviceGeneration)return;
+    const response=await requestAdvice("player",requestState,requestLocale);
+    if(generation!==playerAdviceGeneration||requestLocale!==lang||requestSession!==sessionApplyKey(cloudSession)||
+      String(cloudSession?.user?.id||"")!==owner||String(state?.player_id||"")!==owner)return;
     if(signature!==playerAdviceInputSignature(state)){
       playerAdvicePendingSignature="";
       invalidatePlayerAdvice({autoRefresh:true});
@@ -4891,7 +4925,7 @@ async function runPlayerAdvice(scrollShop=false){
       playerAdviceRenderedSignature=signature;
       renderProPriority(response.analysis);
       const plan=makePlayerUpgradePlan({
-        analysis:response.analysis,state:requestState,ownerId:owner,locale:lang,
+        analysis:response.analysis,state:requestState,ownerId:owner,locale:requestLocale,
         signature:playerUpgradePlanContextSignature(requestState,selected),
         acquisitionForPriority:priority=>resourceAcquisitionForPriority(priority,response.analysis,requestState)
       });
@@ -4900,7 +4934,7 @@ async function runPlayerAdvice(scrollShop=false){
       }
       renderPlayerUpgradePlan();
       if(scrollShop)setTimeout(()=>$("#proShopList")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
-    }else if(note)note.textContent=response?.advice||t("player_sync_note");
+    }else if(note)note.textContent=adviceLanguageCopy(requestLocale).failed;
   }finally{
     if(generation===playerAdviceGeneration){
       playerAdvicePendingSignature="";
@@ -4974,6 +5008,15 @@ $("#playerUpgradeSquadSelect")?.addEventListener("change",event=>{
   renderPlayerUpgradePlan();
 });
 $("#playerUpgradePlan")?.addEventListener("click",event=>{
+  const language=event.target?.closest?.("[data-advice-language]");
+  if(language){
+    if(!requirePro()||!adviceLanguage(language.dataset.adviceLanguage))return;
+    languageChoice=language.dataset.adviceLanguage;safeLocalSet(LANG_KEY,languageChoice);applyLanguage();
+    return; // Language selection never starts an analysis or a scan automatically.
+  }
+  if(event.target?.closest?.("[data-upgrade-plan-regenerate]")){
+    void runPlayerAdvice(false);return;
+  }
   const scan=event.target?.closest?.("[data-upgrade-reminder-scan]");
   if(scan){
     if(!requirePro())return;

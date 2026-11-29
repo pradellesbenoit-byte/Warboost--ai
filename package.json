@@ -57,6 +57,7 @@
     "test:auth-beta-current": "node scripts/verify-auth-logout-v2.5.28.mjs && node scripts/verify-auth-recovery-v2.5.25.mjs && node scripts/verify-auth-recovery-v2.5.26.mjs && node scripts/verify-auth-recovery-v2.5.27.mjs && node scripts/verify-beta-invites-v2.5.26.mjs && node scripts/verify-beta-invites-v2.5.27.mjs && node --test --test-reporter=tap scripts/verify-precommercial-auth.mjs scripts/verify-precommercial-recovery-ui.mjs",
     "test:player-scan-diagnostic": "node scripts/verify-player-scan-diagnostic.mjs",
     "test:player-upgrade-plan": "node --check lib/player-upgrade-plan.js && node --check scripts/verify-player-upgrade-plan.mjs && node scripts/verify-player-upgrade-plan.mjs",
+    "test:advice-language": "node scripts/verify-advice-language.mjs",
     "test:upgrade-shopping": "node --test scripts/verify-upgrade-shopping.mjs",
     "test:upgrade-plan-disclosure": "node --test scripts/verify-upgrade-plan-disclosure.mjs",
     "test:diagnostic-shop": "node --check lib/diagnostic-shop.js && node --check lib/diagnostic-shop-ui.js && node scripts/verify-diagnostic-shop.mjs",

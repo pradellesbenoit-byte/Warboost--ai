@@ -124,7 +124,10 @@ const nonTopPaid=buildDiagnosticShop({
 assert.ok(nonTopPaid[1].options.every(option=>option.type!=="paid"),"paid choices stay scoped to the overall top priority");
 
 const htmlFr=renderDiagnosticShop(shop,{locale:"fr-FR"});
-const htmlEn=renderDiagnosticShop(shop,{locale:"en-US"});
+const englishShop=buildDiagnosticShop({priorities:english.priorities},makeState(),"en-US",Date.now());
+const htmlEn=renderDiagnosticShop(englishShop,{locale:"en-US"});
+assert.match(renderDiagnosticShop(shop,{locale:"en-US"}),/Plan saved in another language/,
+  "a French recommendation must not be wrapped in English UI");
 assert.match(htmlFr,/Pourquoi cette option/);
 assert.match(htmlFr,/Garder la monnaie/);
 assert.match(htmlEn,/Why this fits/);

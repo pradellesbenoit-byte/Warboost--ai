@@ -7,6 +7,7 @@ import {buildGlobalDiagnostic,resolveDiagnosticState} from "../lib/player-global
 import {renderGlobalDiagnostic} from "../lib/player-global-diagnostic-ui.js";
 import {buildDiagnosticShop} from "../lib/diagnostic-shop.js";
 import {renderDiagnosticShop} from "../lib/diagnostic-shop-ui.js";
+import {adviceLanguage,adviceTextLanguageMatches} from "../lib/advice-language.js";
 import {createScanReviewDraft,scanReviewEntries,applyOwnedScanReview,scanRequestMatches} from "../lib/scan-review.js";
 import {buildScanReviewGroups} from "../lib/scan-review-presentation.js";
 import {sanitizeDroneScan} from "../lib/drone-scan.js";
@@ -117,7 +118,7 @@ const nodes=new Map(),node=id=>{
     classList:{add(){},remove(){},toggle(){}},removeAttribute(){}});
   return nodes.get(id);
 };
-const context={$:node,t:k=>k,lang:"fr",scanInputRevision:0,scanFileSelectionRevision:0,pendingExclusiveRequest:{owner:"A"},
+const context={$:node,t:k=>k,lang:"fr",adviceLanguage,adviceTextLanguageMatches,scanInputRevision:0,scanFileSelectionRevision:0,pendingExclusiveRequest:{owner:"A"},
   discardScanReviewDraft(){},renderRosterScanFiles(){},renderRosterScanDraft(){},scanImageData:"A-image",scanImageDataList:["A-image"],scanImageName:"A-file.png",
   pendingHeroSquadId:1,pendingHeroSuggestions:[],pendingHeroScanSlots:[],pendingHeroScannedAt:now,pendingHeroOwner:"A",
   rosterScanFiles:[],rosterScanDraft:[],rosterScanCaptureStates:new Map(),pendingExclusiveScan:[],pendingExclusiveScannedAt:now,

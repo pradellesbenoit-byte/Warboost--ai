@@ -1,4 +1,5 @@
 import {buildHqProgressionIntel} from "../lib/hq-progression-reference.js";
+import {adviceLanguage,adviceResponseLanguageMatches} from "../lib/advice-language.js";
 import {buildTechnologyAdvice} from "../lib/technology-advisor.js";
 import {technologyBranchDisplayName} from "../lib/technology-display.js";
 import {roleAwareGearAdvice} from "../lib/ai-advice-reliability.js";
@@ -1819,7 +1820,10 @@ return async function handler(req,res){
     try{return res.status(200).json({ok:true,knowledge:await loadKnowledge({refresh:req.query.action==="knowledge_refresh"})})}
     catch{return res.status(503).json({ok:false,error:"knowledge_unavailable"})}
   }
-  const scope=String(req.body?.scope||"player"),rawState=req.body?.state||{},loc=String(req.body?.locale||"en-GB");
+  const scope=String(req.body?.scope||"player"),rawState=req.body?.state||{},requestedLocale=String(req.body?.locale||"en-GB"),
+    loc=scope==="player"?(adviceLanguage(requestedLocale)||requestedLocale):requestedLocale;
+  if(scope==="player"&&!adviceLanguage(loc))
+    return res.status(422).json({ok:false,error:"advice_locale_unsupported",supported_locales:["fr","en"]});
   let s=rawState,playerReviewContext=null;
   if(scope==="player"){
     try{({state:s,reviewContext:playerReviewContext}=buildScopedPlayerAdviceState(rawState,req.body?.squad_id,betaUser?.id))}
@@ -1837,7 +1841,11 @@ return async function handler(req,res){
     try{analysis.knowledge_guidance=buildKnowledgeGuidance(rawState,await loadKnowledge(),req.body?.squad_id)}
     catch{analysis.knowledge_guidance=buildKnowledgeGuidance(rawState,{},req.body?.squad_id)}
     analysis.engine=`warboost-ai-core-v${ENGINE_VERSION}`;
-    return res.status(200).json({ok:true,engine:analysis.engine,advice:analysis.summary,analysis});
+    analysis.locale=adviceLanguage(loc);
+    const reply={ok:true,locale:analysis.locale,engine:analysis.engine,advice:analysis.summary,analysis};
+    if(!adviceResponseLanguageMatches(reply,loc,s))
+      return res.status(503).json({ok:false,error:"advice_language_mismatch"});
+    return res.status(200).json(reply);
   }
   if(scope==="alliance"){
     const authorized=await resolveAuthorizedAllianceAdviceContext(betaUser?.id,allianceServices);

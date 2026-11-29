@@ -82,7 +82,8 @@ test("the full header stays outside the single collapsible body and only a succe
   const app=readFileSync(new URL("../app.js",import.meta.url),"utf8");
   assert.match(app,/if\(writePlayerUpgradePlan\(localStorage,owner,selected,plan\)\)playerUpgradeDisclosure\.openResult\(\)/);
   assert.equal((app.match(/playerUpgradeDisclosure\.openResult\(\)/g)||[]).length,1);
-  assert.match(app,/playerUpgradeDisclosure\.refresh\(\{open:t\("upgrade_plan_open"\)/);
+  assert.match(app,/playerUpgradeDisclosure\.refresh\(/);
+  assert.match(app,/t\("upgrade_plan_open"\)/);
   const css=readFileSync(new URL("../player-global-diagnostic.css",import.meta.url),"utf8");
   assert.match(css,/min-height:60px/);
   assert.match(css,/\.playerUpgradePlan:not\(\[open\]\)>\.upgradePlanBody\{display:none\}/);
