@@ -2894,7 +2894,7 @@ function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
     $("#proPriorityPanel")?.classList.add("hidden");reminderBox?.classList.add("hidden");
     if($("#playerUpgradePlanTitle"))$("#playerUpgradePlanTitle").textContent=languageCopy.title;
     if(status)status.textContent="—";
-    content.innerHTML=`<div class="notice" role="status"><p>${esc(languageCopy.unavailable)}</p><div class="buttonRow"><button type="button" class="secondaryBtn" data-advice-language="fr">Français</button><button type="button" class="secondaryBtn" data-advice-language="en-GB">English</button></div></div>`;
+    content.innerHTML=`<div class="notice" role="status"><p>${esc(languageCopy.unavailable)}</p></div>`;
     return;
   }
   const squad=Array.isArray(state?.squads)?state.squads.find(row=>Number(row?.id)===id)||state.squads[id-1]:null;
@@ -5008,12 +5008,6 @@ $("#playerUpgradeSquadSelect")?.addEventListener("change",event=>{
   renderPlayerUpgradePlan();
 });
 $("#playerUpgradePlan")?.addEventListener("click",event=>{
-  const language=event.target?.closest?.("[data-advice-language]");
-  if(language){
-    if(!requirePro()||!adviceLanguage(language.dataset.adviceLanguage))return;
-    languageChoice=language.dataset.adviceLanguage;safeLocalSet(LANG_KEY,languageChoice);applyLanguage();
-    return; // Language selection never starts an analysis or a scan automatically.
-  }
   if(event.target?.closest?.("[data-upgrade-plan-regenerate]")){
     void runPlayerAdvice(false);return;
   }

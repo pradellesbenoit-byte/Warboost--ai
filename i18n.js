@@ -1,4 +1,8 @@
 import technologyI18nWest from "./lib/technology-i18n-west.js";
+import {INTERNATIONAL_COPY,INTERNATIONAL_INVARIANTS} from "./lib/international-copy.js";
+import ADVICE_POLICY_COPY from "./lib/advice-policy-copy.js";
+import {PLAYER_ADVICE_CORE_TRANSLATIONS,PLAYER_ADVICE_CORE_INVARIANTS} from "./lib/player-advice-core-translations.js";
+import {API_COPY_TRANSLATIONS,API_COPY_INVARIANTS} from "./lib/api-copy.js";
 import {BETA_INVITATION_COPY} from "./lib/beta-invitation-copy.js";
 import {IDENTITY_ONBOARDING_COPY,IDENTITY_ONBOARDING_KEYS} from "./lib/identity-onboarding-copy.js";
 import technologyI18nCjk from "./lib/technology-i18n-cjk.js";
@@ -493,9 +497,38 @@ Object.assign(FR,{ds_clear_confirm:"Effacer toute la sélection Tempête du Dés
 export function translationDiagnostics(keys){
   const unique=[...new Set(keys)].sort(),en=translator("en-GB");
   return Object.keys(packs).map(code=>({code,keys:unique.length,
-    missing:unique.filter(key=>translator(code)(key)===key),
-    englishEquivalent:code.startsWith("en")?[]:unique.filter(key=>translator(code)(key)!==key&&translator(code)(key)===en(key))
+    missing:unique.filter(key=>translationEntry(code,key).status==="missing"),
+    englishEquivalent:code.startsWith("en")?[]:unique.filter(key=>translationEntry(code,key).status!=="missing"&&translator(code)(key)===en(key)),
+    fallback:unique.filter(key=>translationEntry(code,key).status==="unverified_english")
   }));
+}
+// An inventory, not a claim of translation quality. Completed locale overrides
+// must have the same precedence here as in the public translator below.
+export function translationCatalogue(code){
+  if(!Object.hasOwn(packs,code))return null;
+  return {...EN,...BETA_INVITATION_COPY["en-GB"],...packs[code],
+    ...BETA_INVITATION_COPY[code],...COMPLETED_LOCALES[code],...INTERNATIONAL_COPY[code],
+    ...PLAYER_ADVICE_CORE_TRANSLATIONS[code],...API_COPY_TRANSLATIONS[code]};
+}
+export function canonicalLanguage(value){
+  const normalized=String(value||"").trim().replaceAll("_","-").toLowerCase();
+  const exact=Object.keys(packs).find(code=>code.toLowerCase()===normalized);
+  if(exact)return exact;
+  if(normalized==="en"||normalized.startsWith("en-"))return normalized==="en-us"?"en-US":"en-GB";
+  const primary=normalized.split("-")[0];
+  return Object.hasOwn(packs,primary)?primary:null;
+}
+export function translationEntry(locale,key){
+  const code=canonicalLanguage(locale);
+  if(!code)return {locale:null,key,status:"missing",text:null};
+  const selected=API_COPY_TRANSLATIONS[code]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS[code]?.[key]??INTERNATIONAL_COPY[code]?.[key]??COMPLETED_LOCALES[code]?.[key]??
+    BETA_INVITATION_COPY[code]?.[key]??packs[code]?.[key]??(code.startsWith("en")?EN[key]:undefined);
+  if(typeof selected!=="string")return {locale:code,key,status:"missing",text:null};
+  const baseline=API_COPY_TRANSLATIONS["en-GB"]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS["en-GB"]?.[key]??COMPLETED_LOCALES["en-GB"]?.[key]??BETA_INVITATION_COPY["en-GB"]?.[key]??packs["en-GB"]?.[key]??EN[key];
+  const invariant=INTERNATIONAL_INVARIANTS[code]?.includes(key)===true||PLAYER_ADVICE_CORE_INVARIANTS[code]?.includes(key)===true||
+    API_COPY_INVARIANTS[code]?.includes(key)===true;
+  const unverified=!code.startsWith("en")&&selected===baseline&&!invariant;
+  return {locale:code,key,status:unverified?"unverified_english":"localized",text:selected,invariant};
 }
 const TECH_ADVICE_EN={
   scan_technology:"Technology Center",scan_technology_help:"Select one or more Technology Center screenshots. Overlapping cards are deduplicated; uncertain or conflicting readings stay in the review panel.",
@@ -1049,7 +1082,7 @@ Object.assign(CS,{clear_capture:"Odstranit snímek z tohoto zařízení",privacy
 Object.assign(SV,{clear_capture:"Ta bort skärmbilden från den här enheten",privacy_scan:"Skärmbilden sparas tillfälligt på den här enheten så att du slipper välja den igen. Råbilden sparas aldrig i din WarBoost Cloud-profil och upphör automatiskt."});
 Object.assign(EN,{profile_alliance_separation_note:"Updating your personal profile does not automatically change the shared alliance roster. Only R4/R5 managers can update that roster."});
 Object.assign(FR,{profile_alliance_separation_note:"Mettre à jour ce profil personnel ne modifie pas automatiquement la puissance du roster partagé de l’alliance. Seuls les responsables R4/R5 peuvent mettre à jour ce roster."});
-export function translator(lang){const pack=packs[lang]||EN;return (key,vars={})=>{let text=COMPLETED_LOCALES[lang]?.[key]??BETA_INVITATION_COPY[lang]?.[key]??pack[key]??BETA_INVITATION_COPY["en-GB"][key]??EN[key]??key;for(const [k,v] of Object.entries(vars))text=text.replaceAll(`{${k}}`,String(v));return text}}
+export function translator(lang){const code=canonicalLanguage(lang)||"en-GB";return (key,vars={})=>{const entry=translationEntry(code,key);let text=entry.status==="localized"?entry.text:ADVICE_POLICY_COPY[code].unavailable;for(const [k,v] of Object.entries(vars))text=text.replaceAll(`{${k}}`,String(v));return text}}
 
 // ===== V2.5.5 · Audit completion: persistence, 7-day plan, R5/R4, voice =====
 Object.assign(EN,{tagline:"V2.5.11 · Season lifecycle · protected data",seven_day_plan:"7-day Player plan",plan7_hold:"Hold",plan7_spend:"Use now",plan7_scan:"Refresh data",plan7_focus:"Focus",voice_settings:"WarBoost voice",voice_grade_note:"Greeting on first Player / Alliance opening, adapted to your rank",voice_choice:"Voice",test_voice:"Test voice",voice_on:"Voice on",voice_off:"Voice off",import_roster:"Import members",import_roster_help:"Paste CSV/Excel rows: name, rank, HQ, power. Existing cloud members are never deleted.",import_done:"members imported",import_error:"No valid member row found.",immediate_actions:"Immediate actions",plan_b:"Plan B",manager_only:"This feature is reserved for players who declare R5/R4 in Last War.",ds_selection_requires_verified_access:"Player selection is locked until your verified cloud R4/R5 access is synchronized.",ds_selection_syncing:"Synchronizing your verified cloud R4/R5 access…",rank_manager_current_r5:"Current R5",rank_manager_sync_verified:"Cloud R4/R5 access is verified.",rank_manager_syncing:"Verifying and synchronizing your cloud role…",rank_manager_sync_help:"Your verified canonical R4/R5 role can be synchronized for this account only.",rank_manager_sync_login_required:"Sign in to verify your cloud R4/R5 role.",rank_manager_sync_identity_required:"Resynchronization is disabled: one unique canonical identity linked to this account is required.",rank_manager_sync_identity_ambiguous:"Resynchronization is disabled: the canonical roster identity is ambiguous.",rank_manager_resync_saved:"Cloud role synchronized: {role} ({mode}).",rank_manager_roster_diagnostic_loading:"Roster source diagnostic: checking the canonical roster…",rank_manager_roster_diagnostic_canonical:"Roster source: canonical cloud roster ({count} rows).",rank_manager_roster_diagnostic_cloud_members:"Roster source: cloud membership rows ({count} rows); no canonical roster snapshot.",rank_manager_roster_diagnostic_legacy:"Roster source: legacy local roster capped at {count} rows during import; no automatic deletion was performed.",rank_manager_roster_diagnostic_unknown:"Roster source: not yet determined ({count} local active rows).",rank_manager_roster_diagnostic_unavailable:"Roster source diagnostic unavailable; no roster data was changed.",cloud_schema_missing:"WarBoost Cloud tables are missing. Local data is protected; run the supplied Supabase migration before cloud sync.",shop_buy:"Buy",shop_consider:"Consider",shop_skip:"Skip",data_recovered:"Saved WarBoost data recovered."});

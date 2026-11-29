@@ -17,6 +17,12 @@ Dictionary presence is not proof that every screen or AI message is localized.
 
 Treat player-advice language support as an end-to-end contract, not a list of languages understood by the core engine.
 
-**Why:** A partially Japanese engine combined with English diagnostic/shop/HQ wrappers produced mixed-language plans. A full French/English path is preferable to claiming complete support based on isolated translated components.
+**Why:** A partially Japanese engine combined with English diagnostic/shop/HQ wrappers produced mixed-language plans. The user explicitly rejected limiting PRO to French/English: WarBoost targets international commercialization in every language offered by its selector.
 
-**How to apply:** Until an additional language covers the entire path, show an explicit localized availability message and let the player choose a supported language; never silently change their choice or start another analysis. Freeze the request language, reject obsolete-language results, and preserve old snapshots rather than translating saved gameplay advice in place. Switching language must not trigger scans or duplicate requests.
+**How to apply:** Translate the entire selected-language path, including generated advice, rather than imposing French/English or silently falling back to English. Preserve the exact offered locale codes, including both English variants. Track and report omissions honestly; dictionary presence alone never establishes commercial readiness. Freeze the request language, reject obsolete-language results, and preserve old snapshots rather than translating saved gameplay advice in place. Switching language must not trigger scans or duplicate requests.
+
+Validate generated translation matrices exhaustively before using them.
+
+**Why:** Well-formed structured output can omit locale/key pairs or retain ordinary English labels, and an automatic reviewer can wrongly treat a generic label as a proper name.
+
+**How to apply:** Require every expected locale/key exactly once, compare placeholders and facts, and explicitly review unchanged English. Preserve legitimate native cognates and standard units, but do not whitelist generic untranslated labels as game brands. Per-message provenance is a technical check, not a certificate of idiomatic language.

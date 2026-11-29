@@ -1,0 +1,237 @@
+{
+  "ja": {
+    "TOP 3": "上位3件",
+    "TOP N as a rank badge": "第N位",
+    "Diagnostic PRO": "PRO診断",
+    "breakpoint": "強化の節目",
+    "Season": "シーズン",
+    "Day N": "N日目",
+    "days": "日",
+    "squad": "部隊",
+    "hero": "ヒーロー",
+    "Drone": "ドローン",
+    "Scan": "スキャン",
+    "Cloud": "クラウド",
+    "Sync": "同期",
+    "Awakening": "覚醒",
+    "Reshape": "再構築",
+    "shards": "欠片",
+    "gear": "装備",
+    "technology": "技術",
+    "guide": "ガイド",
+    "priorities": "優先事項",
+    "Desert Storm as the event display name": "デザートストーム"
+  },
+  "zh": {
+    "TOP 3": "前三项优先事项",
+    "Diagnostic PRO": "PRO诊断",
+    "Season": "赛季",
+    "Day N": "第N天",
+    "squad": "小队",
+    "hero": "英雄",
+    "Drone": "无人机",
+    "Scan": "扫描",
+    "Cloud": "云端",
+    "Sync": "同步",
+    "Awakening": "觉醒",
+    "Reshape": "重塑",
+    "shards": "碎片",
+    "gear": "装备",
+    "technology": "科技",
+    "guide": "指南",
+    "priorities": "优先事项",
+    "Desert Storm as the event display name": "沙漠风暴",
+    "webhook": "网络回调通知"
+  },
+  "ru": {
+    "TOP 3": "три главных приоритета",
+    "Diagnostic PRO": "диагностика PRO",
+    "Season": "сезон",
+    "Day N": "день N",
+    "squad": "отряд",
+    "hero": "герой",
+    "Drone": "дрон",
+    "Scan": "сканирование",
+    "Cloud": "облако",
+    "Sync": "синхронизация",
+    "Awakening": "пробуждение",
+    "Reshape": "преобразование",
+    "shards": "фрагменты",
+    "gear": "снаряжение",
+    "technology": "технология",
+    "guide": "руководство",
+    "Desert Storm as the event display name": "Песчаный шторм",
+    "Vision as OCR processing, not a brand": "распознавание изображения"
+  },
+  "uk": {
+    "TOP 3": "три головні пріоритети",
+    "Diagnostic PRO": "діагностика PRO",
+    "Season": "сезон",
+    "Day N": "день N",
+    "squad": "загін",
+    "hero": "герой",
+    "Drone": "дрон",
+    "Scan": "сканування",
+    "Cloud": "хмара",
+    "Sync": "синхронізація",
+    "Awakening": "пробудження",
+    "Reshape": "перетворення",
+    "shards": "фрагменти",
+    "gear": "спорядження",
+    "technology": "технологія",
+    "guide": "посібник",
+    "Desert Storm as the event display name": "Буря в пустелі",
+    "Safe Launch as a descriptive release mode": "безпечний запуск",
+    "email": "електронна пошта"
+  },
+  "ar": {
+    "TOP 3": "أهم ثلاث أولويات",
+    "Diagnostic PRO": "تشخيص PRO",
+    "Season": "الموسم",
+    "Day N": "اليوم N",
+    "squad": "الفرقة",
+    "hero": "البطل",
+    "Drone": "الدرون",
+    "Scan": "المسح",
+    "Cloud": "السحابة",
+    "Sync": "المزامنة",
+    "Awakening": "الإيقاظ",
+    "Reshape": "إعادة التشكيل",
+    "shards": "شظايا",
+    "gear": "معدات",
+    "technology": "تقنية",
+    "guide": "دليل",
+    "Desert Storm as the event display name": "عاصفة الصحراء"
+  },
+  "ko": {
+    "TOP 3": "상위 3개 우선순위",
+    "Diagnostic PRO": "PRO 진단",
+    "Season": "시즌",
+    "Day N": "N일차",
+    "squad": "부대",
+    "hero": "영웅",
+    "Drone": "드론",
+    "Scan": "스캔",
+    "Cloud": "클라우드",
+    "Sync": "동기화",
+    "Awakening": "각성",
+    "Reshape": "재구성",
+    "shards": "조각",
+    "gear": "장비",
+    "technology": "기술",
+    "guide": "가이드",
+    "Desert Storm as the event display name": "사막 폭풍"
+  },
+  "th": {
+    "TOP 3": "สามอันดับแรก",
+    "Diagnostic PRO": "การวิเคราะห์ PRO",
+    "Season": "ฤดูกาล",
+    "Day N": "วันที่ N",
+    "squad": "หน่วย",
+    "hero": "ฮีโร่",
+    "Drone": "โดรน",
+    "Scan": "สแกน",
+    "Cloud": "คลาวด์",
+    "Sync": "ซิงก์",
+    "Awakening": "ปลุกพลัง",
+    "Reshape": "ปรับรูปแบบ",
+    "shards": "ชิ้นส่วน",
+    "gear": "อุปกรณ์",
+    "technology": "เทคโนโลยี",
+    "guide": "คู่มือ",
+    "Desert Storm as the event display name": "พายุทะเลทราย",
+    "Safe Launch as a descriptive release mode": "การเปิดตัวอย่างปลอดภัย",
+    "webhook": "การแจ้งเตือนจากระบบ"
+  },
+  "el": {
+    "email / e-mail": "ηλεκτρονικό ταχυδρομείο / διεύθυνση ηλεκτρονικού ταχυδρομείου",
+    "beta as a release phase": "δοκιμαστική έκδοση",
+    "Safe Launch as a descriptive release mode": "ασφαλής διάθεση",
+    "Vision as OCR processing, not a brand": "οπτική αναγνώριση",
+    "Rally": "συγκέντρωση",
+    "meta as game strategy context": "στρατηγικό περιβάλλον",
+    "premium as paid content": "επί πληρωμή",
+    "scraping": "αυτοματοποιημένη συλλογή δεδομένων",
+    "Coach": "καθοδηγητής",
+    "buff / buffs": "ενίσχυση / ενισχύσεις",
+    "Frontline as a combat role": "πρώτη γραμμή",
+    "Type mastery": "εξειδίκευση τύπου",
+    "Siege to Seize as a research display label": "Πολιορκία και κατάκτηση",
+    "webhook as a technical term": "διαδικτυακή ειδοποίηση",
+    "gameplay": "μηχανισμοί παιχνιδιού",
+    "TOP 3": "τρεις κορυφαίες προτεραιότητες",
+    "Diagnostic PRO": "διάγνωση PRO",
+    "Season": "σεζόν",
+    "Day N": "ημέρα N",
+    "squad": "ομάδα",
+    "hero": "ήρωας",
+    "Drone": "ντρόουν",
+    "Scan": "σάρωση",
+    "Cloud": "νέφος",
+    "Sync": "συγχρονισμός",
+    "Awakening": "αφύπνιση",
+    "Reshape": "αναδιαμόρφωση",
+    "shards": "θραύσματα",
+    "gear": "εξοπλισμός",
+    "technology": "τεχνολογία",
+    "guide": "οδηγός",
+    "roster": "ρόστερ",
+    "support": "υποστήριξη",
+    "stamina": "ενέργεια",
+    "Desert Storm as the event display name": "Καταιγίδα της Ερήμου"
+  },
+  "fr": {
+    "Desert Storm as the event display name": "Tempête du désert",
+    "squad": "escouade",
+    "exclusive-weapon shards": "fragments d’arme exclusive",
+    "universal exclusive-weapon shards": "fragments universels d’arme exclusive"
+  },
+  "en-GB": {
+    "Desert Storm as the event display name": "Desert Storm"
+  },
+  "en-US": {
+    "Desert Storm as the event display name": "Desert Storm"
+  },
+  "es": {
+    "Desert Storm as the event display name": "Tormenta del desierto"
+  },
+  "it": {
+    "Desert Storm as the event display name": "Desert Storm"
+  },
+  "de": {
+    "Desert Storm as the event display name": "Desert Storm",
+    "Safe Launch as a descriptive release mode": "sicherer Start"
+  },
+  "pt": {
+    "Desert Storm as the event display name": "Desert Storm"
+  },
+  "nl": {
+    "Desert Storm as the event display name": "Desert Storm",
+    "Safe Launch as a descriptive release mode": "veilige introductie"
+  },
+  "pl": {
+    "Desert Storm as the event display name": "Burza na pustyni"
+  },
+  "tr": {
+    "Desert Storm as the event display name": "Çöl Fırtınası"
+  },
+  "vi": {
+    "Desert Storm as the event display name": "Desert Storm"
+  },
+  "id": {
+    "Desert Storm as the event display name": "Desert Storm"
+  },
+  "ro": {
+    "Desert Storm as the event display name": "Furtuna din deșert"
+  },
+  "cs": {
+    "Desert Storm as the event display name": "Desert Storm",
+    "Siege to Seize": "obléhání a dobývání"
+  },
+  "sv": {
+    "Desert Storm as the event display name": "Ökenstorm",
+    "Armament Institute": "vapeninstitutet",
+    "Siege to Seize": "belägring och erövring",
+    "WarBoost menu names": "use Spelare, Allians, Medlemmar, Skvadroner and Formation rather than English menu names"
+  }
+}

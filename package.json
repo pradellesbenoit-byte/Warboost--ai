@@ -58,6 +58,8 @@
     "test:player-scan-diagnostic": "node scripts/verify-player-scan-diagnostic.mjs",
     "test:player-upgrade-plan": "node --check lib/player-upgrade-plan.js && node --check scripts/verify-player-upgrade-plan.mjs && node scripts/verify-player-upgrade-plan.mjs",
     "test:advice-language": "node scripts/verify-advice-language.mjs",
+    "test:international-catalogue": "node --test scripts/verify-international-catalogue.mjs",
+    "audit:internationalization": "node scripts/audit-internationalization.mjs",
     "test:upgrade-shopping": "node --test scripts/verify-upgrade-shopping.mjs",
     "test:upgrade-plan-disclosure": "node --test scripts/verify-upgrade-plan-disclosure.mjs",
     "test:diagnostic-shop": "node --check lib/diagnostic-shop.js && node --check lib/diagnostic-shop-ui.js && node scripts/verify-diagnostic-shop.mjs",
@@ -119,8 +121,8 @@
     "test:identity-onboarding": "node --check lib/identity-onboarding-handler.js && node --check lib/identity-onboarding-controller.js && node --check lib/identity-onboarding-ui.js && node scripts/verify-identity-onboarding.mjs",
     "test:member-rename": "node --check lib/alliance-member-rename.js && node --check lib/member-rename-ui.js && node scripts/verify-member-rename.mjs",
     "dev": "node server.mjs",
-  "test:launch-privacy-races": "node --test --test-reporter=tap scripts/verify-launch-privacy-races.mjs",
-  "test:alliance-predicate-contract": "node scripts/verify-alliance-predicate-contract.mjs",
+    "test:launch-privacy-races": "node --test --test-reporter=tap scripts/verify-launch-privacy-races.mjs",
+    "test:alliance-predicate-contract": "node scripts/verify-alliance-predicate-contract.mjs",
     "verify": "node scripts/verify-v2.5.28.mjs && node scripts/verify-v2.5.28-hf3.mjs && node scripts/verify-scan-reliability-v2.5.28.mjs && node scripts/verify-exclusive-scan-v2.5.28.mjs && node scripts/verify-activity-events-v2.5.28.mjs && node scripts/verify-support-v2.5.24.mjs && node scripts/verify-auth-recovery-v2.5.28.mjs && node scripts/verify-beta-invites-v2.5.28.mjs && node scripts/verify-invite-admin-api-v2.5.26.mjs && node scripts/verify-v2.5.28-hf4.mjs && node scripts/verify-v2.5.28-hf5.mjs && node scripts/verify-v2.5.28-hf6.mjs && node scripts/verify-v2.5.28-hf7.mjs && node scripts/verify-v2.5.28-hf8.mjs && node scripts/verify-v2.5.28-hf8-1.mjs && node scripts/verify-v2.5.28-hf8-2.mjs && node scripts/verify-v2.5.28-hf8-3.mjs && node scripts/verify-v2.5.28-hf8-4.mjs && node scripts/verify-v2.5.28-hf8-5.mjs && node scripts/verify-v2.5.28-hf8-5-final.mjs && node scripts/verify-v2.5.28-hf8-6.mjs && node scripts/verify-v2.5.28-hf8-6-1.mjs && node scripts/verify-v2.5.28-hf8-6-2.mjs && node scripts/verify-v2.5.28-hf8-6-3.mjs && node scripts/verify-v2.5.28-hf8-6-4.mjs && node scripts/verify-v2.5.28-hf8-6-5.mjs && node scripts/verify-v2.5.28-hf8-6-6.mjs && node scripts/verify-v2.5.28-hf8-6-7.mjs && node scripts/verify-v2.5.28-hf8-6-8.mjs && node scripts/verify-hf8-6-10.mjs && node scripts/verify-v2.5.28-hf8-6-11.mjs && node scripts/verify-v2.5.28-hf8-6-12.mjs && node scripts/verify-v2.5.28-hf8-6-13.mjs && node scripts/verify-v2.5.28-hf8-6-14.mjs && node scripts/verify-v2.5.28-hf8-6-15.mjs && node scripts/verify-v2.5.28-hf8-6-16.mjs && node scripts/verify-v2.5.28-hf8-6-17.mjs && node scripts/verify-v2.5.28-hf8-6-18.mjs && node scripts/verify-v2.5.28-hf8-6-19.mjs && node scripts/verify-v2.5.28-hf8-6-20.mjs && node scripts/verify-v2.5.28-hf8-6-21.mjs && node scripts/verify-v2.5.28-hf8-6-22.mjs && node scripts/verify-v2.5.28-hf8-6-23.mjs && node scripts/verify-v2.5.28-hf8-6-24.mjs && node scripts/verify-v2.5.28-hf8-6-25.mjs && node scripts/verify-v2.5.28-hf8-6-26.mjs && node scripts/verify-v2.5.28-hf8-6-27.mjs && node scripts/verify-v2.5.28-hf8-6-28.mjs && node scripts/verify-v2.5.28-hf8-6-28-integrity.mjs && node scripts/verify-rank-canonical-resolution.mjs && node scripts/verify-field-freshness.mjs"
   },
   "devDependencies": {
@@ -138,6 +140,7 @@
     "@capacitor/ios": "^8.5.2",
     "@capacitor/network": "^8.0.1",
     "@capacitor/splash-screen": "^8.0.2",
-    "@capacitor/status-bar": "^8.0.4"
+    "@capacitor/status-bar": "^8.0.4",
+    "acorn": "^8.19.0"
   }
 }
