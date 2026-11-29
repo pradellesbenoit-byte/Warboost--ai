@@ -17,6 +17,7 @@ import {associateSquadWeaponProof} from "../lib/squad-capture.js";
 import {catalogHeroName} from "../lib/heroes.js";
 import {buildScanReviewGroups} from "../lib/scan-review-presentation.js";
 import {buildGlobalDiagnostic} from "../lib/player-global-diagnostic.js";
+import {recordConfirmedUpgradeScan} from "../lib/player-upgrade-plan.js";
 
 // Actual parsing/review/confirmation modules, synthetic Vision observations.
 // DOM stubs exercise production target/weapon helpers; no account or cloud write.
@@ -224,7 +225,8 @@ for(let id=1;id<=4;id++)test(`production confirm handler saves only Squad ${id} 
     saveState:()=>{storage=JSON.stringify(ctx.state);return true},
     recordProgressionSnapshot:()=>{},updateSquadCaptureHelp:()=>{},filterReviewedSquadWeapons:()=>[],
     discardScanReviewDraft:()=>{ctx.pendingScanReview=null},invalidatePlayerAdvice:()=>{},
-    showSquadScanStatus:()=>{},$:()=>null,lang:"fr",t:key=>key
+    showSquadScanStatus:()=>{},$:()=>null,lang:"fr",t:key=>key,
+    cloudSession:null,profileAvatarCropper:null,recordConfirmedUpgradeScan,localStorage:{getItem:()=>null,setItem(){}}
   };
   vm.createContext(ctx);
   vm.runInContext(fn("confirmScanReview"),ctx);
