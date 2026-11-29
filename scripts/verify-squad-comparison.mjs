@@ -361,7 +361,7 @@ await test("actual UI click disables immediately, starts one inline loader and r
   let context;
   const controller=createSquadComparison({context:()=>own,request:()=>{network++;return d.promise},
     onChange:()=>context.renderSquadComparisonControls()});
-  context=vm.createContext({squadCompareLoading:null,squadComparison:controller,
+  context=vm.createContext({squadCompareLoading:null,squadComparison:controller,accountTechnicalToolsAllowed:()=>true,
     syncSquadReviewUi(){},squadReviewPending:false,
     gearRepairPreview:{close(){}},renderGearRepairControls(){},
     $:id=>nodes.get(id.slice(1)),document:{createElement:element},locale:"fr",t:translator("fr"),

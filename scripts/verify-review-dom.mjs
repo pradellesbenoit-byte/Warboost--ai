@@ -15,6 +15,7 @@ export async function runReviewDomChecks(base=location.origin){
     const {projectSquads,compareSquadProjections,isConfirmationDateOnlyReview,applySquadReviewReceipt,
       planSquadReview,squadComparisonHtml,translator}=deps;
     const document=frame.contentDocument;
+    const accountTechnicalToolsAllowed=()=>true; // Isolated internal-tool regression fixture, not a public grant.
     const $=selector=>document.querySelector(selector);
     const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     let lang="fr",locale="fr-FR",t=translator(lang);

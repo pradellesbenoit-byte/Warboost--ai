@@ -66,7 +66,7 @@ const button={disabled:false,textContent:"check",isConnected:true,attrs:{},
   setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]??null},
   removeAttribute(k){delete this.attrs[k]},hasAttribute(k){return k in this.attrs}};
 const indicator=createAnalysisIndicator();
-const ctx=vm.createContext({accountSyncReceipt:null,accountSyncCheckBusy:false,
+const ctx=vm.createContext({accountSyncReceipt:null,accountSyncCheckBusy:false,accountTechnicalToolsAllowed:()=>true,
   createSaveDiagnostic,safeSaveDiagnostic,newSaveCorrelation,publicSaveError,confirmedWriteReceipt,mergeDeviceCloudSaveMetadata,readAccountState:()=>null,
   accountSyncOperations:createCloudOperations(),accountSaveBusy:false,cloudRetryFailures:0,Date,
   clearTimeout:()=>{},cloudRetryTimer:null,pushTimer:null,

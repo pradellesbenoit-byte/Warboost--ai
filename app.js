@@ -1,7 +1,7 @@
 import {LANGUAGES,resolveLanguage,localeFor,dirFor,translator} from "./i18n.js";
 import {createAnalysisIndicator,analysisFailureMessage,beginLoadingButton} from "./lib/analysis-indicator.js";
 import {loadingTargetIds,requestLoadingTargetIds} from "./lib/loading-targets.js";
-import {accountSyncErrorKind,accountSyncView,verifiedAccountStateReply,verifiedAccountWriteReply,createCloudOperations,transientCloudFailure,deviceCloudSaveMetadata,confirmedWriteReceipt,mergeDeviceCloudSaveMetadata,staleProfileRestore} from "./lib/account-sync-feedback.js";
+import {accountSyncErrorKind,accountSyncView,publicAccountSyncKind,verifiedAccountStateReply,verifiedAccountWriteReply,createCloudOperations,transientCloudFailure,deviceCloudSaveMetadata,confirmedWriteReceipt,mergeDeviceCloudSaveMetadata,staleProfileRestore} from "./lib/account-sync-feedback.js";
 import {squadReviewStatus,squadReviewHeader,squadReviewRowHtml,accountSquadReviewHtml} from "./lib/squad-review-status.js";
 import {createSquadComparison} from "./lib/squad-comparison.js";
 import {squadComparisonHtml} from "./lib/squad-comparison-view.js";
@@ -845,7 +845,7 @@ function betaPrivateDataVisible(){return runtimeAccessState().privateVisible}
 function safeLaunchBetaMode(){return proState?.entitlement?.source==="beta"||proState?.beta!==false}
 function safeLaunchBetaProIncluded(){return Boolean(safeLaunchBetaMode()&&cloudSession?.user&&betaAccessAllowed()&&betaConsentAccepted())}
 function proFeatureAllowed(){return safeLaunchBetaProIncluded()||Boolean(!safeLaunchBetaMode()&&proState?.active)}
-function betaAccessMessage(){const access=runtimeAccessState();if(!access.logged)return t("beta_signin_required");if(!betaState.enforced)return t("beta_allowlist_setup");if(access.phase==="syncing")return t("syncing");if(betaState.restore_error&&access.consented&&!cloudProfileVerified&&!access.privateVisible)return `${t("beta_restore_failed")}${lastBootstrapFailure()?.stage?` · ${lastBootstrapFailure().stage}`:""}`;if(betaState.beta_access_status==="revoked")return t("beta_access_revoked");if(betaState.beta_access_status==="expired")return t("beta_access_expired");if(betaState.beta_access_status==="owner-mismatch")return t("beta_invitation_other_account");if(betaCodeVisible(betaState,{logged:true,betaGranted:proState?.beta===true}))return t("beta_code_required");if(access.phase==="access-denied"){if(betaState.access_status==="revoked")return t("beta_access_revoked");if(betaState.access_status==="expired")return t("beta_access_expired");return t("beta_code_required")}if(access.phase==="consent-required")return t("beta_consent_required");if(access.phase==="ready")return accountSyncMessage();return t("syncing")}
+function betaAccessMessage(){const access=runtimeAccessState();if(!access.logged)return t("beta_signin_required");if(!betaState.enforced)return t("beta_allowlist_setup");if(access.phase==="syncing")return t("syncing");if(betaState.restore_error&&access.consented&&!cloudProfileVerified&&!access.privateVisible)return `${t("beta_restore_failed")}${accountTechnicalToolsAllowed()&&lastBootstrapFailure()?.stage?` · ${lastBootstrapFailure().stage}`:""}`;if(betaState.beta_access_status==="revoked")return t("beta_access_revoked");if(betaState.beta_access_status==="expired")return t("beta_access_expired");if(betaState.beta_access_status==="owner-mismatch")return t("beta_invitation_other_account");if(betaCodeVisible(betaState,{logged:true,betaGranted:proState?.beta===true}))return t("beta_code_required");if(access.phase==="access-denied"){if(betaState.access_status==="revoked")return t("beta_access_revoked");if(betaState.access_status==="expired")return t("beta_access_expired");return t("beta_code_required")}if(access.phase==="consent-required")return t("beta_consent_required");if(access.phase==="ready")return accountTechnicalToolsAllowed()?accountSyncMessage():t("account_public_ready");return t("syncing")}
 let accountSyncCheckBusy=false;
 const accountSyncOperations=createCloudOperations();
 let accountSaveBusy=false,cloudRetryFailures=0;
@@ -877,7 +877,42 @@ function currentAccountSyncView(){
     dirty:sameOwner&&cloudDirty,online:navigator.onLine,revision:sameOwner?cloudRevision:null,
     hasSquadConflict:sameOwner&&state.squads?.some(squad=>squad?.composition_conflict?.reason==="squad_freshness_ambiguous")});
 }
+function accountTechnicalToolsAllowed(){
+  // No server-verified permission for account diagnostics is exposed to this
+  // public app. Ticket-admin privileges, gameplay ranks and client flags are
+  // not such a grant. Fail closed for everyone; keep backend/support tooling.
+  return false;
+}
+function publicAccountSaveKind(){
+  const owner=String(cloudSession?.user?.id||""),sameOwner=Boolean(owner&&String(state.player_id||"")===owner),
+    expiry=Number(cloudSession?.expires_at),
+    sessionValid=Boolean(cloudSession?.access_token&&Number.isFinite(expiry)&&expiry*1000>Date.now());
+  const operation=sameOwner?accountSyncOperations.snapshot(sessionApplyKey(cloudSession)).save:null;
+  return publicAccountSyncKind({view:currentAccountSyncView(),sameOwner,sessionValid,
+    ready:runtimeAccessState().phase==="ready"&&betaConsentAccepted()&&betaAccessAllowed(),
+    failed:Boolean(sameOwner&&(state.sync?.last_error||state.sync?.last_save_attempt&&state.sync.last_save_attempt.kind!=="verified")||betaState.restore_error),
+    busy:accountSaveBusy||cloudDirty,currentWrite:confirmedWriteReceipt(operation),revision:cloudRevision});
+}
+function renderPublicAccountSaveStatus(){
+  const anchor=$("#betaAccessStatus");if(!anchor)return;
+  let panel=$("#accountPublicSaveStatus");
+  if(!panel){
+    panel=document.createElement("div");panel.id="accountPublicSaveStatus";
+    panel.setAttribute("role","status");panel.setAttribute("aria-live","polite");
+    const text=document.createElement("p");text.id="accountPublicSaveText";
+    const help=document.createElement("p");help.id="accountPublicSaveHelp";
+    const link=document.createElement("a");link.id="accountPublicSupportLink";link.href="#supportDrawer";
+    link.addEventListener("click",event=>{event.preventDefault();$("#supportBtn")?.click();});
+    panel.append(text,help,link);anchor.insertAdjacentElement("afterend",panel);
+  }
+  const kind=publicAccountSaveKind();
+  panel.className=`notice${kind==="confirmed"?"":" warn"}`;
+  $("#accountPublicSaveText").textContent=t("account_public_"+kind);
+  $("#accountPublicSaveHelp").textContent=kind==="confirmed"?"":t("account_public_"+kind+"_help");
+  $("#accountPublicSupportLink").textContent=t("account_public_support");
+}
 function accountSyncMessage(){
+  if(!accountTechnicalToolsAllowed())return t("account_public_"+publicAccountSaveKind());
   const view=currentAccountSyncView();
   const date=view.lastKnown?new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"short"}).format(new Date(view.lastKnown)):null;
   const keys={pending:"account_sync_pending",unknown:"account_sync_unknown",verified:"account_sync_verified",
@@ -897,6 +932,7 @@ function accountSyncMessage(){
   return confirmedText+" · "+localText+failedAttempt+" · "+checkText+(date?" · "+t("account_sync_history",{date}):"");
 }
 function renderAccountSaveDiagnostic(){
+  if(!accountTechnicalToolsAllowed()){$("#accountSaveDiagnostic")?.remove();return;}
   const anchor=$("#accountSyncCheckBtn")||$("#betaAccessStatus");
   if(!anchor)return;
   let panel=$("#accountSaveDiagnostic");
@@ -920,8 +956,9 @@ let gearRepairLoading=null;
 const squadReadContext=()=>({session:cloudSession?.user?sessionApplyKey(cloudSession):"",
   owner:String(cloudSession?.user?.id||""),revision:cloudRevision,local:state,
   allowed:Boolean(cloudSession?.access_token&&String(state.player_id||"")===String(cloudSession?.user?.id||"")&&
-    runtimeAccessState().phase==="ready"&&betaConsentAccepted()&&betaAccessAllowed())});
+    accountTechnicalToolsAllowed()&&runtimeAccessState().phase==="ready"&&betaConsentAccepted()&&betaAccessAllowed())});
 async function readOwnSquadsForPreview(){
+  if(!squadReadContext().allowed)throw new Error("account_diagnostics_unavailable");
   const response=await fetchSessionCritical("/api/state?action=squad_compare",
     {method:"GET",cache:"no-store",redirect:"error",headers:authHeaders()},12000);
   return {response,json:await response.json().catch(()=>({}))};
@@ -945,6 +982,7 @@ const squadComparison=createSquadComparison({
   onChange:()=>renderSquadComparisonControls()
 });
 function renderGearRepairControls(){
+  if(!accountTechnicalToolsAllowed()){$("#squadGearRepairControls")?.remove();return;}
   const container=$("#squadCompareControls"),view=gearRepairPreview.view();
   if(gearRepairLoading&&(!container||gearRepairLoading.button!==$("#squadGearRepairBtn")||view.kind!=="busy")){
     gearRepairLoading.finish();gearRepairLoading=null;
@@ -1106,6 +1144,13 @@ function squadConflictResolutionHtml(view){
   return parts.length?`<div class="squadReviewResolution">${parts.join("")}</div>`:"";
 }
 function renderSquadComparisonControls(){
+  if(!accountTechnicalToolsAllowed()){
+    $("#squadCompareControls")?.remove();$("#squadCompareResult")?.remove();
+    if(squadCompareLoading){squadCompareLoading.finish();squadCompareLoading=null;}
+    if(gearRepairLoading){gearRepairLoading.finish();gearRepairLoading=null;}
+    $("#squadGearRepairControls")?.remove();
+    return;
+  }
   const container=$("#squadCompareControls"),view=squadComparison.view();
   syncSquadReviewUi(view);
   if(squadCompareLoading&&(!container||squadCompareLoading.button!==$("#squadCompareBtn")||view.kind!=="busy")){
@@ -1146,6 +1191,7 @@ function renderSquadComparisonControls(){
   renderGearRepairControls();
 }
 function renderAccountSquadReviewDiagnostic(){
+  if(!accountTechnicalToolsAllowed()){$("#accountSquadReviewDiagnostic")?.remove();renderSquadComparisonControls();return;}
   const anchor=$("#betaAccessStatus"),existing=$("#accountSquadReviewDiagnostic");
   const owner=String(cloudSession?.user?.id||"");
   const visible=Boolean(anchor&&owner&&String(state.player_id||"")===owner&&runtimeAccessState().phase==="ready");
@@ -1157,7 +1203,7 @@ function renderAccountSquadReviewDiagnostic(){
   renderSquadComparisonControls();
 }
 async function checkAccountCloudStatus(){
-  if(accountSyncCheckBusy||!cloudSession?.access_token||!betaConsentAccepted()||!betaAccessAllowed())return;
+  if(!accountTechnicalToolsAllowed()||accountSyncCheckBusy||!cloudSession?.access_token||!betaConsentAccepted()||!betaAccessAllowed())return;
   const requestKey=sessionApplyKey(cloudSession);
   const operation=accountSyncOperations.begin(requestKey,"check");
   accountSyncCheckBusy=true;
@@ -1732,7 +1778,8 @@ function renderBeta(){
   if(status&&runtimeAccessState().phase==="ready"&&currentAccountSyncView().kind!=="verified")status.classList.add("warn");
   if(retry){retry.classList.toggle("hidden",!restoreFailed);retry.disabled=cloudHydrationPending}
   let check=$("#accountSyncCheckBtn");
-  if(!check&&status?.insertAdjacentElement){
+  if(!accountTechnicalToolsAllowed()){check?.remove();check=null;}
+  if(accountTechnicalToolsAllowed()&&!check&&status?.insertAdjacentElement){
     check=document.createElement("button");check.id="accountSyncCheckBtn";check.type="button";
     check.className="smallBtn hidden";check.setAttribute("data-i18n","account_sync_retry");
     check.addEventListener("click",checkAccountCloudStatus);status.insertAdjacentElement("afterend",check);
@@ -1745,6 +1792,7 @@ function renderBeta(){
   }
   renderAccountSaveDiagnostic();
   renderAccountSquadReviewDiagnostic();
+  renderPublicAccountSaveStatus();
   if(codeBox)codeBox.classList.toggle("hidden",!canUseCode);
   if(row)row.classList.toggle("hidden",!cloudSession?.user||!betaAccessAllowed());
   if(checkbox)checkbox.checked=betaConsentAccepted();
