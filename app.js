@@ -86,6 +86,11 @@ import {buildTechnologyAdvice} from "./lib/technology-advisor.js";
 import {technologyBranchDisplayName,localizeTechnologyAdviceText} from "./lib/technology-display.js";
 import {mergeFreshRecord,stampConfirmedRecord} from "./lib/field-freshness.js";
 import {playerAdviceInputSignature} from "./lib/player-advice-signature.js";
+import {
+  confirmedUpgradePlanComposition,hasCurrentUpgradePlanConflict,makePlayerUpgradePlan,
+  playerUpgradePlanContextSignature,playerUpgradePlanViewState,readPlayerUpgradePlan,
+  recordConfirmedUpgradeScan,snoozeUpgradeReminder,upgradeReminderForSquad,writePlayerUpgradePlan
+} from "./lib/player-upgrade-plan.js?v=upgrade-plan-r1";
 import {renderKnowledgeGuidance} from "./lib/knowledge-guidance-ui.js";
 import {knowledgeCopy} from "./lib/knowledge-copy.js";
 
@@ -2317,6 +2322,7 @@ function render(){
     if($("#seasonStatus"))$("#seasonStatus").textContent=betaAccessMessage();
     safeRenderStep("MASK_QG35_COACH",hideEndgameCoach);
     $("#proPriorityPanel")?.classList.add("hidden");
+     safeRenderStep("PLAYER_UPGRADE_PLAN",()=>renderPlayerUpgradePlan({privateVisible:false}));
     if($("#allianceImmediate")){ $("#allianceImmediate").classList.add("hidden"); $("#allianceImmediate").innerHTML=""; }
     if($("#alliancePlanB")){ $("#alliancePlanB").classList.add("hidden"); $("#alliancePlanB").innerHTML=""; }
     if($("#warPlanText"))$("#warPlanText").textContent=t("war_plan_empty");
@@ -2333,6 +2339,7 @@ function render(){
   // HF8.6.22 keeps Account independent and isolates every remaining surface.
   safeRenderStep("ACCOUNT_FIELDS",renderAccountFields);
   safeRenderStep("PLAYER_ONBOARDING",renderPlayerOnboarding);
+   safeRenderStep("PLAYER_UPGRADE_PLAN",()=>renderPlayerUpgradePlan());
   safeRenderStep("SQUADS",renderSquads);
   safeRenderStep("PLAYER_PROGRESSION",renderPlayerProgression);
   safeRenderStep("EXCLUSIVE_WEAPONS",renderExclusiveWeapons);
