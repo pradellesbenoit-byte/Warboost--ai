@@ -46,3 +46,20 @@
 .globalDiagnosticMissing li{font-size:11px}
 .globalDiagnosticEmpty{margin:0;padding:12px;border:1px dashed var(--gd-line);border-radius:12px;color:var(--gd-muted);font-size:12px;line-height:1.45}
 @media(max-width:420px){.globalDiagnosticHead h2{font-size:18px}.globalDiagnosticPriority{padding:10px}.globalDiagnosticDisclosure>summary{padding:10px}.globalDiagnosticPlan li{grid-template-columns:minmax(48px,.32fr) minmax(0,1fr);gap:7px}}
+.playerUpgradePlan{display:grid;gap:9px}
+.upgradePlanMeta{margin:0;color:var(--gd-muted);font-size:11px}
+.upgradePlanCards{display:grid;gap:8px}
+.upgradePlanCard,.upgradePlanTechnology{min-width:0;padding:10px;border:1px solid var(--gd-line);border-radius:12px;background:rgba(17,29,45,.74);overflow-wrap:anywhere}
+.upgradePlanCardHead{display:flex;align-items:flex-start;gap:8px}
+.upgradePlanCardHead b{font-size:13px;line-height:1.35}
+.upgradePlanCard p,.upgradePlanTechnology p{margin:6px 0;font-size:12px;line-height:1.45}
+.upgradePlanCard small,.upgradePlanTechnology small{display:block;color:var(--gd-muted);font-size:11px;line-height:1.4}
+.upgradePlanShops{margin-top:8px;padding-top:7px;border-top:1px solid rgba(164,180,200,.16);font-size:11px}
+.upgradePlanShops ul{margin:4px 0 0;padding-left:17px}
+.upgradePlanShops li{padding:2px 0;overflow-wrap:anywhere}
+.upgradePlanCaveat{margin:7px 0 0;font-size:11px;line-height:1.4}
+.upgradePlanConflict p{margin:5px 0 0;overflow-wrap:anywhere}
+.upgradePlanReminder{padding:9px;border:1px solid #b58c3d;border-radius:11px;background:rgba(116,82,20,.18)}
+.upgradePlanReminder p{margin:0 0 7px;font-size:12px;line-height:1.45}
+.upgradePlanReminder .buttonRow{display:flex;flex-wrap:wrap;gap:7px}
+.upgradePlanFirstScan p{margin:5px 0 8px}

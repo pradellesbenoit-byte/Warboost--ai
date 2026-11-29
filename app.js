@@ -752,12 +752,14 @@ async function saveHeroConfirmation(){
   st.className="notice";st.textContent=t("hero_saving");
   try{
     state=next;
+    if(state.squads?.[id-1])state.squads[id-1].last_confirmed_scan_at=now;
     recordProgressionSnapshot(`scan_squad${id}`,now);
     if(!saveState())throw new Error("local_squad_save_failed");
   }catch{
     if(btn){btn.disabled=false;btn.textContent=t("hero_save")}
     st.className="notice warn";st.textContent=t("hero_save_failed");return;
   }
+  recordConfirmedUpgradeScan(localStorage,String(cloudSession?.user?.id||""),id,now);
   showConfirmedScanStatus(st,"hero_confirm_saved");
   closeHeroConfirmation(false);
   invalidatePlayerAdvice({autoRefresh:true});
@@ -2661,6 +2663,85 @@ function renderHqProgressionReference(reference){
   panel.classList.remove("hidden");
 }
 
+function upgradePlanConflictDetails(squad,id){
+  const conflict=squad?.composition_conflict&&typeof squad.composition_conflict==="object"?squad.composition_conflict:{};
+  const details=[];
+  for(const row of Array.isArray(conflict.heroes)?conflict.heroes:[]){
+    if(typeof row==="string"){details.push(row);continue}
+    const slot=Number(row?.slot),expected=String(row?.expected||row?.current||row?.confirmed||"").trim(),
+      observed=String(row?.observed||row?.suggested||row?.hero_name||row?.hero||"").trim();
+    if(expected||observed)details.push(`${slot>0?`${t("hero")} ${slot}: `:""}${expected&&observed&&expected!==observed?`${expected} ↔ ${observed}`:expected||observed}`);
+  }
+  for(const row of Array.isArray(conflict.scan_pending)?conflict.scan_pending:[]){
+    if(row?.field==="name")details.push(squadPendingDescription(row,lang));
+  }
+  const composition=Array.isArray(squad?.confirmed_composition)?squad.confirmed_composition:[];
+  const observedRows=Array.isArray(squad?.heroes)?squad.heroes:[];
+  for(let index=0;index<Math.min(5,composition.length,observedRows.length);index++){
+    const expected=String(composition[index]||"").trim(),observed=String(observedRows[index]?.name||observedRows[index]?.hero_name||"").trim();
+    if(expected&&observed&&expected.toLowerCase()!==observed.toLowerCase())
+      details.push(`${t("hero")} ${index+1}: ${expected} ↔ ${observed}`);
+  }
+  const duplicates=composition.map(value=>String(value||"").trim()).filter(Boolean)
+    .filter((value,index,list)=>list.findIndex(other=>other.toLowerCase()===value.toLowerCase())!==index);
+  if(duplicates.length)details.push(`${t("upgrade_plan_duplicate_heroes")}: ${[...new Set(duplicates)].join(", ")}`);
+  const confirmedAt=Date.parse(squad?.composition_confirmed_at||""),changedAt=Date.parse(squad?.composition_changed_at||"");
+  if(Number.isFinite(changedAt)&&(!Number.isFinite(confirmedAt)||changedAt>confirmedAt))
+    details.push(t("upgrade_plan_composition_changed"));
+  return [...new Set(details.filter(Boolean))].slice(0,4).join(" · ")||t("upgrade_plan_conflict_details_unknown",{squad:id});
+}
+function upgradePlanCardHtml(item,index,blocksPurchases){
+  const shop=Array.isArray(item.shop?.options)?item.shop.options:[];
+  const shops=!blocksPurchases&&item.shop?.known&&shop.length
+    ?`<div class="upgradePlanShops"><b>${esc(t("upgrade_plan_shops"))}</b><ul>${shop.map(option=>`<li>${esc(option.item)} · ${esc(option.store)}${option.reference_date?` · ${esc(option.reference_date)}`:""}</li>`).join("")}</ul></div>`
+    :`<p class="upgradePlanCaveat">${esc(blocksPurchases?t("upgrade_plan_purchase_blocked"):item.shop?.note_key?t(item.shop.note_key):t("upgrade_plan_shop_unknown"))}</p>`;
+  return `<article class="upgradePlanCard"><div class="upgradePlanCardHead"><span class="priorityRank">${index+1}</span><b>${esc(item.title)}</b></div><p><strong>${esc(item.action)}</strong></p>${item.why?`<p>${esc(item.why)}</p>`:""}${item.impact?`<small>${esc(item.impact)}</small>`:""}${item.hero?`<small>${esc(t("upgrade_plan_hero",{hero:item.hero}))}</small>`:""}${item.current_label||item.next_target?`<small>${esc([item.current_label,item.next_target?`${t("upgrade_plan_next")}: ${item.next_target}`:""].filter(Boolean).join(" · "))}</small>`:""}${shops}</article>`;
+}
+function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
+  const section=$("#playerUpgradePlan"),content=$("#playerUpgradePlanContent"),status=$("#playerUpgradePlanStatus"),
+    reminderBox=$("#playerUpgradeReminder"),select=$("#playerUpgradeSquadSelect");
+  if(!section||!content)return;
+  const id=Number(state?.diagnostic_squad_id)||1;
+  if(select&&document.activeElement!==select&&select.value!==String(id))select.value=String(id);
+  const owner=String(cloudSession?.user?.id||"");
+  if(!privateVisible||!proFeatureAllowed()||!owner||owner!==String(state?.player_id||"")){
+    section.classList.add("hidden");content.replaceChildren();
+    reminderBox?.classList.add("hidden");
+    if(status)status.textContent="—";
+    return;
+  }
+  section.classList.remove("hidden");
+  const squad=Array.isArray(state?.squads)?state.squads.find(row=>Number(row?.id)===id)||state.squads[id-1]:null;
+  const plan=readPlayerUpgradePlan(localStorage,owner,id);
+  const signature=playerUpgradePlanContextSignature(state,id);
+  const view=plan?playerUpgradePlanViewState(plan,{ownerId:owner,squadId:id,state,signature,locale:lang}):null;
+  const composition=confirmedUpgradePlanComposition(state,id);
+  const conflict=hasCurrentUpgradePlanConflict(state,id);
+  const currentConflict=conflict?`<div class="notice warn upgradePlanConflict" role="alert"><b>${esc(t("upgrade_plan_conflict",{squad:`${t("squad")} ${id}`}))}</b><p>${esc(upgradePlanConflictDetails(squad,id))}</p><button type="button" class="secondaryBtn" data-upgrade-reminder-scan="${id}">${esc(t("upgrade_plan_scan_now"))}</button></div>`:"";
+  const reminder=upgradeReminderForSquad(localStorage,owner,id,state);
+  if(reminderBox){
+    reminderBox.classList.toggle("hidden",!reminder.visible);
+    reminderBox.innerHTML=reminder.visible
+      ?`<p>${esc(t("upgrade_plan_reminder",{squad:`${t("squad")} ${id}`,days:reminder.age_days,date:new Date(reminder.last_scan_at).toLocaleDateString(locale||lang)}))}</p><div class="buttonRow"><button type="button" class="secondaryBtn" data-upgrade-reminder-scan="${id}">${esc(t("upgrade_plan_scan_now"))}</button><button type="button" class="textAction" data-upgrade-reminder-snooze="${id}">${esc(t("upgrade_plan_later"))}</button></div>`
+      :"";
+  }
+  if(view?.visible){
+    if(status)status.textContent=t(view.historical?"upgrade_plan_saved_history":"upgrade_plan_saved_current");
+    const savedDate=new Date(view.saved_at).toLocaleString(locale||lang);
+    const cards=view.improvements.map((item,index)=>upgradePlanCardHtml(item,index,view.blocks_purchases)).join("");
+    const branch=view.technology?.branch;
+    const technology=branch
+      ?`<div class="upgradePlanTechnology"><b>${esc(t("upgrade_plan_technology"))}</b><p>${esc(technologyBranchDisplayName(branch.key,branch.name,lang))}${branch.percent!==null?` · ${esc(String(branch.percent))}%`:branch.state==="max"?` · ${esc(t("upgrade_plan_tech_max"))}`:""}${branch.prerequisite?` · ${esc(branch.prerequisite)}`:""}</p>${view.technology?.squad_type?`<small>${esc(t("upgrade_plan_squad_type",{type:view.technology.squad_type}))}</small>`:""}</div>`
+      :`<div class="upgradePlanTechnology"><b>${esc(t("upgrade_plan_technology"))}</b><p>${esc(t("upgrade_plan_technology_unknown"))}</p></div>`;
+    const historical=view.historical?`<p class="notice warn upgradePlanCaveat">${esc(view.composition_changed?t("upgrade_plan_composition_changed"):view.active_conflict?t("upgrade_plan_conflict",{squad:`${t("squad")} ${id}`}):view.stale_composition?t("upgrade_plan_composition_stale"):view.stale_improvement||view.stale_technology?t("upgrade_plan_data_stale"):t("upgrade_plan_recalculate"))} ${esc(t("upgrade_plan_no_purchase"))}</p>`:"";
+    content.innerHTML=`<p class="upgradePlanMeta">${esc(t("upgrade_plan_saved_at",{squad:view.squad_name,date:savedDate}))}</p>${currentConflict}${historical}<div class="upgradePlanCards">${cards}</div>${technology}`;
+  }else{
+    if(status)status.textContent=conflict?t("upgrade_plan_needs_review"):composition?t("upgrade_plan_no_saved"):"—";
+    const detected=(Array.isArray(squad?.heroes)?squad.heroes:[]).filter(hero=>String(hero?.name||"").trim()).length;
+    content.innerHTML=`${currentConflict}${composition?`<p class="notice">${esc(t("upgrade_plan_no_saved"))}</p>`:conflict?"":`<div class="notice upgradePlanFirstScan"><b>${esc(t("upgrade_plan_first_scan",{squad:`${t("squad")} ${id}`}))}</b><p>${esc(t("upgrade_plan_detected",{count:Math.min(5,detected)}))}</p><button type="button" class="secondaryBtn" data-upgrade-reminder-scan="${id}">${esc(t("upgrade_plan_scan_now"))}</button></div>`}`;
+  }
+}
+
 function renderProPriority(analysis){
   const native=aiUsesNativeCopy(),ui=aiUiText(),panel=$("#proPriorityPanel"),summary=$("#proPrioritySummary"),contextBox=$("#proAdaptiveContext"),list=$("#proPriorityList"),compare=$("#proSquadCompare"),exCompare=$("#proExclusiveCompare"),metaSources=$("#proMetaSources"),confidence=$("#proConfidence"),note=$("#playerSyncInfo"),shopConfidence=$("#shopConfidence"),shopCatalogPill=$("#shopCatalogPill"),avoid=$("#proAvoidList");
   if(!panel||!analysis)return;
@@ -4366,6 +4447,7 @@ function confirmScanReview(){
       recordProgressionSnapshot(`scan_squad${squadIndex+1}`,now);
     }
     if(!saveState())throw new Error("local_scan_save_failed");
+    if(sm)recordConfirmedUpgradeScan(localStorage,String(cloudSession?.user?.id||""),squadIndex+1,now);
     pendingProfileAvatar=null;profileAvatarCropper?.clear();
     updateSquadCaptureHelp($("#scanType")?.value||"profile");
   }catch(error){
@@ -4589,7 +4671,9 @@ function invalidatePlayerAdvice({autoRefresh=true}={}){
   if($("#proDiagnosticShop")){$("#proDiagnosticShop").innerHTML="";$("#proDiagnosticShop").classList.add("hidden")}
   $("#proPriorityPanel")?.classList.add("hidden");
   resetPlayerAdviceButtons();
-  const shouldRefresh=autoRefresh&&playerAdviceHasRun&&proFeatureAllowed()&&playerOnboardingStatus().mainReady;
+  const selected=Number(state?.diagnostic_squad_id)||1;
+  const shouldRefresh=autoRefresh&&playerAdviceHasRun&&proFeatureAllowed()&&
+    confirmedUpgradePlanComposition(state,selected)&&!hasCurrentUpgradePlanConflict(state,selected);
   if(shouldRefresh)queueMicrotask(()=>{void runPlayerAdvice(false)});
   return shouldRefresh;
 }
@@ -4604,10 +4688,13 @@ function refreshPlayerAdviceIfChanged({autoRefresh=true}={}){
 }
 async function runPlayerAdvice(scrollShop=false){
   if(!requirePro())return;
-  const ready=playerOnboardingStatus(),note=$("#playerSyncInfo");
-  if(!ready.mainReady){
-    if(note){note.className="notice warn";note.classList.remove("hidden");note.textContent=t("onboarding_need_squad")}
-    renderPlayerOnboarding();$("#playerOnboarding")?.scrollIntoView({behavior:"smooth",block:"center"});return;
+  const note=$("#playerSyncInfo"),selected=Number($("#playerUpgradeSquadSelect")?.value||state?.diagnostic_squad_id||1),
+    owner=String(cloudSession?.user?.id||"");
+  if(!Number.isInteger(selected)||selected<1||selected>4||!owner||owner!==String(state?.player_id||""))return;
+  state.diagnostic_squad_id=selected;
+  if(hasCurrentUpgradePlanConflict(state,selected)||!confirmedUpgradePlanComposition(state,selected)){
+    renderPlayerUpgradePlan();
+    return;
   }
   const buttons=[$("#playerAdviceBtn"),$("#shopAdviceBtn")].filter(Boolean),panel=$("#proPriorityPanel"),labels=buttons.map(button=>{if(button.dataset.playerAdviceIdleText===undefined)button.dataset.playerAdviceIdleText=button.textContent;return button.dataset.playerAdviceIdleText});
   const generation=++playerAdviceGeneration,requestState=typeof structuredClone==="function"?structuredClone(state):JSON.parse(JSON.stringify(state)),signature=playerAdviceInputSignature(requestState);
@@ -4624,8 +4711,20 @@ async function runPlayerAdvice(scrollShop=false){
       return;
     }
     if(response?.analysis){
+      if(Number(response.analysis.focus_squad)!==selected){
+        if(note){note.className="notice warn";note.classList.remove("hidden");note.textContent=t("upgrade_plan_analysis_mismatch")}
+        return;
+      }
       playerAdviceRenderedSignature=signature;
       renderProPriority(response.analysis);
+      const plan=makePlayerUpgradePlan({
+        analysis:response.analysis,state:requestState,ownerId:owner,locale:lang,
+        signature:playerUpgradePlanContextSignature(requestState,selected),
+        acquisitionForPriority:priority=>resourceAcquisitionForPriority(priority,response.analysis,requestState)
+      });
+      if(plan&&String(cloudSession?.user?.id||"")===owner&&String(state?.player_id||"")===owner)
+        writePlayerUpgradePlan(localStorage,owner,selected,plan);
+      renderPlayerUpgradePlan();
       if(scrollShop)setTimeout(()=>$("#proShopList")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
     }else if(note)note.textContent=response?.advice||t("player_sync_note");
   }finally{
@@ -4690,6 +4789,38 @@ $("#proShopList")?.addEventListener("click",event=>{
   if(!event.target?.closest?.("[data-acquisition-shop-reset]"))return;
   activeAcquisitionShopView=null;
   if(currentPlayerAdviceAnalysis)renderAcquisitionAiShop(currentPlayerAdviceAnalysis);
+});
+$("#playerUpgradeSquadSelect")?.addEventListener("change",event=>{
+  if(!requirePro()){event.currentTarget.value=String(state?.diagnostic_squad_id||1);return}
+  const id=Number(event.currentTarget.value),previous=Number(state?.diagnostic_squad_id)||1;
+  if(!Number.isInteger(id)||id<1||id>4){event.currentTarget.value=String(previous);return}
+  state.diagnostic_squad_id=id;
+  if(!saveState()){state.diagnostic_squad_id=previous;event.currentTarget.value=String(previous);return}
+  invalidatePlayerAdvice({autoRefresh:false});
+  renderPlayerUpgradePlan();
+});
+$("#playerUpgradePlan")?.addEventListener("click",event=>{
+  const scan=event.target?.closest?.("[data-upgrade-reminder-scan]");
+  if(scan){
+    if(!requirePro())return;
+    const id=Number(scan.dataset.upgradeReminderScan);
+    if(!Number.isInteger(id)||id<1||id>4)return;
+    const previous=Number(state?.diagnostic_squad_id)||1;
+    state.diagnostic_squad_id=id;
+    if(!saveState()){state.diagnostic_squad_id=previous;return}
+    invalidatePlayerAdvice({autoRefresh:false});
+    openQuickScan(`squad${id}`);
+    const ack=$("#scanSquadTargetConfirmed");if(ack)ack.checked=true;
+    return;
+  }
+  const later=event.target?.closest?.("[data-upgrade-reminder-snooze]");
+  if(later){
+    if(!requirePro())return;
+    const id=Number(later.dataset.upgradeReminderSnooze),owner=String(cloudSession?.user?.id||"");
+    if(!Number.isInteger(id)||id<1||id>4||owner!==String(state?.player_id||""))return;
+    snoozeUpgradeReminder(localStorage,owner,id);
+    renderPlayerUpgradePlan();
+  }
 });
 $("#playerAdviceBtn").addEventListener("click",()=>runPlayerAdvice(false));$("#shopAdviceBtn")?.addEventListener("click",()=>runPlayerAdvice(true));
 $("#warPlanBtn").addEventListener("click",async()=>{if(!requirePro())return;if(!hasDeclaredAllianceCommandRole()){$("#warPlanText").textContent=managerOnlyMessage();return}const j=await requestAdvice("alliance");$("#warPlanText").textContent=structuredAdviceText("alliance",j);renderAllianceStructured(j)});

@@ -3142,6 +3142,54 @@ for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?{
   scan_review_portrait_diagnostic:"Portrait diagnostic"
 });
 
+const UPGRADE_PLAN_COPY={
+  en:{
+    upgrade_plan_select_squad:"Squad to improve",upgrade_plan_analyze:"Analyze selected squad with PRO",upgrade_plan_title:"My upgrade plan",
+    upgrade_plan_squad_1:"Squad 1",upgrade_plan_squad_2:"Squad 2",upgrade_plan_squad_3:"Squad 3",upgrade_plan_squad_4:"Squad 4",
+    upgrade_plan_local_note:"Plans are saved on this device only and are not synchronized between devices.",
+    upgrade_plan_saved_current:"Latest saved plan",upgrade_plan_saved_history:"Historical plan · review before spending",
+    upgrade_plan_saved_at:"{squad} · analyzed {date}",upgrade_plan_hero:"Hero: {hero}",upgrade_plan_next:"Next milestone",
+    upgrade_plan_shops:"In-game resources to check",upgrade_plan_shop_unknown:"No currently verified store listing for this action; keep your resources and check in game.",
+    upgrade_plan_purchase_blocked:"Historical or unconfirmed data: purchase suggestions are hidden. Confirm the relevant data before spending.",
+    upgrade_plan_technology:"Technology for this squad",upgrade_plan_technology_unknown:"No relevant confirmed technology branch; confirm the squad type and branch before investing.",
+    upgrade_plan_tech_max:"Maxed",
+    upgrade_plan_squad_type:"Composition: {type}",upgrade_plan_reminder:"{squad} · last confirmed scan {days} days ago ({date}). Your saved plan remains available.",
+    upgrade_plan_scan_now:"Scan this squad",upgrade_plan_later:"Remind me in 3 days",
+    upgrade_plan_composition_changed:"The confirmed composition changed.",upgrade_plan_conflict:"An active composition conflict affects {squad}.",
+    upgrade_plan_conflict_details_unknown:"Review the names and positions before using this plan.",
+    upgrade_plan_duplicate_heroes:"Duplicate heroes",upgrade_plan_composition_stale:"The confirmed squad data is old.",
+    upgrade_plan_data_stale:"One or more priority fields are old or unknown.",upgrade_plan_recalculate:"Relevant account data changed since this plan was saved.",
+    upgrade_plan_no_purchase:"Treat this plan as historical; do not buy from it.",upgrade_plan_needs_review:"Composition review required",
+    upgrade_plan_no_saved:"No saved plan for this squad yet. Run its PRO analysis after confirming the five heroes.",
+    upgrade_plan_first_scan:"First squad scan required · {squad}",upgrade_plan_detected:"{count}/5 hero identities currently visible in the saved squad.",
+    upgrade_plan_analysis_mismatch:"The response did not match the selected squad. No plan was saved."
+  },
+  fr:{
+    upgrade_plan_select_squad:"Escouade à faire évoluer",upgrade_plan_analyze:"Analyser l’escouade choisie avec PRO",upgrade_plan_title:"Mon plan d’évolution",
+    upgrade_plan_squad_1:"Escouade 1",upgrade_plan_squad_2:"Escouade 2",upgrade_plan_squad_3:"Escouade 3",upgrade_plan_squad_4:"Escouade 4",
+    upgrade_plan_local_note:"Les plans sont enregistrés uniquement sur cet appareil et ne sont pas synchronisés entre appareils.",
+    upgrade_plan_saved_current:"Dernier plan enregistré",upgrade_plan_saved_history:"Plan historique · à vérifier avant toute dépense",
+    upgrade_plan_saved_at:"{squad} · analysée le {date}",upgrade_plan_hero:"Héros : {hero}",upgrade_plan_next:"Prochain palier",
+    upgrade_plan_shops:"Ressources en jeu à vérifier",upgrade_plan_shop_unknown:"Aucune disponibilité confirmée en boutique pour cette action ; conserve tes ressources et vérifie dans le jeu.",
+    upgrade_plan_purchase_blocked:"Données historiques ou non confirmées : les achats sont masqués. Confirme les données utiles avant toute dépense.",
+    upgrade_plan_technology:"Technologie pour cette escouade",upgrade_plan_technology_unknown:"Aucune branche technologique pertinente n’est confirmée ; vérifie le type d’escouade et la branche avant d’investir.",
+    upgrade_plan_tech_max:"Au maximum",
+    upgrade_plan_squad_type:"Composition : {type}",upgrade_plan_reminder:"{squad} · dernier scan confirmé il y a {days} jours ({date}). Ton plan enregistré reste disponible.",
+    upgrade_plan_scan_now:"Scanner cette escouade",upgrade_plan_later:"Me rappeler dans 3 jours",
+    upgrade_plan_composition_changed:"La composition confirmée a changé.",upgrade_plan_conflict:"Un conflit actuel touche la composition de {squad}.",
+    upgrade_plan_conflict_details_unknown:"Vérifie les noms et les emplacements avant d’utiliser ce plan.",
+    upgrade_plan_duplicate_heroes:"Héros en doublon",upgrade_plan_composition_stale:"Les données confirmées de l’escouade sont anciennes.",
+    upgrade_plan_data_stale:"Au moins un champ de priorité est ancien ou inconnu.",upgrade_plan_recalculate:"Les données utiles du compte ont changé depuis l’enregistrement du plan.",
+    upgrade_plan_no_purchase:"Considère ce plan comme historique ; n’achète rien sur cette base.",upgrade_plan_needs_review:"Vérification de la composition requise",
+    upgrade_plan_no_saved:"Aucun plan n’est encore enregistré pour cette escouade. Lance son analyse PRO après confirmation des cinq héros.",
+    upgrade_plan_first_scan:"Premier scan de l’escouade requis · {squad}",upgrade_plan_detected:"{count}/5 identités de héros sont actuellement visibles dans l’escouade enregistrée.",
+    upgrade_plan_analysis_mismatch:"La réponse ne correspond pas à l’escouade choisie. Aucun plan n’a été enregistré."
+  }
+};
+Object.assign(EN,UPGRADE_PLAN_COPY.en);
+Object.assign(FR,UPGRADE_PLAN_COPY.fr);
+for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?UPGRADE_PLAN_COPY.fr:UPGRADE_PLAN_COPY.en);
+
 Object.assign(EN,{
   pro_live_consent:"I agree to the €4.99 monthly subscription, automatic renewal, and the linked Terms and Privacy Policy. I can cancel through the customer portal.",
   pro_live_country:"Billing country",
