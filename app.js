@@ -5,6 +5,8 @@ import {accountSyncErrorKind,accountSyncView,verifiedAccountStateReply,verifiedA
 import {squadReviewStatus,squadReviewHeader,squadReviewRowHtml,accountSquadReviewHtml} from "./lib/squad-review-status.js";
 import {createSquadComparison} from "./lib/squad-comparison.js";
 import {squadComparisonHtml} from "./lib/squad-comparison-view.js";
+import {projectSquads,compareSquadProjections} from "./lib/squad-comparison.js";
+import {applySquadReviewReceipt} from "./lib/squad-review-resolution.js";
 import {createGearRepairPreview} from "./lib/gear-repair-preview.js";
 import {gearRepairPreviewHtml} from "./lib/gear-repair-preview-view.js";
 import {gearRepairPreviewCopy} from "./lib/gear-repair-preview-copy.js";
@@ -1028,7 +1030,7 @@ function squadConflictResolutionHtml(view){
         ${french?"Confirmer cette escouade":"Confirm this squad"}</button>
     </section>`);
   }
-  return parts.length?`<div class="squadReviewResolution">${parts.join("")}
+  return parts.length||squadReviewMessage?`<div class="squadReviewResolution">${parts.join("")}
     <p role="status" aria-live="polite">${squadReviewEscape(squadReviewMessage)}</p></div>`:"";
 }
 function renderSquadComparisonControls(){
@@ -1117,30 +1119,42 @@ async function submitSquadConflictResolution(id){
       body:JSON.stringify({squad_id:id,expected_revision:view.cloudRevision,local_squad:localSquad,
         reviewed_fields:reviewed,acknowledgement:"I_REVIEWED_MY_SQUAD_FIELDS"})},14000);
     const json=await response.json().catch(()=>({}));
-    if(!response.ok||json?.ok!==true||
-       (json?.write_confirmed!==true&&json?.cloud_verified!==true)||json?.squad_id!==id||
-       !json.squad||!Number.isFinite(Date.parse(json.updated_at)))
-      throw new Error(response.status===409?"Les données cloud ont évolué. Relance la comparaison.":
-        "Sauvegarde non confirmée : aucune donnée locale n'a été remplacée.");
+    if(!response.ok)throw Object.assign(new Error("review_refused"),{status:response.status,code:json?.error});
+    const confirmedSquad=applySquadReviewReceipt({json,localSquad,squadId:id,
+      revision:view.cloudRevision,reviewedFields:reviewed,
+      compare:(local,cloud,squadId)=>compareSquadProjections(projectSquads([local]),
+        projectSquads([cloud]),{available:true})[squadId-1]});
     const live=squadReadContext();
     if(!live.allowed||JSON.stringify({owner:live.owner,squad:state.squads?.[id-1],revision:view.cloudRevision,session:live.session})!==guard){
-      squadReviewMessage="Le cloud a répondu, mais tes données locales ont changé : relance la comparaison.";return;
+      squadReviewMessage=t("squad_review_error_local_changed");return;
     }
-    state.squads[id-1]=json.squad;
-    cloudRevision=json.updated_at;
-    const otherConflicts=state.squads.some(s=>s?.composition_conflict?.reason==="squad_freshness_ambiguous");
-    state.sync={...state.sync,last_error:otherConflicts?"squad_freshness_ambiguous":null,
+    const nextState={...state,squads:state.squads.map((s,index)=>index===id-1?confirmedSquad:s)};
+    const otherConflicts=nextState.squads.some(s=>s?.composition_conflict?.reason==="squad_freshness_ambiguous");
+    nextState.sync={...state.sync,last_error:otherConflicts?"squad_freshness_ambiguous":null,
       status:otherConflicts||cloudDirty?"waiting":"ok",pending_cloud_save:Boolean(otherConflicts||cloudDirty)};
-    safeLocalSet(STORE_KEY,JSON.stringify(state));
+    // No in-memory replacement or success message if durable local storage fails.
+    if(!safeLocalSet(STORE_KEY,JSON.stringify(nextState)))
+      throw Object.assign(new Error("review_local_storage"),{code:"review_local_storage"});
+    state=nextState;
+    cloudRevision=json.updated_at;
     rememberLastGoodState(state,"squad-review-confirmed");
     rememberAccountState(live.owner,state);
-    squadReviewMessage=json.write_confirmed===true?
-      `Escouade ${id} enregistrée et confirmée par le cloud. Autres escouades conservées.`:
-      `Escouade ${id} déjà concordante dans le cloud : ancien marqueur local nettoyé, sans écriture cloud.`;
+    squadReviewMessage=t(json.write_confirmed===true?"squad_review_success_write":"squad_review_success_local",{id});
     render();
     await squadComparison.run();
-  }catch(error){squadReviewMessage=String(error?.message||"Comparaison à refaire avant confirmation.");}
+  }catch(error){squadReviewMessage=squadReviewFailureText(error);}
   finally{squadReviewPending=false;renderSquadComparisonControls();}
+}
+function squadReviewFailureText(error){
+  const code=String(error?.code||""),status=Number(error?.status);
+  const key=code==="review_local_storage"?"storage":
+    status===401?"auth":status===428?"consent":status===403?"forbidden":
+    ["review_revision_changed","profile_write_conflict","profile_revision_required"].includes(code)?"revision":
+    code==="review_identity_evidence_pending"?"identity":
+    status===409?"comparison":status===400?"request":
+    code==="review_write_not_confirmed"?"unconfirmed":
+    /timeout|abort/i.test(code)||error?.name==="TimeoutError"?"timeout":"unavailable";
+  return t("squad_review_error_"+key);
 }
 function requireBetaAccess(){if(identityOnboardingController?.isRequired()){identityOnboardingController.sync();return false}if(betaAccessAllowed())return true;openDrawer("account");setTimeout(()=>$("#betaAccessSection")?.scrollIntoView({behavior:"smooth",block:"center"}),120);return false}
 function requireBetaConsent(){if(betaConsentAccepted())return true;openDrawer("account");setTimeout(()=>$("#betaAccessSection")?.scrollIntoView({behavior:"smooth",block:"center"}),120);const el=$("#betaAccessStatus");if(el){el.className="notice warn";el.textContent=t("beta_consent_required")}return false}

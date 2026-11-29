@@ -3234,6 +3234,53 @@ const UPGRADE_PLAN_COPY={
     upgrade_plan_analysis_mismatch:"La réponse ne correspond pas à l’escouade choisie. Aucun plan n’a été enregistré."
   }
 };
+const SQUAD_REVIEW_COPY={
+  en:{
+    squad_review_error_auth:"Session expired or invalid. Sign in again before comparing. No local data was replaced.",
+    squad_review_error_consent:"Cloud consent is required. Confirm it in your account, then compare again. No local data was replaced.",
+    squad_review_error_forbidden:"Your account is not permitted to confirm this cloud save. No data was replaced.",
+    squad_review_error_revision:"Cloud data changed. Run the comparison again before confirming. No local data was replaced.",
+    squad_review_error_identity:"An unresolved identity or scan review remains. Review the affected heroes and slots before confirming. The old plan is preserved.",
+    squad_review_error_comparison:"The squads no longer match completely, or a field cannot be safely confirmed. Compare again; the marker and saved data are preserved.",
+    squad_review_error_request:"The confirmation request is invalid. Run the comparison again and explicitly confirm the selected squad.",
+    squad_review_error_unconfirmed:"Save not confirmed: the server did not return a verifiable receipt. No local data was replaced.",
+    squad_review_error_timeout:"Confirmation timed out. Check the cloud again before retrying; no local data was replaced.",
+    squad_review_error_unavailable:"Cloud confirmation is unavailable. No local data was replaced. Compare again later.",
+    squad_review_error_storage:"The result could not be saved on this device. No local data was replaced. Check device storage, then compare again.",
+    squad_review_error_local_changed:"Your session or local squad changed while the cloud replied. Compare again; no local data was replaced.",
+    squad_review_success_write:"Squad {id} saved and confirmed by the cloud. Other squads preserved.",
+    squad_review_success_local:"Squad {id} already matches the cloud: only its old local marker was cleared, without a cloud write.",
+    squad_review_confirmation_composition:"Confirmed composition differs — review required.",
+    squad_review_confirmation_at:"Composition confirmation date differs — not automatically a hero conflict.",
+    squad_review_confirmation_source:"Composition confirmation source differs — not automatically a hero conflict.",
+    squad_review_confirmation_empty:"Explicit empty-slot confirmation differs — review required.",
+    squad_review_confirmation_powerStatus:"Power confirmation status differs — not automatically a hero conflict."
+  },
+  fr:{
+    squad_review_error_auth:"Session expirée ou invalide. Reconnecte-toi avant de comparer. Aucune donnée locale n’a été remplacée.",
+    squad_review_error_consent:"Le consentement cloud est requis. Confirme-le dans ton compte puis relance la comparaison. Aucune donnée locale n’a été remplacée.",
+    squad_review_error_forbidden:"Ton compte n’a pas les droits nécessaires pour confirmer cette sauvegarde cloud. Aucune donnée n’a été remplacée.",
+    squad_review_error_revision:"Les données cloud ont évolué. Relance la comparaison avant de confirmer. Aucune donnée locale n’a été remplacée.",
+    squad_review_error_identity:"Une identité ou un scan reste en cours de vérification. Vérifie les héros et emplacements concernés avant de confirmer. Le dernier plan est conservé.",
+    squad_review_error_comparison:"Les escouades ne concordent plus entièrement ou un champ ne peut pas être confirmé sûrement. Relance la comparaison ; le marqueur et les données sont conservés.",
+    squad_review_error_request:"La demande de confirmation est invalide. Relance la comparaison et confirme explicitement l’escouade choisie.",
+    squad_review_error_unconfirmed:"Sauvegarde non confirmée : le serveur n’a pas renvoyé de reçu vérifiable. Aucune donnée locale n’a été remplacée.",
+    squad_review_error_timeout:"La confirmation a dépassé le délai. Vérifie de nouveau le cloud avant de réessayer ; aucune donnée locale n’a été remplacée.",
+    squad_review_error_unavailable:"La confirmation cloud est indisponible. Aucune donnée locale n’a été remplacée. Relance la comparaison plus tard.",
+    squad_review_error_storage:"Le résultat n’a pas pu être enregistré sur cet appareil. Aucune donnée locale n’a été remplacée. Vérifie son stockage puis relance la comparaison.",
+    squad_review_error_local_changed:"Ta session ou ton escouade locale a changé pendant la réponse cloud. Relance la comparaison ; aucune donnée locale n’a été remplacée.",
+    squad_review_success_write:"Escouade {id} enregistrée et confirmée par le cloud. Autres escouades conservées.",
+    squad_review_success_local:"Escouade {id} déjà concordante dans le cloud : seul son ancien marqueur local a été retiré, sans écriture cloud.",
+    squad_review_confirmation_composition:"La composition confirmée diffère — vérification nécessaire.",
+    squad_review_confirmation_at:"La date de confirmation de composition diffère — pas automatiquement un conflit de héros.",
+    squad_review_confirmation_source:"La source de confirmation de composition diffère — pas automatiquement un conflit de héros.",
+    squad_review_confirmation_empty:"La confirmation d’emplacement vide diffère — vérification nécessaire.",
+    squad_review_confirmation_powerStatus:"Le statut de confirmation de puissance diffère — pas automatiquement un conflit de héros."
+  }
+};
+Object.assign(EN,SQUAD_REVIEW_COPY.en);
+Object.assign(FR,SQUAD_REVIEW_COPY.fr);
+for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?SQUAD_REVIEW_COPY.fr:SQUAD_REVIEW_COPY.en);
 Object.assign(EN,UPGRADE_PLAN_COPY.en);
 Object.assign(FR,UPGRADE_PLAN_COPY.fr);
 for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?UPGRADE_PLAN_COPY.fr:UPGRADE_PLAN_COPY.en);

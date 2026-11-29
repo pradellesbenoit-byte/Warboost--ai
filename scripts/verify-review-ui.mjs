@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import {applySquadReviewReceipt} from "../lib/squad-review-resolution.js";
+import {translator} from "../i18n.js";
 
 const source=fs.readFileSync(new URL("../app.js",import.meta.url),"utf8");
 const helperStart=source.indexOf("function squadReviewEscape(");
@@ -79,13 +81,22 @@ test("different or unknown values never receive a review confirmation control",(
   assert.equal(renderedHtml(different),"");
   assert.equal(renderedHtml(unknown),"");
 });
+test("the confirmation receipt stays visible after the resolved marker disappears",()=>{
+  const view=makeView(3,[],{rows:[{id:3,marker:false,counts:{different:0,unknown:0},issues:[],fields:[]}]});
+  const context=vm.createContext({lang:"fr",locale:"fr-FR",esc:escapeHtml,view,
+    squadReviewPending:false,squadReviewMessage:"Escouade 3 déjà concordante dans le cloud."});
+  vm.runInContext(helpers,context);
+  const html=vm.runInContext("squadConflictResolutionHtml(view)",context);
+  assert.match(html,/role="status"/);assert.match(html,/Escouade 3 déjà concordante/);
+  assert.doesNotMatch(html,/data-squad-review-submit/);
+});
 
 test("submit requires a checked acknowledgement in the click wiring and a confirmed server receipt",async()=>{
   const stateApi=fs.readFileSync(new URL("../api/state.js",import.meta.url),"utf8");
   const resolveModule=fs.readFileSync(new URL("../lib/squad-review-resolve-handler.js",import.meta.url),"utf8");
-  assert.match(stateApi,/createSquadReviewResolveHandler\(\{requireProductUser,\s*readForUser:getProfileForUser,saveForUser:saveProfileForUserIfUnchanged,consentVersion:BETA_CONSENT_VERSION\}\)/);
+  assert.match(stateApi,/createSquadReviewResolveHandler\(\{requireUser,\s*readForUser:getProfileForUser,saveForUser:saveProfileForUserIfUnchanged,consentVersion:BETA_CONSENT_VERSION\}\)/);
   assert.match(stateApi,/req\.query\?\.action==="squad_review_resolve"\)return squadReviewResolveHandler\(req,res\)/);
-  assert.match(resolveModule,/requireProductUser\(req,\{consent:true\}\)/);
+  assert.match(resolveModule,/requireUser\(req\)/);
   assert.match(resolveModule,/readForUser\(owner,bearer/);
   assert.match(resolveModule,/saveForUser\(owner,plan\.candidate,bearer,current\.updated_at\)/);
   assert.match(resolveModule,/isReviewReceiptValid\(/);
@@ -96,7 +107,7 @@ test("submit requires a checked acknowledgement in the click wiring and a confir
   assert.match(renderCode,/submit\.disabled=!cb\.checked\|\|squadReviewPending/);
 
   const exercise=async reply=>{
-    const original=makeView(),localSquads=Array.from({length:4},(_,i)=>({id:i+1,power:i===0?46.91:i}));
+    const original=makeView(1,[]),localSquads=Array.from({length:4},(_,i)=>({id:i+1,power:i===0?46.91:i}));
     const state={player_id:"owner",squads:structuredClone(localSquads),sync:{}};
     const calls=[];let writes=0,rendered=0;
     const ctx=vm.createContext({
@@ -108,7 +119,8 @@ test("submit requires a checked acknowledgement in the click wiring and a confir
       authHeaders:()=>({authorization:"Bearer synthetic"}),
       safeLocalSet:()=>{writes++;return true},rememberLastGoodState(){},rememberAccountState(){},
       render(){rendered++},renderSquadComparisonControls(){},
-      JSON,Date
+      JSON,Date,t:translator("fr"),applySquadReviewReceipt,
+      projectSquads:squads=>squads,compareSquadProjections:()=>[{id:1,kind:"marker",counts:{different:0,unknown:0},issues:[]}]
     });
     vm.runInContext(submit,ctx);
     await vm.runInContext("submitSquadConflictResolution(1)",ctx);
@@ -122,9 +134,9 @@ test("submit requires a checked acknowledgement in the click wiring and a confir
 
   const acknowledgedSquad={id:1,power:46.91,composition_conflict:null};
   const success=await exercise({ok:true,status:200,json:async()=>({ok:true,write_confirmed:true,squad_id:1,
-    updated_at:"2026-11-26T20:00:00.000Z",squad:acknowledgedSquad})});
+    updated_at:"2026-11-26T20:00:00.000Z",squad:acknowledgedSquad,confirmed_fields:[]})});
   assert.equal(success.writes,1,success.ctx.squadReviewMessage);
-  assert.deepEqual(success.state.squads[0],acknowledgedSquad);
+  assert.deepEqual(success.ctx.state.squads[0],success.localSquads[0],"only the marker/provenance may change, not cloud-injected properties");
   assert.deepEqual(success.state.squads.slice(1),success.localSquads.slice(1));
   assert.match(success.ctx.squadReviewMessage,/confirmée par le cloud/);
   assert.equal(success.rendered,1);

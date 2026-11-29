@@ -35,7 +35,7 @@ const makeBody=(state,id=1,overrides={})=>({acknowledgement:'I_REVIEWED_MY_SQUAD
  id===2?[{category:'power',slot:3},{category:'weapons',slot:3}]:[],...overrides});
 function prepare({owner='owner',consent='V1',token='Bearer token',readOverride,saveOverride}={}){
  let writes=0,reads=0,state=makeState();
- const handler=createSquadReviewResolveHandler({consentVersion:'V1',requireProductUser:async()=>({user:{id:owner}}),
+ const handler=createSquadReviewResolveHandler({consentVersion:'V1',requireUser:async()=>({id:owner}),
   readForUser:async()=>{reads++;return readOverride?readOverride():{state,updated_at:revision}},
   saveForUser:async(_owner,next,_token,base)=>{writes++;if(saveOverride)return saveOverride(next);assert.equal(base,revision);return {state:next,updated_at:stamp}}});
  const req={method:'POST',headers:{'x-warboost-beta-consent':consent,authorization:token},body:makeBody(state)};
@@ -66,7 +66,7 @@ test('local-only marker: 200 cloud_verified, zero writes',async()=>{
  const latest=structuredClone(x.state);
  latest.squads[2].composition_conflict=null;
  x.req.body=makeBody(x.state,3);
- const handler=createSquadReviewResolveHandler({consentVersion:'V1',requireProductUser:async()=>({user:{id:'owner'}}),
+ const handler=createSquadReviewResolveHandler({consentVersion:'V1',requireUser:async()=>({id:'owner'}),
    readForUser:async()=>({state:latest,updated_at:revision}),
    saveForUser:async()=>{throw Error('must not save for cloud no-op');}});
  await handler(x.req,x.res);

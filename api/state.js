@@ -202,7 +202,7 @@ async function canonicalizeAllianceState(input,playerId,{allowWrites=true}={}){
 }
 
 const squadCompareHandler=createSquadCompareHandler({requireUser,readForUser:getSquadsForUser,consentVersion:BETA_CONSENT_VERSION});
-const squadReviewResolveHandler=createSquadReviewResolveHandler({requireProductUser,
+const squadReviewResolveHandler=createSquadReviewResolveHandler({requireUser,
   readForUser:getProfileForUser,saveForUser:saveProfileForUserIfUnchanged,consentVersion:BETA_CONSENT_VERSION});
 const gearRepairHandler=createGearRepairHandler({requireUser,readForUser:getSquadsForUser,
   rpc:gearRepairRpcForUser,consentVersion:BETA_CONSENT_VERSION,enabled:GEAR_REPAIR_RELEASE_APPROVED,
