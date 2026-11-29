@@ -3144,6 +3144,7 @@ for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?{
 
 const UPGRADE_PLAN_COPY={
   en:{
+    upgrade_plan_open:"Open plan",upgrade_plan_close:"Close plan",
     upgrade_plan_buy_title:"What to buy in Last War?",
     upgrade_plan_free_first:"Free / rewards: use your saved materials first and check event rewards for the resource below; no current reward is assumed.",
     upgrade_plan_game_currency:"In-game currencies · candidate sources, not live offers",
@@ -3188,6 +3189,7 @@ const UPGRADE_PLAN_COPY={
     upgrade_plan_analysis_mismatch:"The response did not match the selected squad. No plan was saved."
   },
   fr:{
+    upgrade_plan_open:"Ouvrir le plan",upgrade_plan_close:"Fermer le plan",
     upgrade_plan_buy_title:"Quoi acheter dans Last War ?",
     upgrade_plan_free_first:"Gratuit / récompenses : utilise d’abord tes matériaux enregistrés et cherche la ressource ci-dessous dans les récompenses d’événement ; aucune récompense actuelle n’est supposée.",
     upgrade_plan_game_currency:"Monnaies du jeu · sources candidates, pas des offres en direct",

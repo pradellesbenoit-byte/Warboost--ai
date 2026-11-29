@@ -20,8 +20,9 @@ import {canonicalShopStore} from "./lib/shop-catalog.js?v=shop-observations-v2-5
 import {resourceAcquisitionForPriority,formatAcquisitionCost} from "./lib/resource-acquisition.js?v=shop-observations-v2-5-32-hf8-6-34-r2";
 import {buildDiagnosticShop} from "./lib/diagnostic-shop.js?v=diagnostic-shop-r1";
 import {renderDiagnosticShop} from "./lib/diagnostic-shop-ui.js?v=diagnostic-disclosures-r1";
-import {createDiagnosticDisclosures} from "./lib/diagnostic-disclosures.js?v=diagnostic-disclosures-r1";
+import {createDiagnosticDisclosures,createUpgradePlanDisclosure} from "./lib/diagnostic-disclosures.js?v=diagnostic-disclosures-r1";
 const diagnosticDisclosures=createDiagnosticDisclosures({root:document});
+const playerUpgradeDisclosure=createUpgradePlanDisclosure({root:document});
 import {profileIdentity,applyIdentityProfile} from "./lib/identity-onboarding.js";
 import {createIdentityOnboardingController} from "./lib/identity-onboarding-controller.js";
 import {betaCodeVisible,betaActivationErrorKey,betaActivationSucceeded} from "./lib/beta-activation-ui.js";
@@ -2709,6 +2710,7 @@ function upgradePlanShoppingHtml(view){
   return `<section class="upgradePlanShopping" aria-label="${esc(t("upgrade_plan_buy_title"))}"><h4>${esc(t("upgrade_plan_buy_title"))}</h4><p>${esc(t("upgrade_plan_free_first"))}</p><b>${esc(t("upgrade_plan_game_currency"))}</b><div class="upgradePlanCards">${rows}</div><p class="upgradePlanCaveat">${esc(t(view.blocks_purchases?"upgrade_plan_discovery_blocked":"upgrade_plan_discovery_only"))}</p><p>${esc(t("upgrade_plan_honor_tradeoff"))}</p><p>${esc(t("upgrade_plan_paid_optional"))}</p></section>`;
 }
 function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
+  playerUpgradeDisclosure.refresh({open:t("upgrade_plan_open"),close:t("upgrade_plan_close")});
   const section=$("#playerUpgradePlan"),content=$("#playerUpgradePlanContent"),status=$("#playerUpgradePlanStatus"),
     reminderBox=$("#playerUpgradeReminder"),select=$("#playerUpgradeSquadSelect");
   if(!section||!content)return;
@@ -4733,8 +4735,9 @@ async function runPlayerAdvice(scrollShop=false){
         signature:playerUpgradePlanContextSignature(requestState,selected),
         acquisitionForPriority:priority=>resourceAcquisitionForPriority(priority,response.analysis,requestState)
       });
-      if(plan&&String(cloudSession?.user?.id||"")===owner&&String(state?.player_id||"")===owner)
-        writePlayerUpgradePlan(localStorage,owner,selected,plan);
+      if(plan&&String(cloudSession?.user?.id||"")===owner&&String(state?.player_id||"")===owner){
+        if(writePlayerUpgradePlan(localStorage,owner,selected,plan))playerUpgradeDisclosure.openResult();
+      }
       renderPlayerUpgradePlan();
       if(scrollShop)setTimeout(()=>$("#proShopList")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
     }else if(note)note.textContent=response?.advice||t("player_sync_note");

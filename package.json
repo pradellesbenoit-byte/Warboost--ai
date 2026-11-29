@@ -57,6 +57,7 @@
     "test:player-scan-diagnostic": "node scripts/verify-player-scan-diagnostic.mjs",
     "test:player-upgrade-plan": "node --check lib/player-upgrade-plan.js && node --check scripts/verify-player-upgrade-plan.mjs && node scripts/verify-player-upgrade-plan.mjs",
     "test:upgrade-shopping": "node --test scripts/verify-upgrade-shopping.mjs",
+    "test:upgrade-plan-disclosure": "node --test scripts/verify-upgrade-plan-disclosure.mjs",
     "test:diagnostic-shop": "node --check lib/diagnostic-shop.js && node --check lib/diagnostic-shop-ui.js && node scripts/verify-diagnostic-shop.mjs",
     "test:player-purchase-guidance": "node --check api/advice.js && node --check scripts/verify-player-purchase-guidance.mjs && node scripts/verify-player-purchase-guidance.mjs",
     "test:diagnostic-disclosures": "node --check lib/diagnostic-disclosures.js && node scripts/verify-diagnostic-disclosures.mjs",
