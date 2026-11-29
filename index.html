@@ -199,9 +199,17 @@
        <button id="playerAvailabilitySaveBtn" class="primaryAction wideBtn" type="button" data-i18n="availability_save">Enregistrer ma disponibilité</button>
        <div id="playerAvailabilityStatusMessage" class="notice hidden" role="status" aria-live="polite" style="margin-top:8px"></div>
      </div>
-    <button id="playerAdviceBtn" class="secondaryBtn wideBtn" data-i18n="ai_priority">Priorité IA PRO</button>
+     <div id="playerUpgradeControls" class="playerUpgradeControls">
+       <label class="field"><span data-i18n="upgrade_plan_select_squad">Escouade à faire évoluer</span><select id="playerUpgradeSquadSelect" class="fieldSelect"><option value="1">Escouade 1</option><option value="2">Escouade 2</option><option value="3">Escouade 3</option><option value="4">Escouade 4</option></select></label>
+       <button id="playerAdviceBtn" class="secondaryBtn wideBtn" data-i18n="upgrade_plan_analyze">Analyser l’escouade choisie avec PRO</button>
+     </div>
     <div id="playerSyncInfo" class="notice" style="margin-top:10px" data-i18n="player_sync_note">Tes valeurs manuelles restent protégées. Un scan plus récent remplace uniquement les champs qu'il peut lire avec confiance.</div>
-     <section id="playerUpgradePlan" class="section playerUpgradePlan hidden" aria-live="polite" aria-labelledby="playerUpgradePlanTitle"></section>
+      <section id="playerUpgradePlan" class="section playerUpgradePlan hidden" aria-live="polite" aria-labelledby="playerUpgradePlanTitle">
+        <div class="sectionTitle"><h3 id="playerUpgradePlanTitle" data-i18n="upgrade_plan_title">Mon plan d’évolution</h3><span id="playerUpgradePlanStatus" class="pill">—</span></div>
+        <div id="playerUpgradeReminder" class="upgradePlanReminder hidden" role="status"></div>
+        <div id="playerUpgradePlanContent"></div>
+        <p class="privacyText" data-i18n="upgrade_plan_local_note">Plan mémorisé sur cet appareil uniquement; il n’est pas synchronisé entre appareils.</p>
+      </section>
     <section id="proPriorityPanel" class="section proPriorityPanel hidden" style="margin-top:10px">
       <details id="proDiagnosticDisclosure" class="proDisclosure" data-pro-disclosure="diagnostic" open>
       <summary class="sectionTitle proDisclosureHeader"><h3 data-i18n="pro_diagnostic">Diagnostic PRO</h3><span id="proConfidence" class="pill">—</span><span class="proDisclosureChevron" aria-hidden="true">›</span></summary>
