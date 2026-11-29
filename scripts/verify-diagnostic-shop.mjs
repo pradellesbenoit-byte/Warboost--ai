@@ -21,27 +21,30 @@ for(const [family,word] of [["drone_parts","Pièce"],["drone_components","Compos
 }
 const p={kind:"drone",resource_family:"drone_parts",title:"Pièces Drone"};
 const state={shop:{store_type:"alliance",updated_at:date,offers:[
- {item_name:"Pièce de Drone",price:0,currency:"alliance_coins",offer_kind:"reward"},
- {item_name:"Pièce de Drone · pack",price:4.99,currency:"EUR",price_confidence:0.99},
+  {item_name:"Pièce de Drone",price:0,currency:"alliance_coins",offer_kind:"reward",updated_at:date},
+  {item_name:"Pièce de Drone · pack",price:4.99,currency:"EUR",price_confidence:0.99,currency_confidence:0.99,content_verified:true,updated_at:date},
 ]}};
 const c=run(p,state)[0],types=c.options.map(o=>o.type);
 assert.deepEqual(types,["free","internal","paid"]);
-assert.ok(c.options.every(o=>!o.fresh),"envelope timestamp cannot certify current availability");
+assert.equal(c.options[0].fresh,true,"fresh item-level evidence may show the free reward");
+assert.equal(c.options[0].verdict,"claim_now");
+assert.equal(c.options[2].verdict,"verify","a paid offer is never promoted to buy-now");
+assert.ok(c.options.some(o=>o.reference&&o.fresh===false),"dated catalogue items remain marked as non-live references");
 const html=renderDiagnosticShop([c]);
 assert.match(html,/Gratuit \/ récompense/);assert.match(html,/Monnaie du jeu/);
 assert.match(html,/Argent réel · optionnel/);assert.match(html,/Prix observé · peut varier/);
 assert.match(html,/4,99/);assert.doesNotMatch(html,/<a |checkout|https?:\/\//);
+assert.match(html,/Pourquoi cette option/);
 const unknownPrice=run(p,{shop:{store_type:"alliance",updated_at:date,offers:[
  {item_name:"Pièce de Drone",price:null,currency:"alliance_coins"},
 ]}})[0];
-assert.ok(unknownPrice.options.some(o=>o.cost.includes("à vérifier")));
+assert.ok(!unknownPrice.options.some(o=>o.fresh===true),"an offer without item-level/offer-field freshness is not treated as present");
 assert.ok(!unknownPrice.options.some(o=>o.cost==="0 points d’alliance"));
 const ancient=run(p,{shop:{store_type:"Centre commercial · Pass Hebdomadaire",updated_at:"2026-10-01",offers:[
- {item_name:"S1 Pass Hebdomadaire de Pièces de Drone",price:7.89,currency:"EUR"},
+  {item_name:"S1 Pass Hebdomadaire de Pièces de Drone",price:7.89,currency:"EUR",updated_at:"2026-10-01"},
 ]}})[0];
-assert.ok(ancient.options.some(o=>o.cost.includes("7,89")&&!o.fresh));
-assert.match(renderDiagnosticShop([ancient]),/Prix observé · peut varier/);
-assert.match(renderDiagnosticShop([ancient]),/non garanti en direct/);
+assert.ok(!ancient.options.some(o=>o.cost.includes("7,89")),"expired offers are excluded rather than presented as available");
+assert.match(renderDiagnosticShop([ancient]),/Garder la monnaie/);
 assert.equal(run({kind:"scan"}).length,0);
 assert.equal(renderDiagnosticShop([]),"");
 const unknownResource=run({kind:"technology",resource_name:"Matériau non reconnu",title:"Technologie"})[0];

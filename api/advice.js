@@ -194,7 +194,8 @@ function squadReviewCopy(lang){
     stale:f=>`La composition confirmée est ancienne (${f?.label||"date à actualiser"}). Actualise l’escouade avant d’utiliser un classement complet.`,
     fieldLabels:{level:"niveau",stars:"étoiles",power:"puissance",exclusive:"arme exclusive (EX)",gear:"équipement"},
     missing:(rows)=>`Détails non confirmés — ${rows.join(" ; ")}. Aucun rescannage complet n’est requis pour ces seuls détails ; confirme uniquement ceux utiles et visibles.`,
-    aged:(rows)=>`Détails anciens à revérifier — ${rows.join(" ; ")}. Les achats restent bloqués tant que les données concernées ne sont pas actualisées.`
+    aged:(rows)=>`Détails anciens à revérifier — ${rows.join(" ; ")}. Les achats restent bloqués tant que les données concernées ne sont pas actualisées.`,
+    undated:(rows)=>`Date de confirmation EX inconnue — ${rows.join(" ; ")}. Un scan de formation ne rafraîchit pas ce champ ; vérifie l’EX avant tout achat.`
   }:{
     incomplete:(n,slots)=>`Incomplete composition: ${n}/5 heroes identified${slots.length?`; slots to confirm: ${slots.join(", ")}`:""}. Confirm only the missing identities in scan review.`,
     unconfirmed:"Five names are present, but the composition has no explicit confirmation. Verify all five identities before relying on full-squad advice.",
@@ -202,24 +203,29 @@ function squadReviewCopy(lang){
     stale:f=>`The confirmed composition is old (${f?.label||"date needs refresh"}). Refresh the squad before relying on a full ranking.`,
     fieldLabels:{level:"level",stars:"stars",power:"power",exclusive:"exclusive weapon (EX)",gear:"gear"},
     missing:(rows)=>`Unconfirmed details — ${rows.join("; ")}. These details alone do not require a full rescan; confirm only what is useful and visible.`,
-    aged:(rows)=>`Older details to recheck — ${rows.join("; ")}. Purchases remain blocked until the affected data is refreshed.`
+    aged:(rows)=>`Older details to recheck — ${rows.join("; ")}. Purchases remain blocked until the affected data is refreshed.`,
+    undated:(rows)=>`EX confirmation date unknown — ${rows.join("; ")}. A formation scan does not refresh this field; verify the EX before buying.`
   };
 }
-function squadDetailsForNotice(heroes,lang){
-  const copy=squadReviewCopy(lang),missing=[],aged=[];
+function squadDetailsForNotice(heroes,state,lang){
+  const copy=squadReviewCopy(lang),missing=[],aged=[],undated=[];
   for(const {h} of heroes){
     const name=namedHero(h?.name);if(!name)continue;
     const absent=[],old=[];
     for(const field of ["level","stars","power","exclusive","gear"]){
       const value=field==="exclusive"?metric(h?.exclusive):field==="gear"?gearMetric(h?.gear):num(h?.[field]);
       if(value===null||(field==="power"&&value<=0)){absent.push(copy.fieldLabels[field]);continue;}
-      const at=h?.field_updated_at?.[field]||h?.updated_at||null;
-      if(freshnessInfo(at,"player",lang).status==="stale")old.push(copy.fieldLabels[field]);
+      const at=field==="exclusive"
+        ?exclusiveFieldUpdatedAt(state,name,h)
+        :h?.field_updated_at?.[field]||h?.updated_at||null;
+      const freshness=freshnessInfo(at,"player",lang);
+      if(freshness.status==="stale")old.push(copy.fieldLabels[field]);
+      else if(freshness.status==="unknown"&&field==="exclusive")undated.push(`${name}: ${copy.fieldLabels[field]}`);
     }
     if(absent.length)missing.push(`${name}: ${absent.join(", ")}`);
     if(old.length)aged.push(`${name}: ${old.join(", ")}`);
   }
-  return {missing,aged};
+  return {missing,aged,undated};
 }
 function squadNotice(review,details,lang){
   const copy=squadReviewCopy(lang),parts=[];
@@ -230,10 +236,27 @@ function squadNotice(review,details,lang){
   }
   if(details?.missing?.length)parts.push(copy.missing(details.missing));
   if(details?.aged?.length)parts.push(copy.aged(details.aged));
+  if(details?.undated?.length)parts.push(copy.undated(details.undated));
   return parts.join(" ");
 }
 function heroMemoryUpdatedAt(state,name,fallback=null){
   return latestIso(heroWeaponByName(state,name)?.updated_at,heroProgressionByName(state,name)?.updated_at,heroProfileByName(state,name)?.updated_at,fallback);
+}
+function exclusiveFieldUpdatedAt(state,name,hero){
+  const weapon=heroWeaponByName(state,name),progress=heroProgressionByName(state,name),profile=heroProfileByName(state,name);
+  const directSource=String(hero?.field_source?.exclusive||"");
+  const directAt=["confirmed_scan","confirmed_manual","owner_confirmed_scan","lastwar_scan_confirmed","owner_confirmed","manual","exclusive_weapon","hero_progression"]
+    .includes(directSource)?hero?.field_updated_at?.exclusive:null;
+  return latestIso(
+    directAt,
+    weapon?.field_updated_at?.exclusive,
+    weapon?.field_updated_at?.level,
+    weapon?.updated_at,
+    progress?.field_updated_at?.exclusive,
+    progress?.exclusive_updated_at,
+    profile?.field_updated_at?.exclusive,
+    profile?.exclusive_updated_at
+  );
 }
 function localePack(locale){
   const x=String(locale||"en").toLowerCase();
@@ -544,13 +567,13 @@ function rankAwareExclusiveWhy(comparison,chosen,lang){
   const tail=exclusiveComparisonTail(comparison,lang);return [text,tail].filter(Boolean).join(" ");
 }
 const EX_RANK_ACTION={
-  fr:{one:h=>`Priorité principale actuelle : concentre les fragments d’arme exclusive sur ${h}, puis recalcule au prochain palier.`,two:(h,l)=>`Deuxième priorité : garde ${h} derrière ${l}. N’y bascule que si la priorité n°1 est volontairement différée par le timing, les ressources ou un palier.`,three:(h,l)=>`Troisième priorité : ${h} reste une option, mais ne détourne pas les fragments des priorités n°1/n°2 sauf si elles sont volontairement différées.`},
-  en:{one:h=>`Current main priority: focus exclusive-weapon shards on ${h}, then recalculate at the next breakpoint.`,two:(h,l)=>`Second priority: keep ${h} behind ${l}. Switch only if #1 is deliberately deferred by timing, resources or a breakpoint.`,three:(h,l)=>`Third priority: ${h} remains an option, but do not divert shards from #1/#2 unless those priorities are deliberately deferred.`},
-  es:{one:h=>`Prioridad principal actual: concentra los fragmentos de arma exclusiva en ${h} y recalcula en el próximo hito.`,two:(h,l)=>`Segunda prioridad: mantén ${h} detrás de ${l}. Cambia solo si la n.º 1 se difiere por timing, recursos o hito.`,three:(h,l)=>`Tercera prioridad: ${h} sigue siendo opción, pero no desvíes fragmentos de la n.º 1/n.º 2 salvo que se difieran deliberadamente.`},
-  de:{one:h=>`Aktuelle Hauptpriorität: Exklusivwaffen-Splitter auf ${h} konzentrieren und am nächsten Meilenstein neu berechnen.`,two:(h,l)=>`Zweite Priorität: ${h} bleibt hinter ${l}. Nur wechseln, wenn Nr. 1 wegen Timing, Ressourcen oder Meilenstein bewusst verschoben wird.`,three:(h,l)=>`Dritte Priorität: ${h} bleibt eine Option, aber Splitter nicht von Nr. 1/Nr. 2 abziehen, außer diese werden bewusst verschoben.`},
-  ja:{one:h=>`現在の最優先：専用武器欠片を ${h} に集中し、次の節目で再計算します。`,two:(h,l)=>`第2優先：${h} は ${l} の後。1位をタイミング・資源・節目の都合で意図的に延期する場合のみ切り替えます。`,three:(h,l)=>`第3優先：${h} も候補ですが、1位/2位を意図的に延期しない限り欠片を分散しません。`},
-  zh:{one:h=>`当前第一优先：专武碎片集中给 ${h}，到下一节点后重新计算。`,two:(h,l)=>`第二优先：${h} 排在 ${l} 之后。只有第1优先因时机、资源或节点被主动延后时才切换。`,three:(h,l)=>`第三优先：${h} 仍是候选，但除非第1/第2优先被主动延后，否则不要分散碎片。`},
-  ar:{one:h=>`الأولوية الرئيسية الحالية: ركّز شظايا السلاح الحصري على ${h} ثم أعد الحساب عند العتبة التالية.`,two:(h,l)=>`الأولوية الثانية: أبقِ ${h} بعد ${l}. انتقل إليه فقط إذا تم تأجيل الأولوية 1 عمداً بسبب التوقيت أو الموارد أو العتبة.`,three:(h,l)=>`الأولوية الثالثة: يبقى ${h} خياراً، لكن لا تحول الشظايا من الأولوية 1/2 إلا إذا تم تأجيلهما عمداً.`}
+  fr:{one:h=>`Première priorité EX parmi les EX du TOP 3 retenu : concentre les fragments sur ${h}, puis recalcule au prochain palier.`,two:(h,l)=>`Priorité EX suivante du TOP 3 retenu : ${h} vient après ${l}, et non après la priorité globale. Ne bascule que si ${l} est volontairement différé selon le timing, les ressources ou le palier.`,three:(h,l)=>`Autre option EX du TOP 3 retenu : ${h} vient après ${l}. Ne détourne pas les fragments sauf si la priorité EX précédente est volontairement différée.`},
+  en:{one:h=>`First EX priority among the EX entries retained in the TOP 3: focus shards on ${h}, then recalculate at the next breakpoint.`,two:(h,l)=>`Next EX priority in the retained TOP 3: ${h} follows ${l}, not the overall priority. Switch only if ${l} is deliberately deferred for timing, resources or a breakpoint.`,three:(h,l)=>`Another EX option in the retained TOP 3: ${h} follows ${l}. Do not divert shards unless the previous EX priority is deliberately deferred.`},
+  es:{one:h=>`Primera prioridad EX entre las EX del TOP 3 seleccionado: concentra los fragmentos en ${h} y vuelve a calcular en el próximo hito.`,two:(h,l)=>`Siguiente prioridad EX del TOP 3 seleccionado: ${h} va después de ${l}, no de la prioridad global. Cambia solo si ${l} se aplaza deliberadamente por tiempo, recursos o un hito.`,three:(h,l)=>`Otra opción EX del TOP 3 seleccionado: ${h} va después de ${l}. No desvíes fragmentos salvo que la prioridad EX anterior se aplace deliberadamente.`},
+  de:{one:h=>`Erste EX-Priorität unter den EX-Einträgen der ausgewählten TOP 3: Splitter auf ${h} konzentrieren und am nächsten Meilenstein neu berechnen.`,two:(h,l)=>`Nächste EX-Priorität in den ausgewählten TOP 3: ${h} folgt auf ${l}, nicht auf die Gesamtpriorität. Nur wechseln, wenn ${l} bewusst verschoben wird.`,three:(h,l)=>`Weitere EX-Option in den ausgewählten TOP 3: ${h} folgt auf ${l}. Splitter nur bei bewusstem Aufschub der vorherigen EX-Priorität umleiten.`},
+  ja:{one:h=>`選択されたTOP 3内の最初のEX優先：${h}に欠片を集中し、次の節目で再計算します。`,two:(h,l)=>`選択されたTOP 3内の次のEX候補：${h}は${l}の次で、全体優先度の次ではありません。${l}を意図的に延期する場合のみ切り替えます。`,three:(h,l)=>`選択されたTOP 3内の別のEX候補：${h}は${l}の次です。前のEX優先を意図的に延期しない限り欠片を分散しません。`},
+  zh:{one:h=>`所选TOP 3中的首个EX优先项：集中碎片给${h}，并在下个节点重新计算。`,two:(h,l)=>`所选TOP 3中的下一个EX选项：${h}排在${l}之后，而不是全局优先项之后。仅在主动推迟${l}时切换。`,three:(h,l)=>`所选TOP 3中的另一个EX选项：${h}排在${l}之后。除非主动推迟前一个EX优先项，否则不要分散碎片。`},
+  ar:{one:h=>`أول أولوية EX ضمن عناصر EX المختارة في أفضل 3: ركّز الشظايا على ${h} ثم أعد الحساب عند المرحلة التالية.`,two:(h,l)=>`خيار EX التالي ضمن أفضل 3 المختارة: يأتي ${h} بعد ${l} وليس بعد الأولوية العامة. انتقل فقط إذا أُجّل ${l} عمداً.`,three:(h,l)=>`خيار EX آخر ضمن أفضل 3 المختارة: يأتي ${h} بعد ${l}. لا تحوّل الشظايا إلا إذا أُجّلت أولوية EX السابقة عمداً.`}
 };
 function rankedExclusiveAction(rank,hero,leader,lang){const tx=EX_RANK_ACTION[localePack(lang)]||EX_RANK_ACTION.en;return rank===1?tx.one(hero):rank===2?tx.two(hero,leader):tx.three(hero,leader)}
 function bottleneckFamily(kind){return kind==="level"||kind==="stars"||kind==="exclusive"||kind==="gear"?"hero":kind}
@@ -665,7 +688,7 @@ function buildPlayerAnalysis(state,locale,reviewOverride=null){
       const hn=heroName(h,i,lang),baseImportance=heroImportance(h,heroes,squadType),offType=Boolean(squadType&&heroType(hn)&&heroType(hn)!==squadType),importance=baseImportance*((offType&&!measuredHybrid)?0.90:1),awReady=awakeningReadiness(h,weaponList,state?.season||{}),awEligible=seasonIsActive(state?.season||{})&&Number(state?.season?.number)===6&&Boolean(S6_AWAKENING_HEROES[canonicalHeroName(hn)]);
       const lv=num(h.level);if(lv!==null&&levelTarget!==null&&levelTarget-lv>=3){const gap=levelTarget-lv,impact=Math.min(92,(67+gap*2.2)*importance),cost=.72+gap/18;candidates.push(candidate("level",p.titles.level,p.level(hn,gap,levelTarget),p.actionLevel(hn),p.freeLevel,p.paidLevel,hn,impact,cost,state,lang,{hero:hn,current:lv,current_label:`Lv.${lv}`,next_target:`Lv.${levelTarget}`,source_updated_at:fieldUpdatedAt(h,"level")}));}
       const st=num(h.stars);if(st!==null&&st<5){const gap=Math.max(.1,Math.round((5-st)*10)/10),gate=awEligible?8:0,impact=Math.min(99,(82+gap*5+gate)*importance),cost=.9+gap*.42,reason=p.stars(hn,gap)+(awEligible?` ${awTx.gateStars(hn)}`:"");candidates.push(candidate("stars",p.titles.stars,reason,p.actionStars(hn),p.freeHero,p.paidHero,hn,impact,cost,state,lang,{hero:hn,current:st,current_label:`${st}★`,next_target:`${Math.min(5,Math.ceil((st+.1)*2)/2)}★`,awakening_gate:awEligible,source_updated_at:fieldUpdatedAt(h,"stars")}));}
-      const ex=metric(h.exclusive),exTarget=nextKnownExBreakpoint(ex);if(ex!==null&&exTarget!==null){const raw=exPriorityScore(hn,squadType,ex,exTarget),gap=exTarget-ex,gate=awEligible&&ex<20&&exTarget===20?11:0,impact=Math.min(99,(64+raw*.28+gate)*importance),cost=.75+gap/12,reason=exReason(locale,hn,ex,exTarget)+(gate?` ${awTx.gateEx(hn)}`:"");candidates.push(candidate("exclusive",p.titles.exclusive,reason,p.actionExclusive(hn),p.freeExclusive,p.paidExclusive,hn,impact,cost,state,lang,{hero:hn,current:ex,current_label:`EX${ex}`,next_target:`EX${exTarget}`,breakpoint:exTarget,awakening_gate:gate>0,source_updated_at:fieldUpdatedAt(h,"exclusive")||heroUpdatedAt(hn)}));}
+      const ex=metric(h.exclusive),exTarget=nextKnownExBreakpoint(ex);if(ex!==null&&exTarget!==null){const raw=exPriorityScore(hn,squadType,ex,exTarget),gap=exTarget-ex,gate=awEligible&&ex<20&&exTarget===20?11:0,impact=Math.min(99,(64+raw*.28+gate)*importance),cost=.75+gap/12,reason=exReason(locale,hn,ex,exTarget)+(gate?` ${awTx.gateEx(hn)}`:"");candidates.push(candidate("exclusive",p.titles.exclusive,reason,p.actionExclusive(hn),p.freeExclusive,p.paidExclusive,hn,impact,cost,state,lang,{hero:hn,current:ex,current_label:`EX${ex}`,next_target:`EX${exTarget}`,breakpoint:exTarget,awakening_gate:gate>0,source_updated_at:exclusiveFieldUpdatedAt(state,hn,h)}));}
       if(awEligible&&st!==null&&st>=5&&ex!==null&&ex>=20){const awScore=awakeningDecisionScore({hero:h,weapons:weaponList,season:state?.season||{},mainType:squadType,formationBonus,importance}),shards=awReady?.awakening?.named_shards,reason=(shards===null?awTx.unknown(hn):shards>=50||awReady?.unlock_confirmed?awTx.ready(hn):awTx.shards(hn,shards))+` ${formationBonus>=20?awTx.mono(formationBonus):(!measuredHybrid&&formationBonus<20?awTx.hybrid:"")}`,cost=awReady?.unlock_confirmed?.82:shards===null?1.20:shards>=50?1.0:1.35;candidates.push(candidate("awakening",awTx.title,reason,awTx.action(hn),awTx.free,awTx.paid,hn,Math.max(58,awScore||58),cost,state,lang,{hero:hn,current:awReady?.awakening?.stars,current_label:awReady?.unlock_confirmed?(awReady?.awakening?.stars!==null?`Awakening ${awReady.awakening.stars}★`:awTx.title):"Awakening locked/unknown",next_target:awReady?.unlock_confirmed?"Next Awakening step":"Awakening unlock",named_shards:shards,fragment_cost_known:shards!==null,source_updated_at:latestIso(progressionByHero(hn)?.updated_at,weaponByHero(hn)?.updated_at,main.s.updated_at)}));}
       const gr=gearMetric(h.gear);if(gr!==null&&gearTarget!==null&&gearTarget-gr>=3){
         const gap=gearTarget-gr,roleGear=roleAwareGearAdvice(h,lang);
@@ -681,7 +704,7 @@ function buildPlayerAnalysis(state,locale,reviewOverride=null){
     }
     const dLevel=num(state?.drone?.level),dPower=num(state?.drone?.power_m);if(dLevel!==null||dPower!==null){const impact=dLevel===null?62:dLevel<100?84:dLevel<150?75:dLevel<200?66:58;candidates.push(candidate("drone",p.titles.drone,p.drone(dLevel,dPower!==null?fmt(dPower,loc):null),p.actionDrone,p.freeDrone,p.paidDrone,"Drone",impact,1.15,state,lang,{source_updated_at:state?.drone?.updated_at||null}));}
   }
-  const details=squadDetailsForNotice(heroes,lang);
+  const details=squadDetailsForNotice(heroes,state,lang);
   const squadDataNotice=squadNotice(mainReview,details,lang);
   const formationBonus=formationBonusPct(enhancedHeroes),mainType=mainSquadType(enhancedHeroes);
   const adaptiveContext=buildAdaptiveContext(state,{mainType,formationBonusPct:formationBonus,locale:loc});
@@ -692,8 +715,22 @@ function buildPlayerAnalysis(state,locale,reviewOverride=null){
   // V2.4.9: adaptive scoring ranks the complete reliable candidate pool; it does not replace the underlying Diagnostic PRO candidate builders.
   const unique=selectSmartTop3(scoredCandidates,lang);
   const exclusiveComparison=buildExclusiveComparison(enhancedHeroes,scoredCandidates,lang);
-  const exclusiveLeader=unique.find(x=>x.kind==="exclusive")?.hero||unique.find(x=>x.kind==="exclusive")?.target||"#1";
-  unique.forEach((x,i)=>{x.rank=i+1;if(x.kind==="exclusive"){x.comparison_note=rankAwareExclusiveWhy(exclusiveComparison,x,lang);x.action=rankedExclusiveAction(x.rank,canonicalHeroName(x.hero||x.target),canonicalHeroName(exclusiveLeader),lang)}});
+  const retainedExclusive=unique.filter(x=>x.kind==="exclusive");
+  unique.forEach((x,i)=>{
+    x.rank=i+1;
+    if(x.kind==="exclusive"){
+      const exclusiveRank=retainedExclusive.indexOf(x)+1;
+      const previous=retainedExclusive[exclusiveRank-2];
+      x.exclusive_priority_rank=exclusiveRank;
+      x.comparison_note=rankAwareExclusiveWhy(exclusiveComparison,x,lang);
+      x.action=rankedExclusiveAction(
+        exclusiveRank,
+        canonicalHeroName(x.hero||x.target),
+        canonicalHeroName(previous?.hero||previous?.target||""),
+        lang
+      );
+    }
+  });
   const comparison=squads.map((s,i)=>{const review=reviewBySquad[i],power=num(s.power),configuredHere=squadConfigured(s),optional=i===3&&!configuredHere,needsRescan=configuredHere&&(s?.needs_rescan===true||!review?.identityConfirmed||review?.activeConflict||review?.staleComposition),isMain=i===main.i,ratio=mainPower&&power!==null?power/mainPower:null,dataQ=Math.round((configuredHere?20:0)+(power!==null?20:0)+heroDetailCoverage(s)*.6),detected=(s?.heroes||[]).filter(h=>namedHero(h?.name)).length,complete=Boolean(review?.identityConfirmed&&detected>=5&&!review?.activeConflict&&!review?.staleComposition);let status=optional?optionalSquadStatus(lang):p.squadStatusMissing;if(configuredHere&&!needsRescan)status=isMain?p.squadStatusMain:(ratio!==null&&ratio>=.75?p.squadStatusReady:p.squadStatusLow);if(needsRescan)status=p.squadStatusMissing;return {id:i+1,name:squadName(s,i,lang),power,power_label:power!==null?fmt(power,loc):"—",status,data_quality:Math.max(0,Math.min(needsRescan?45:100,dataQ)),gap_to_main:mainPower&&power!==null?Math.max(0,Math.round((mainPower-power)*100)/100):null,optional,needs_rescan:needsRescan,heroes_detected:Math.max(detected,review?.identifiedCount||0),composition_complete:complete};});
   const mainHeroesDetected=Math.max(heroes.length,mainReview?.identifiedCount||0),compositionComplete=Boolean(mainReview?.identityConfirmed&&mainHeroesDetected>=5&&!mainReview?.activeConflict&&!mainReview?.staleComposition);
   let conf=dataConfidence(squads,state?.drone||{});if(coverage<60)conf=Math.min(conf,82);if(!compositionComplete)conf=Math.min(conf,72);if(weaponList.length)conf=Math.min(96,conf+3);conf=Math.round(conf*.85+adaptiveContext.confidence*.15);
