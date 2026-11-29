@@ -160,12 +160,37 @@ function squadReviewContextFor(input={},id=1){
   const changedAfterConfirmation=Number.isFinite(changedAt)&&Number.isFinite(confirmationTime)&&changedAt>confirmationTime;
   const duplicateIdentities=uniqueNames.size<present.length;
   const activeConflict=rows.length>1||conflict.status==="needs_verification"||pendingName||changedAfterConfirmation||duplicateIdentities;
+  const conflictDetails=[];
+  if(pendingName){
+    for(const item of conflict.scan_pending.filter(row=>row?.field==="name")){
+      const slot=Number(item?.slot);
+      conflictDetails.push({slot:Number.isInteger(slot)&&slot>=1&&slot<=5?slot:null,
+        confirmed_name:slot>=1&&slot<=5?names[slot-1]||"": "",
+        observed_name:namedHero(item?.value||item?.name||item?.candidate||"")});
+    }
+  }
+  if(changedAfterConfirmation&&composition){
+    rawHeroes.forEach((hero,index)=>{
+      const observed=namedHero(hero?.name||hero?.hero_name||"");
+      const confirmed=namedHero(composition[index]||"");
+      if(observed&&confirmed&&heroKey(observed)!==heroKey(confirmed))
+        conflictDetails.push({slot:index+1,confirmed_name:confirmed,observed_name:observed});
+    });
+  }
+  if(duplicateIdentities){
+    const firstByName=new Map();
+    present.forEach(({name,index})=>{
+      const key=heroKey(name),first=firstByName.get(key);
+      if(first!==undefined)conflictDetails.push({slot:index+1,confirmed_name:name,observed_name:name,duplicate_with_slot:first+1});
+      else firstByName.set(key,index);
+    });
+  }
   const freshness=composition?freshnessInfo(confirmedAt,"player","en"):null;
   const staleComposition=Boolean(composition&&freshness?.status==="stale");
   const legacyNeedsRescan=Boolean(raw?.needs_rescan===true&&composition&&!activeConflict&&!staleComposition);
   const missingSlots=Array.from({length:5},(_,index)=>index+1).filter(slot=>!names[slot-1]);
   return {id:Number(id),identityConfirmed:Boolean(composition),identifiedCount:uniqueNames.size,identifiedNames:[...uniqueNames],
-    missingSlots,activeConflict,conflictStatus:activeConflict?(pendingName?"pending_identity":conflict.status||"composition_changed"):null,
+    missingSlots,activeConflict,conflictDetails,conflictStatus:activeConflict?(pendingName?"pending_identity":conflict.status||"composition_changed"):null,
     confirmedAt,staleComposition,freshness,legacyNeedsRescan,needsRescan:raw?.needs_rescan===true,
     duplicateSquadRows:rows.length>1,composition};
 }
@@ -229,7 +254,16 @@ function squadDetailsForNotice(heroes,state,lang){
 }
 function squadNotice(review,details,lang){
   const copy=squadReviewCopy(lang),parts=[];
-  if(review?.activeConflict)parts.push(copy.conflict);
+  if(review?.activeConflict){
+    const conflicts=(review.conflictDetails||[]).slice(0,5).map(item=>{
+      const slot=item.slot?`${lang==="fr"?"emplacement":"slot"} ${item.slot}`:"";
+      const names=[item.confirmed_name,item.observed_name].filter(Boolean);
+      const pair=names.length>1&&names[0]!==names[1]?`${names[0]} → ${names[1]}`:names[0]||"";
+      const duplicate=item.duplicate_with_slot?` (${lang==="fr"?"doublon de":"duplicate of"} ${item.duplicate_with_slot})`:"";
+      return [slot,pair].filter(Boolean).join(" : ")+duplicate;
+    }).filter(Boolean);
+    parts.push(`${copy.conflict}${conflicts.length?` ${conflicts.join("; ")}`:""}`);
+  }
   else if(review?.staleComposition)parts.push(copy.stale(review.freshness));
   else if(review&&!review.identityConfirmed){
     parts.push(review.identifiedCount>=5?copy.unconfirmed:copy.incomplete(review.identifiedCount,review.missingSlots));
@@ -753,7 +787,13 @@ function buildPlayerAnalysis(state,locale,reviewOverride=null){
   const decisionTrace=scoredCandidates.slice(0,6).map(x=>({kind:x.kind,target:x.target||null,hero:x.hero||null,next_target:x.next_target||null,breakpoint:x.breakpoint||null,severity:x.severity,impact_score:x.impact_score,roi_score:x.roi_score,marginal_value_score:x.marginal_value_score,context_adjustment:x.context_adjustment,certainty:x.certainty,condition_key:x.condition_key,calculated_at:x.calculated_at,relative_cost:x.relative_cost,resource_family:x.resource_family,timing_adjustment:x.timing_adjustment,timing_window:x.timing_window,evidence_ids:x.evidence_ids||[],data_freshness:x.data_freshness||null}));
   const resourcePlan=unique.map((x,i)=>({rank:i+1,resource_family:x.resource_family,target:x.target||null,spend_timing:x.timing_window?.status||"neutral",best_vs_day:x.timing_window?.best_day??null,relative_cost:x.relative_cost,marginal_value_score:x.marginal_value_score,certainty:x.certainty,condition_key:x.condition_key}));
   const activeS6=seasonIsActive(state?.season||{})&&Number(state?.season?.number)===6,reshapeValues=activeS6?enhancedHeroes.map(h=>heroReshapeDecisionValue({hero:h,weapons:weaponList,season:state?.season||{},mainType,formationBonus,importance:heroImportance(h,heroes,mainType)})).filter(Boolean).sort((a,b)=>b.decision_value_index-a.decision_value_index):[],tech=activeS6?season6TechPriorities(state?.technology||{},{mainType,offense:/pvp|offen|siege|attack/i.test(String(state?.season?.focus||"")),defense:/defen|garrison|protect/i.test(String(state?.season?.focus||""))}):{known:false,priorities:[]},swap=activeS6?awakeningSwapAssessment({swap:state?.season?.awakening_swap||{},heroes:[...enhancedHeroes,...(state?.hero_progression||[]).map(x=>({name:x.hero_name,stars:x.stars,exclusive:x.exclusive,awakening:x.awakening}))],weapons:weaponList}):null;
-  return {summary,squad_data_notice:squadDataNotice||null,squad_detail_gaps:details,confidence:conf,confidence_label:p.confidence(conf),priorities:unique,bottleneck,resource_plan:resourcePlan,decision_trace:decisionTrace,squads:comparison,focus_squad:main.i+1,primary_squad_policy:selected?.selection||"fallback",strongest_squad:{id:strongestConfigured.i+1,power:num(strongestConfigured.s.power),is_focus:strongestConfigured.i===main.i},candidates_evaluated:scoredCandidates.length,adaptive_context:adaptiveContext,generated_at:adaptiveContext.generated_at,composition:{heroes_detected:mainHeroesDetected,expected_heroes:5,complete:compositionComplete,main_type:mainType,formation_bonus_pct:formationBonus,measured_hybrid_synergy:state?.season?.measured_hybrid_synergy===true,label:compositionComplete?(lang==="fr"?"Composition confirmée":"Composition confirmed"):(lang==="fr"?`Composition partielle ${mainHeroesDetected}/5`:`Partial composition ${mainHeroesDetected}/5`)},season6_awakening:{active:activeS6,eligible_heroes:Object.keys(S6_AWAKENING_HEROES),hero_value_model:reshapeValues,exact_power_projection:false,model:"relative-decision-value-only",tech_priorities:tech,awakening_swap:swap},season7_guidance:season7Guidance,all_hero_value_model:allHeroDecisionValues(state,main.i),exclusive_comparison:exclusiveComparison,avoid_now:avoidNowText(lang,mainName,unique.map(x=>x.kind)),decision_model:"personalized adaptive global bottleneck arbitration: rankings are recalculated from this player’s selected main squad and never inherited from another player; Squad 1 is the player-selected main squad when configured; complete player context + all heroes + Awakening/Reshape relative value + EX breakpoints + formation synergy + gear + technology + Drone + explicit/inferred objective + account/server context + conditional VS/Season timing + dated multi-source evidence + certainty tiers",cost_policy:"No exact shard/material quantity or post-Awakening combat power is invented without a validated visible/official source; relative decision values are used otherwise.",meta_intelligence:metaInfo,data_freshness:decisionFreshness,engine:`warboost-ai-smart-v${ENGINE_VERSION}`};
+  return {summary,squad_data_notice:squadDataNotice||null,squad_detail_gaps:details,squad_review:{
+    identity_confirmed:Boolean(mainReview?.identityConfirmed),identified_count:mainReview?.identifiedCount||0,
+    missing_slots:mainReview?.missingSlots||[],active_conflict:Boolean(mainReview?.activeConflict),
+    conflict_details:mainReview?.conflictDetails||[],stale_composition:Boolean(mainReview?.staleComposition),
+    legacy_needs_rescan:Boolean(mainReview?.legacyNeedsRescan),
+    blocks_purchases:Boolean(mainReview?.activeConflict||mainReview?.staleComposition||!mainReview?.identityConfirmed)
+  },confidence:conf,confidence_label:p.confidence(conf),priorities:unique,bottleneck,resource_plan:resourcePlan,decision_trace:decisionTrace,squads:comparison,focus_squad:main.i+1,primary_squad_policy:selected?.selection||"fallback",strongest_squad:{id:strongestConfigured.i+1,power:num(strongestConfigured.s.power),is_focus:strongestConfigured.i===main.i},candidates_evaluated:scoredCandidates.length,adaptive_context:adaptiveContext,generated_at:adaptiveContext.generated_at,composition:{heroes_detected:mainHeroesDetected,expected_heroes:5,complete:compositionComplete,main_type:mainType,formation_bonus_pct:formationBonus,measured_hybrid_synergy:state?.season?.measured_hybrid_synergy===true,label:compositionComplete?(lang==="fr"?"Composition confirmée":"Composition confirmed"):(lang==="fr"?`Composition partielle ${mainHeroesDetected}/5`:`Partial composition ${mainHeroesDetected}/5`)},season6_awakening:{active:activeS6,eligible_heroes:Object.keys(S6_AWAKENING_HEROES),hero_value_model:reshapeValues,exact_power_projection:false,model:"relative-decision-value-only",tech_priorities:tech,awakening_swap:swap},season7_guidance:season7Guidance,all_hero_value_model:allHeroDecisionValues(state,main.i),exclusive_comparison:exclusiveComparison,avoid_now:avoidNowText(lang,mainName,unique.map(x=>x.kind)),decision_model:"personalized adaptive global bottleneck arbitration: rankings are recalculated from this player’s selected main squad and never inherited from another player; Squad 1 is the player-selected main squad when configured; complete player context + all heroes + Awakening/Reshape relative value + EX breakpoints + formation synergy + gear + technology + Drone + explicit/inferred objective + account/server context + conditional VS/Season timing + dated multi-source evidence + certainty tiers",cost_policy:"No exact shard/material quantity or post-Awakening combat power is invented without a validated visible/official source; relative decision values are used otherwise.",meta_intelligence:metaInfo,data_freshness:decisionFreshness,engine:`warboost-ai-smart-v${ENGINE_VERSION}`};
 }
 
 // ===== V1.4 · Last War Shop Advisor =====
