@@ -8,7 +8,8 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const temp=await fs.mkdtemp(path.join(os.tmpdir(),'warboost-review-endpoint-'));
 const dir=path.join(temp,'lib');await fs.mkdir(dir,{recursive:true});
 await fs.writeFile(path.join(temp,'package.json'),'{"type":"module"}');
-for(const f of ['squad-review-resolution.js','squad-review-resolve-handler.js'])
+for(const f of ['squad-review-resolution.js','squad-review-resolve-handler.js',
+ 'heroes.js','squad-identity.js','gear.js','equipment-scan.js','hero-power.js','power-units.js','field-freshness.js'])
  await fs.copyFile(path.join(root,'lib',f),path.join(dir,f));
 // Isolated stand-ins for the existing pure comparison helpers; no real network.
 await fs.writeFile(path.join(dir,'squad-comparison-project.js'),`

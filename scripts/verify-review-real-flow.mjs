@@ -137,11 +137,12 @@ test("client refuses safely with localized messages for known status/codes, neve
     const messages=new Set();
     for(const error of [{status:401},{status:403},{status:428},{status:400},{status:409,code:"review_revision_changed"},
       {status:409,code:"review_identity_evidence_pending"},{status:409},{code:"review_write_not_confirmed"},
+      {status:409,code:"review_obsolete_name_alerts_unproven"},{status:409,code:"review_name_alerts_already_archived"},
       {code:"review_local_storage"},{code:"request_timeout"},{}]){
       ctx.error={...error,message:"SECRET-INTERNAL-OWNER"};const message=vm.runInContext("squadReviewFailureText(error)",ctx);
       assert.doesNotMatch(message,/SECRET|squad_review_error_/);messages.add(message);
     }
-    assert.equal(messages.size,11);
+    assert.equal(messages.size,13);
   }
 });
 test("actual app submit + endpoint preserve other squads/plans; storage failure and session switch never apply receipt",async()=>{

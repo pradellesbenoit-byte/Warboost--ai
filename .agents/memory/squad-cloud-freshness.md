@@ -14,3 +14,9 @@ A composition-confirmation date difference alone is not a difference in heroes o
 **Why:** The user reported matching phone/cloud squads with only different confirmation dates, and explicitly required retaining both dates and their provenance rather than choosing or refreshing either one.
 
 **How to apply:** Keep metadata-only review separate from field attestation, require fresh authenticated agreement for each squad, preserve both original dates in history, and leave the confirmed-scan reminder clock unchanged.
+
+Legacy uncertain-name scan alerts may remain after a later explicit five-name confirmation. Their mere presence must not permanently block a metadata-only date review, but age alone is never enough to dismiss them.
+
+**Why:** The user reported a commercial-account blockage caused by historical name alerts retained after all five identities had been explicitly confirmed, and required preserving their provenance without fabricating scan or power/EX evidence.
+
+**How to apply:** Only the explicit date-review flow may archive alerts proven older than both confirmations and consistent with the same confirmed slots. Missing dates, recent/active scans, contradictory names or other pending fields remain blocking. Preserve every archived alert, duplicates included; do not broaden strict field review or write twice for the same archival.

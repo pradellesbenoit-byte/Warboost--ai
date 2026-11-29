@@ -3237,6 +3237,8 @@ const UPGRADE_PLAN_COPY={
 const SQUAD_REVIEW_COPY={
   en:{
     squad_review_busy:"Checking…",
+    squad_review_error_old_alerts:"The name alerts cannot be proven obsolete: a date, slot or name is missing or inconsistent, or the scan is too recent. No data was replaced; review the pending identities before trying again.",
+    squad_review_error_alerts_archived:"These old name alerts have already been archived in the cloud. No second write was made. Run the cloud comparison again before any further confirmation.",
     squad_review_snapshot:"Previous comparison used for this request, kept for reference only. Run the comparison again to check the current cloud state.",
     squad_review_error_rate_limit:"Too many attempts. Wait a moment, then compare again before confirming. No local data was replaced.",
     squad_review_refresh_failed:"The confirmation receipt was verified, but the follow-up cloud comparison could not be read. Run the comparison again to refresh its display.",
@@ -3287,6 +3289,8 @@ const SQUAD_REVIEW_COPY={
     squad_review_date_ack:"J’ai vérifié les deux dates et la composition identique. Retirer uniquement le marqueur historique de cette escouade, sans confirmer les preuves de champs manquantes.",
     squad_review_date_confirm:"Confirmer uniquement cet écart de date",
     squad_review_busy:"Vérification en cours…",
+    squad_review_error_old_alerts:"Impossible de prouver que les alertes de nom sont anciennes : date, emplacement ou nom absent ou incohérent, ou scan trop récent. Aucune donnée n’a été remplacée ; vérifie les identités en attente avant de réessayer.",
+    squad_review_error_alerts_archived:"Ces anciennes alertes de nom sont déjà archivées dans le cloud. Aucune seconde écriture n’a été effectuée. Relance la comparaison cloud avant toute nouvelle confirmation.",
     squad_review_snapshot:"Comparaison utilisée pour cette demande, conservée uniquement pour consultation. Relance la comparaison pour vérifier l’état actuel du cloud.",
     squad_review_error_rate_limit:"Trop de tentatives. Patiente un instant, puis relance la comparaison avant de confirmer. Aucune donnée locale n’a été remplacée.",
     squad_review_refresh_failed:"Le reçu de confirmation a été vérifié, mais la comparaison cloud suivante n’a pas pu être relue. Relance la comparaison pour actualiser son affichage.",

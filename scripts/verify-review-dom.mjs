@@ -62,10 +62,16 @@ export async function runReviewDomChecks(base=location.origin){
     const button=()=>pane().querySelector("button");
     const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
     async function settled(){for(let i=0;i<30&&squadReviewPending;i++)await tick();assert(!squadReviewPending,"operation did not settle");}
-    function reset(language="fr"){
+    function reset(language="fr",oldNameAlerts=false){
       lang=language;locale=language==="fr"?"fr-FR":"en-GB";t=translator(language);
       state=structuredClone(initial);cloud=structuredClone(initial);
       cloud.squads.slice(0,2).forEach(s=>{s.composition_confirmed_at=cloudAt;});
+      if(oldNameAlerts)for(const profile of [state,cloud]){
+        const s=profile.squads[1];
+        s.composition_conflict.scan_pending=[...[1,4,5].map(slot=>({slot,field:"name",reason:"uncertain"})),
+          ...[1,4,5].map(slot=>({slot,field:"name",reason:"uncertain",value:s.heroes[slot-1].name}))];
+        s.composition_conflict.scan_evidence={observed_at:"2026-10-20T10:00:00.000Z",reviewed_at:"2026-10-20T12:00:00.000Z"};
+      }
       owner=state.player_id;session="fixture-session";allowed=true;cloudRevision=revision;
       requests=0;writes=0;storageOk=true;readFails=false;squadReviewPending=false;squadReviewMessage="";
       squadReviewUi={scope:null,view:null,acks:{},operations:{}};
@@ -139,6 +145,16 @@ export async function runReviewDomChecks(base=location.origin){
     reset();checkbox().click();currentView={kind:"stale"};button().click();
     assert(requests===0&&status().textContent===t("squad_review_error_comparison"),"silent stale early return");
     passed.push("stale projection: visible instruction, zero POST");
+    reset("fr",true);const previous=structuredClone(state);
+    click();confirm();await settled();
+    const oldAlerts=state.squads[1].composition_conflict.identity_history.at(-1).superseded_name_alerts;
+    assert(oldAlerts.local.scan_pending.length===6&&oldAlerts.cloud.scan_pending.length===6,"lost historical name alerts");
+    assert(state.squads[1].composition_conflict.scan_pending===undefined,"old alerts still active");
+    assert(JSON.stringify(state.squads[1].heroes)===JSON.stringify(previous.squads[1].heroes),"archival attested missing hero fields");
+    assert(state.squads[1].composition_confirmed_at===previous.squads[1].composition_confirmed_at,"archival refreshed composition date");
+    button().click();assert(requests===1,"archival submitted twice");
+    assert(status().textContent===t("squad_review_date_success",{id:2}),"archival receipt success missing");
+    passed.push("old October name alerts: native click, verified archival receipt, six alerts per side preserved, no power/EX attestation");
     reset();click();readFails=true;confirm();await settled();
     return {passed,requests,writes};
   })()`);

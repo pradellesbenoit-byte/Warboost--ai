@@ -28,15 +28,15 @@ function fixture(){
   return {local,cloud};
 }
 const compare=(a,b,id)=>compareSquadProjections(projectSquads([a]),projectSquads([b]))[id-1];
-async function run({id=1,data=fixture(),revisionOverride=revision,bodyOverride={},owner="owner",consent="V1",saveMode="ok",authError}={}){
+async function run({id=1,data=fixture(),revisionOverride=revision,currentRevision=revision,bodyOverride={},owner="owner",consent="V1",saveMode="ok",authError}={}){
   const {local,cloud}=data;let writes=0,reads=0,candidate;
   const body={squad_id:id,local_squad:structuredClone(local.squads[id-1]),expected_revision:revisionOverride,
     review_mode:"confirmation_date",reviewed_fields:[],acknowledgement:"I_REVIEWED_CONFIRMATION_DATE_ONLY",...bodyOverride};
   const handler=createSquadReviewResolveHandler({consentVersion:"V1",
     requireUser:async()=>{if(authError)throw authError;return {id:owner};},
-    readForUser:async(who,token)=>{assert.equal(who,owner);assert.equal(token,"synthetic");reads++;return {state:structuredClone(cloud),updated_at:revision};},
+    readForUser:async(who,token)=>{assert.equal(who,owner);assert.equal(token,"synthetic");reads++;return {state:structuredClone(cloud),updated_at:currentRevision};},
     saveForUser:async(who,state,token,expected)=>{
-      assert.equal(who,owner);assert.equal(token,"synthetic");assert.equal(expected,revision);writes++;candidate=structuredClone(state);
+      assert.equal(who,owner);assert.equal(token,"synthetic");assert.equal(expected,currentRevision);writes++;candidate=structuredClone(state);
       if(saveMode==="race")throw {status:409,code:"profile_write_conflict"};
       if(saveMode==="denied")throw {status:403,code:"42501"};
       if(saveMode==="missing")return null;
@@ -213,4 +213,148 @@ test("real app submit sends date-only acknowledgement and stores receipt without
       assert.ok(reviewStatesEqual(actual,stored));assert.equal(runs,1);
     }
   }
+});
+
+// Synthetic metadata only: old uncertain OCR names, later explicit five-name
+// confirmation. No real account IDs, captures or database connection.
+function oldNameAlertsFixture(){
+  const data=fixture();
+  data.cloud.squads[1].composition_confirmed_at="2026-11-26T10:00:00.000Z";
+  for(const side of ["local","cloud"]){
+    const s=data[side].squads[1];
+    s.composition_changed_at=s.composition_confirmed_at;
+    s.last_confirmed_scan_at=s.composition_confirmed_at;
+    for(const [index,h] of s.heroes.entries())if(index!==2){
+      h.field_source.power="confirmed_scan";h.field_updated_at.power=s.composition_confirmed_at;
+    }
+    s.composition_conflict.scan_pending=[...[1,4,5].map(slot=>({slot,field:"name",reason:"uncertain"})),
+      ...[1,4,5].map(slot=>({slot,field:"name",reason:"uncertain",value:s.heroes[slot-1].name}))];
+    s.composition_conflict.scan_evidence={observed_at:"2026-10-20T10:00:00.000Z",
+      reviewed_at:"2026-10-20T12:00:00.000Z",heroes:s.heroes.map(h=>({identity:{candidate:h.name,method:"text_candidate"}}))};
+  }
+  return data;
+}
+test("S2 old six uncertain name alerts are archived only after authenticated date-only CAS and verified receipt",async()=>{
+  for(const present of ["both","local","cloud"]){
+    const data=oldNameAlertsFixture();
+    if(present!=="both")delete data[present==="local"?"cloud":"local"].squads[1].composition_conflict.scan_pending;
+    const before=structuredClone(data),x=await run({id:2,data});
+    assert.equal(x.res.statusCode,200,JSON.stringify(x.res.body));
+    assert.equal(x.reads,1);assert.equal(x.writes,1);assert.equal(x.res.body.write_confirmed,true);
+    assert.deepEqual(x.res.body.confirmed_fields,[]);
+    const local=apply(x,2),cloud=x.candidate.squads[1],record=x.res.body.date_review;
+    for(const [side,s] of [["local",local],["cloud",cloud]]){
+      const original=before[side].squads[1];
+      assert.equal(s.composition_conflict.scan_pending,undefined);
+      assert.equal(s.composition_conflict.reason,undefined);assert.equal(s.composition_conflict.status,undefined);
+      assert.deepEqual(s.composition_conflict.scan_evidence,original.composition_conflict.scan_evidence);
+      assert.deepEqual(s.composition_conflict.identity_history.slice(0,-1),original.composition_conflict.identity_history);
+      assert.deepEqual(s.heroes,original.heroes);
+      assert.equal(s.composition_confirmed_at,original.composition_confirmed_at);
+      assert.equal(s.last_confirmed_scan_at,original.last_confirmed_scan_at);
+      assert.equal(s.heroes[2].field_source.power,undefined);
+      assert.equal(s.heroes[2].field_source.exclusive,undefined);
+      const archive=record.superseded_name_alerts[side];
+      if(original.composition_conflict.scan_pending){
+        assert.deepEqual(archive.scan_pending,original.composition_conflict.scan_pending);
+        assert.equal(archive.scan_pending.length,6,"keep duplicate alerts, do not silently discard provenance");
+        assert.equal(archive.scan_evidence.reviewed_at,original.composition_conflict.scan_evidence.reviewed_at);
+      }else assert.equal(archive,null);
+      const {composition_conflict,needs_rescan,...values}=s;
+      const {composition_conflict:old,needs_rescan:oldFlag,...oldValues}=original;
+      assert.deepEqual(values,oldValues);
+    }
+    assert.deepEqual(record.unconfirmed_fields,["power:0","power:3","weapons:3"]);
+    assert.equal(record.local.at,before.local.squads[1].composition_confirmed_at);
+    assert.equal(record.cloud.at,before.cloud.squads[1].composition_confirmed_at);
+    assert.equal(hasCurrentUpgradePlanConflict({...before.local,squads:before.local.squads.map(s=>s.id===2?local:s)},2),false);
+    assert.deepEqual(x.candidate.squads.filter(s=>s.id!==2),before.cloud.squads.filter(s=>s.id!==2));
+    assert.deepEqual(x.candidate.plans,before.cloud.plans);assert.deepEqual(data,before);
+  }
+});
+test("obsolete-name exception refuses ambiguous, recent, active, contradictory or non-name evidence on either side",async()=>{
+  const changes=[
+    s=>{s.composition_conflict.scan_evidence.observed_at="2026-11-29T10:00:00.000Z";},
+    s=>{s.composition_conflict.scan_evidence.reviewed_at="2026-11-29T10:00:00.000Z";},
+    s=>{delete s.composition_conflict.scan_evidence.observed_at;},
+    s=>{delete s.composition_conflict.scan_evidence.reviewed_at;},
+    s=>{delete s.composition_conflict.scan_evidence;},
+    s=>{s.composition_conflict.scan_evidence.observed_at="invalid";},
+    s=>{s.composition_conflict.scan_evidence.reviewed_at="2026-10-19T10:00:00.000Z";},
+    s=>{s.composition_conflict.scan_evidence.reviewed_at="2026-11-26T10:00:00.000Z";},
+    s=>{s.composition_conflict.scan_pending[0].slot=0;},
+    s=>{s.composition_conflict.scan_pending[0].slot=6;},
+    s=>{s.composition_conflict.scan_pending[0].slot="1";},
+    s=>{s.composition_conflict.scan_pending[0].value="Tesla";},
+    s=>{s.composition_conflict.scan_pending[0].value={name:"Murphy"};},
+    s=>{s.composition_conflict.scan_pending[0].field="power";},
+    s=>{s.composition_conflict.scan_pending[0].reason="duplicate";},
+    s=>{s.composition_conflict.scan_pending[0].updated_at="2026-11-29T10:00:00.000Z";},
+    s=>{s.composition_conflict.scan_pending[0].active=true;},
+    s=>{s.composition_conflict.scan_evidence.status="pending";},
+    s=>{s.composition_conflict.scan_evidence.heroes[0].identity.candidate="Tesla";},
+    s=>{s.composition_conflict.scan_evidence.heroes[0].identity.method="conflicting_identity";},
+    s=>{s.heroes[0].field_status={name:"pending"};},
+    s=>{s.heroes[2].field_status={exclusive:"pending"};},
+    s=>{s.heroes[2].field_status={power:"needs_verification"};},
+    s=>{s.composition_conflict.heroes=[{slot:1}];},
+    s=>{s.composition_source="explicit_swap";},
+    s=>{s.composition_source="confirmed_scan";},
+    s=>{s.composition_confirmed_at="2026-10-19T10:00:00.000Z";s.composition_changed_at=s.composition_confirmed_at;},
+    s=>{s.composition_changed_at="2026-11-29T10:00:00.000Z";},
+    s=>{s.heroes[0].name="Tesla";},
+    s=>{s.heroes[2].exclusive=99;}
+  ];
+  for(const change of changes)for(const side of ["local","cloud"]){
+    const data=oldNameAlertsFixture();change(data[side].squads[1]);const before=structuredClone(data);
+    const x=await run({id:2,data});
+    assert.equal(x.res.statusCode,409,`${side}: ${change}`);assert.equal(x.writes,0);
+    assert.deepEqual(data,before);
+  }
+});
+test("archiving old name alerts never weakens strict mode, auth/consent/owner, CAS or durable-receipt guards",async()=>{
+  for(const options of [
+    {bodyOverride:{review_mode:undefined,acknowledgement:"I_REVIEWED_MY_SQUAD_FIELDS"}},
+    {bodyOverride:{acknowledgement:""}},{owner:"different-account"},{consent:""},
+    {authError:{status:401}},{revisionOverride:"old"},{saveMode:"race"},
+    {saveMode:"missing"},{saveMode:"old"},{saveMode:"tampered"}
+  ]){
+    const data=oldNameAlertsFixture(),before=structuredClone(data),x=await run({id:2,data,...options});
+    assert.notEqual(x.res.statusCode,200);assert.deepEqual(data,before);
+    if(!options.saveMode)assert.equal(x.writes,0);
+    assert.notEqual(x.res.body.write_confirmed,true);
+  }
+  const swapped=oldNameAlertsFixture();
+  for(const side of ["local","cloud"])swapped[side].squads[1].composition_source="explicit_swap";
+  const x=await run({id:2,data:swapped});
+  assert.equal(x.res.statusCode,409);assert.equal(x.writes,0);
+  assert.equal(x.res.body.error,"review_obsolete_name_alerts_unproven");
+});
+test("receipt application rejects lost/tampered archives and never erases local provenance on refusal",async()=>{
+  const x=await run({id:2,data:oldNameAlertsFixture()});assert.equal(x.res.statusCode,200);
+  for(const change of [
+    j=>{delete j.date_review.superseded_name_alerts;},
+    j=>{j.date_review.superseded_name_alerts.local=null;},
+    j=>{j.date_review.superseded_name_alerts.local.scan_pending.pop();},
+    j=>{j.date_review.superseded_name_alerts.cloud.scan_pending[0].value="Tesla";},
+    j=>{j.squad.composition_conflict.scan_pending=[{slot:1,field:"name",reason:"uncertain"}];},
+    j=>{j.squad.composition_conflict.scan_evidence.observed_at="2026-11-29T10:00:00.000Z";},
+    j=>{j.squad.composition_conflict.identity_history=[];},
+    j=>{j.write_confirmed=false;},j=>{j.squad.heroes[2].power=999;}
+  ]){
+    const before=structuredClone(x.local),json=structuredClone(x.res.body);change(json);
+    assert.throws(()=>apply(x,2,{json}));assert.deepEqual(x.local,before);
+  }
+  x.local.squads[1].composition_conflict.scan_pending.push({
+    slot:1,field:"name",reason:"uncertain",at:"2026-11-29T10:00:00.000Z"});
+  const newerLocal=structuredClone(x.local);
+  assert.throws(()=>apply(x,2));assert.deepEqual(x.local,newerLocal);
+});
+test("a repeated old-alert request cannot make a second CAS write, even with an updated expected revision",async()=>{
+  const data=oldNameAlertsFixture(),x=await run({id:2,data});assert.equal(x.res.statusCode,200);
+  const retry={local:structuredClone(data.local),cloud:structuredClone(x.candidate)};
+  const before=structuredClone(retry),second=await run({id:2,data:retry,currentRevision:savedRevision,revisionOverride:savedRevision});
+  assert.equal(second.res.statusCode,409);assert.equal(second.writes,0);
+  assert.equal(second.res.body.error,"review_name_alerts_already_archived");
+  assert.deepEqual(retry,before);
 });

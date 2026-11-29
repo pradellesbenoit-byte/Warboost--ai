@@ -1245,6 +1245,8 @@ function squadReviewFailureText(error){
     status===401?"auth":status===428?"consent":status===429?"rate_limit":status===403?"forbidden":
     ["review_revision_changed","profile_write_conflict","profile_revision_required"].includes(code)?"revision":
     code==="review_identity_evidence_pending"?"identity":
+    code==="review_obsolete_name_alerts_unproven"?"old_alerts":
+    code==="review_name_alerts_already_archived"?"alerts_archived":
     code==="review_field_unresolved"?"field_pending":
     code==="review_date_only_required"?"date_only":
     status===409?"comparison":status===400?"request":
