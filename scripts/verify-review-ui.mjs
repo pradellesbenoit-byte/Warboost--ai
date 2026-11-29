@@ -40,7 +40,7 @@ const makeView=(id=1,fields=Array.from({length:5},(_,i)=>field("power",i+1)),ove
 };
 const renderedHtml=view=>{
   const context=vm.createContext({lang:"fr",locale:"fr-FR",esc:escapeHtml,view,
-    squadReviewPending:false,squadReviewMessage:"",isConfirmationDateOnlyReview});
+    squadReviewPending:false,squadReviewMessage:"",isConfirmationDateOnlyReview,t:translator("fr")});
   vm.runInContext(helpers,context);
   return vm.runInContext("squadConflictResolutionHtml(view)",context);
 };
@@ -83,12 +83,15 @@ test("different or unknown values never receive a review confirmation control",(
 });
 test("the confirmation receipt stays visible after the resolved marker disappears",()=>{
   const view=makeView(3,[],{rows:[{id:3,marker:false,counts:{different:0,unknown:0},issues:[],fields:[]}]});
+  const original=makeView(3,[]);
   const context=vm.createContext({lang:"fr",locale:"fr-FR",esc:escapeHtml,view,
-    squadReviewPending:false,squadReviewMessage:"Escouade 3 déjà concordante dans le cloud.",isConfirmationDateOnlyReview});
+    squadReviewPending:false,squadReviewMessage:"Escouade 3 déjà concordante dans le cloud.",isConfirmationDateOnlyReview,t:translator("fr")});
   vm.runInContext(helpers,context);
+  context.original=original;
+  vm.runInContext('squadReviewUi.operations[3]={view:original,message:squadReviewMessage,busy:false}',context);
   const html=vm.runInContext("squadConflictResolutionHtml(view)",context);
   assert.match(html,/role="status"/);assert.match(html,/Escouade 3 déjà concordante/);
-  assert.doesNotMatch(html,/data-squad-review-submit/);
+  assert.match(html,/data-squad-review-submit="3" disabled/);
 });
 
 test("submit requires a checked acknowledgement in the click wiring and a confirmed server receipt",async()=>{
@@ -122,6 +125,7 @@ test("submit requires a checked acknowledgement in the click wiring and a confir
       JSON,Date,t:translator("fr"),applySquadReviewReceipt,isConfirmationDateOnlyReview,
       projectSquads:squads=>squads,compareSquadProjections:()=>[{id:1,kind:"marker",counts:{different:0,unknown:0},issues:[]}]
     });
+    vm.runInContext(helpers.slice(0,helpers.indexOf("function squadReviewLabel(")),ctx);
     vm.runInContext(submit,ctx);
     await vm.runInContext("submitSquadConflictResolution(1)",ctx);
     return {ctx,state,localSquads,calls,writes,rendered};
@@ -144,4 +148,45 @@ test("submit requires a checked acknowledgement in the click wiring and a confir
   const conflict=await exercise({ok:false,status:409,json:async()=>({error:"review_revision_changed"})});
   assert.equal(conflict.writes,0);
   assert.match(conflict.ctx.squadReviewMessage,/évolué/);
+});
+
+test("pending and every refusal stay in the selected squad section across repaint, without writes",async()=>{
+  for(const failure of [
+    {status:401,key:"auth"},{status:403,key:"forbidden"},{status:409,key:"comparison"},
+    {status:409,code:"review_revision_changed",key:"revision"},{status:428,key:"consent"},
+    {status:429,key:"rate_limit"},{status:503,key:"unavailable"},
+    {reject:{name:"AbortError"},key:"timeout"},{reject:new TypeError("PRIVATE_NETWORK"),key:"unavailable"},
+    {empty:true,key:"unconfirmed"}
+  ]){
+    const view=makeView(2,[field("power",3),field("weapons",3)]);
+    let resolve,reject,writes=0,requests=0;
+    const response=new Promise((yes,no)=>{resolve=yes;reject=no;});
+    const state={player_id:"owner",squads:[{id:1},{id:2,power:31.44},{id:3},{id:4}]};
+    const before=JSON.stringify(state);
+    const ctx=vm.createContext({state,view,lang:"fr",locale:"fr-FR",esc:escapeHtml,t:translator("fr"),
+      cloudRevision:"old",cloudDirty:false,squadReviewPending:false,squadReviewMessage:"",painted:"",
+      STORE_KEY:"synthetic",applySquadReviewReceipt,isConfirmationDateOnlyReview,
+      squadComparison:{view:()=>view},squadReadContext:()=>({owner:"owner",session:"session",allowed:true,revision:"old"}),
+      authHeaders:()=>({}),fetchSessionCritical:()=>{requests++;return response;},
+      safeLocalSet:()=>{writes++;return true;}});
+    vm.runInContext(helpers.slice(0,helpers.indexOf("function renderSquadComparisonControls(")),ctx);
+    ctx.renderSquadComparisonControls=()=>vm.runInContext("syncSquadReviewUi(view); painted=squadConflictResolutionHtml(view)",ctx);
+    vm.runInContext(submit,ctx);
+    ctx.renderSquadComparisonControls();
+    const running=vm.runInContext("submitSquadConflictResolution(2)",ctx);
+    assert.equal(ctx.squadReviewPending,true);
+    assert.match(ctx.painted,/data-squad-review-section="2" aria-busy="true"/);
+    assert.match(ctx.painted,/data-squad-review-status="2"[^>]*>Vérification en cours…<\/p>/);
+    await vm.runInContext("submitSquadConflictResolution(2)",ctx);
+    assert.equal(requests,1,"double submit is ignored while a response is pending");
+    if(failure.reject)reject(failure.reject);
+    else resolve({ok:failure.empty===true,status:failure.status||200,
+      json:async()=>failure.empty?{}:{error:failure.code||"PRIVATE_SERVER"}});
+    await running;
+    assert.equal(ctx.squadReviewMessage,translator("fr")("squad_review_error_"+failure.key));
+    ctx.renderSquadComparisonControls();
+    assert.ok(ctx.painted.includes(escapeHtml(ctx.squadReviewMessage)));
+    assert.doesNotMatch(ctx.painted,/PRIVATE_/);
+    assert.equal(writes,0);assert.equal(JSON.stringify(state),before);
+  }
 });

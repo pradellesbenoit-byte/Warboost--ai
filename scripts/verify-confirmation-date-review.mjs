@@ -200,6 +200,7 @@ test("real app submit sends date-only acknowledgement and stores receipt without
         assert.equal(body.squad_id,1);if(failure==="session")liveOwner="different-owner";
         return {ok:true,status:200,json:async()=>x.res.body};
       }});
+    vm.runInContext(helpers.slice(0,helpers.indexOf("function squadReviewLabel(")),ctx);
     vm.runInContext(submit,ctx);await vm.runInContext("submitSquadConflictResolution(1)",ctx);
     const actual=JSON.parse(JSON.stringify(ctx.state));
     if(failure!=="none"){

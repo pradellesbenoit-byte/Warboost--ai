@@ -3236,6 +3236,10 @@ const UPGRADE_PLAN_COPY={
 };
 const SQUAD_REVIEW_COPY={
   en:{
+    squad_review_busy:"Checking…",
+    squad_review_snapshot:"Previous comparison used for this request, kept for reference only. Run the comparison again to check the current cloud state.",
+    squad_review_error_rate_limit:"Too many attempts. Wait a moment, then compare again before confirming. No local data was replaced.",
+    squad_review_refresh_failed:"The confirmation receipt was verified, but the follow-up cloud comparison could not be read. Run the comparison again to refresh its display.",
     squad_review_date_title:"Review a composition confirmation date difference",
     squad_review_date_local:"Local confirmation date",
     squad_review_date_cloud:"Cloud confirmation date",
@@ -3282,6 +3286,10 @@ const SQUAD_REVIEW_COPY={
     squad_review_date_no_missing:"Aucune preuve de puissance ou d’arme exclusive manquante dans cette comparaison.",
     squad_review_date_ack:"J’ai vérifié les deux dates et la composition identique. Retirer uniquement le marqueur historique de cette escouade, sans confirmer les preuves de champs manquantes.",
     squad_review_date_confirm:"Confirmer uniquement cet écart de date",
+    squad_review_busy:"Vérification en cours…",
+    squad_review_snapshot:"Comparaison utilisée pour cette demande, conservée uniquement pour consultation. Relance la comparaison pour vérifier l’état actuel du cloud.",
+    squad_review_error_rate_limit:"Trop de tentatives. Patiente un instant, puis relance la comparaison avant de confirmer. Aucune donnée locale n’a été remplacée.",
+    squad_review_refresh_failed:"Le reçu de confirmation a été vérifié, mais la comparaison cloud suivante n’a pas pu être relue. Relance la comparaison pour actualiser son affichage.",
     squad_review_date_success:"Escouade {id} : écart de date vérifié et historisé. Les deux dates et les preuves de champs manquantes sont inchangées. Autres escouades conservées.",
     squad_review_date_history:"Escouade {id} · historique des écarts de date de confirmation",
     squad_review_date_recorded:"Vérification manuelle des métadonnées enregistrée",

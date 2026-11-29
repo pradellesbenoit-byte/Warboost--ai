@@ -177,13 +177,18 @@ test("actual app submit + endpoint preserve other squads/plans; storage failure 
       safeLocalSet:(key,value)=>{if(location==="storage")return false;savedLocal=JSON.parse(value);return true;},
       rememberLastGoodState(){},rememberAccountState(){}
     });
+    vm.runInContext(source.slice(source.indexOf("function squadReviewEscape("),source.indexOf("function squadReviewLabel(")),context);
     vm.runInContext(source.slice(start,end),context);
     await vm.runInContext("submitSquadConflictResolution(3)",context);
     assert.equal(writes,location==="cloud"?1:0);
     const actual=JSON.parse(JSON.stringify(context.state));
     if(["storage","session"].includes(location)){
       assert.deepEqual(actual,before);assert.equal(savedLocal,undefined);assert.equal(rereads,0);
-      assert.match(context.squadReviewMessage,location==="storage"?/stockage/:/session/);
+      if(location==="storage")assert.match(context.squadReviewMessage,/stockage/);
+      else{
+        assert.equal(context.squadReviewMessage,"","no old-owner operation message in the next account");
+        assert.equal(vm.runInContext("Object.keys(squadReviewUi.operations).length",context),0);
+      }
       continue;
     }
     assert.equal(rereads,1);
