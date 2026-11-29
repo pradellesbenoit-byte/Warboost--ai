@@ -20,7 +20,7 @@ import {confirmedCompositionForSquad,selectPrimarySquad} from '../lib/squad-iden
 import {scoreKnown,vsSituation,vsTrend,personalVsPosition,vsDecisionEngine} from '../lib/vs-live.js';
 import {LAST_WAR_RULES,LAST_WAR_RULES_VERSION,crystalEventEligibility,crystalBossGuidance,ammoBonanzaGuidance,shopRuleGuidance,lastWarRuleContext,ruleProvenance} from '../lib/last-war-rules.js';
 import {mergeFreshRecord} from "../lib/field-freshness.js";
-import {resolveDiagnosticState,buildGlobalDiagnostic} from "../lib/player-global-diagnostic.js";
+import {resolveDiagnosticState,buildGlobalDiagnostic,actionableTechnologyPriority} from "../lib/player-global-diagnostic.js";
 import {eventStrategyFromState} from "../lib/event-strategy.js";
 import {researchForAllianceManager} from "../lib/event-research-api.js";
 import {buildSeason7Guidance} from "../lib/season7-guidance.js";
@@ -514,7 +514,7 @@ function allHeroDecisionValues(state,mainSquadIndex=0){
   squads.forEach((sq,i)=>{if(sq?.needs_rescan===true)return;(i===mainSquadIndex?mainHeroes:(sq?.heroes||[])).filter(heroConfigured).forEach(h=>add(h,i+1))});progress.forEach(h=>add(h,null));rows.sort((a,b)=>b.strategic_value_index-a.strategic_value_index||String(a.hero).localeCompare(String(b.hero)));return {scope:'all-configured-heroes-across-scanned-squads',main_type:mainType,formation_bonus_pct:mainBonus,heroes:rows,exact_power_projection:false};
 }
 function candidate(kind,title,reason,action,buyFree,buyPaid,target,impact,cost,state,lang,meta={}){
-  const presentation={hero:canonicalHeroName(meta?.hero||target),current_label:meta?.current_label||null,next_target:meta?.next_target||null,progress_label:(meta?.current_label&&meta?.next_target)?`${meta.current_label} → ${meta.next_target}`:null};
+  const presentation={hero:["exclusive","stars","gear","level","awakening"].includes(kind)?canonicalHeroName(meta?.hero||target):null,current_label:meta?.current_label||null,next_target:meta?.next_target||null,progress_label:(meta?.current_label&&meta?.next_target)?`${meta.current_label} → ${meta.next_target}`:null};
   const timing=timingAdjustment(kind,state,meta),window=timingWindow(kind,state,lang,meta),intel=metaAdjustment({kind,target,...meta},state,lang);
   const freshnessDomain=kind==="drone"?"drone":kind==="scan"?null:"player";
   const freshness=freshnessDomain?freshnessInfo(meta?.source_updated_at,freshnessDomain,lang):null;
@@ -743,7 +743,12 @@ function buildPlayerAnalysis(state,locale,reviewOverride=null){
   const formationBonus=formationBonusPct(enhancedHeroes),mainType=mainSquadType(enhancedHeroes);
   const adaptiveContext=buildAdaptiveContext(state,{mainType,formationBonusPct:formationBonus,locale:loc});
   const techContext=mainType?adaptiveContext:{...adaptiveContext,technology:{...adaptiveContext.technology,values:(adaptiveContext.technology?.values||[]).filter(item=>item.key!=="type_mastery_pct")}};
-  const techOpp=technologyOpportunity(state,techContext);if(techOpp){const tt=technologyRecText(lang);candidates.push(candidate("technology",tt.title,tt.reason(techOpp.label,Math.round(techOpp.pct)),tt.action(techOpp.label),tt.free,tt.paid,techOpp.label,techOpp.impact,techOpp.cost,state,lang,{current:techOpp.pct,current_label:`${Math.round(techOpp.pct)}%`,technology_lane:techOpp.lane,technology_evidence:"named_reviewed_branch",source_updated_at:techOpp.source_updated_at}));}
+  const techOpp=technologyOpportunity(state,techContext);
+  // Keep branch-level guidance in technology_advice. A percentage and an
+  // estimated scoring cost do not prove the next node, its benefit or its cost.
+  if(techOpp&&actionableTechnologyPriority({kind:"technology",...techOpp})){
+    const tt=technologyRecText(lang);candidates.push(candidate("technology",tt.title,tt.reason(techOpp.label,Math.round(techOpp.pct)),tt.action(techOpp.label),tt.free,tt.paid,techOpp.label,techOpp.impact,techOpp.cost,state,lang,{...techOpp,current:techOpp.pct,current_label:`${Math.round(techOpp.pct)}%`,technology_lane:techOpp.lane}));
+  }
   const scoredCandidates=applyAdaptiveScoring(candidates,adaptiveContext);
   scoredCandidates.sort((a,b)=>(b.marginal_value_score??b.severity)-(a.marginal_value_score??a.severity)||b.severity-a.severity||b.roi_score-a.roi_score||b.impact_score-a.impact_score);
   // V2.4.9: adaptive scoring ranks the complete reliable candidate pool; it does not replace the underlying Diagnostic PRO candidate builders.

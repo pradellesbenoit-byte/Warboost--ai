@@ -136,12 +136,15 @@ test("les doublons créent un conflit actuel et une branche inconnue ne devient 
   assert.equal(plan.technology.branch.percent,null);
 });
 
-test("les suggestions boutique excluent prix, offres non observées et packs payants",()=>{
+test("les pistes boutique non live restent visibles sans prix ni packs payants",()=>{
   const state=stateFor(1),plan=makePlayerUpgradePlan({analysis:analysisFor(1),state,ownerId:"owner-A",acquisitionForPriority:acquisition});
-  assert.equal(plan.improvements[0].shop.options.length,1);
+  assert.equal(plan.improvements[0].shop.options.length,2);
   assert.equal(plan.improvements[0].shop.options[0].item,"Hero EXP chest");
   assert.equal(JSON.stringify(plan).includes("Paid pack"),false);
   assert.equal(JSON.stringify(plan).includes('"amount"'),false);
+  assert.equal(plan.improvements[0].shop.options.every(option=>option.live===false),true);
+  const restored=playerUpgradePlanViewState(plan,{ownerId:"owner-A",squadId:1,state});
+  assert.equal(restored.improvements[0].shop.options.length,2,"saved v2 references survive normalization");
   assert.match(plan.composition_key,/^[a-f0-9]{16}$/);
   assert.equal(JSON.stringify(plan).includes(lineups[0].join("|")),false,"composition is represented by a fingerprint, not a saved roster");
 });

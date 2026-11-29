@@ -2691,11 +2691,22 @@ function upgradePlanConflictDetails(squad,id){
   return [...new Set(details.filter(Boolean))].slice(0,4).join(" · ")||t("upgrade_plan_conflict_details_unknown",{squad:id});
 }
 function upgradePlanCardHtml(item,index,blocksPurchases){
-  const shop=Array.isArray(item.shop?.options)?item.shop.options:[];
-  const shops=!blocksPurchases&&item.shop?.known&&shop.length
-    ?`<div class="upgradePlanShops"><b>${esc(t("upgrade_plan_shops"))}</b><ul>${shop.map(option=>`<li>${esc(option.item)} · ${esc(option.store)}${option.reference_date?` · ${esc(option.reference_date)}`:""}</li>`).join("")}</ul></div>`
-    :`<p class="upgradePlanCaveat">${esc(blocksPurchases?t("upgrade_plan_purchase_blocked"):item.shop?.note_key?t(item.shop.note_key):t("upgrade_plan_shop_unknown"))}</p>`;
-  return `<article class="upgradePlanCard"><div class="upgradePlanCardHead"><span class="priorityRank">${index+1}</span><b>${esc(item.title)}</b></div><p><strong>${esc(item.action)}</strong></p>${item.why?`<p>${esc(item.why)}</p>`:""}${item.impact?`<small>${esc(item.impact)}</small>`:""}${item.hero?`<small>${esc(t("upgrade_plan_hero",{hero:item.hero}))}</small>`:""}${item.current_label||item.next_target?`<small>${esc([item.current_label,item.next_target?`${t("upgrade_plan_next")}: ${item.next_target}`:""].filter(Boolean).join(" · "))}</small>`:""}${shops}</article>`;
+  const hero=["exclusive","stars","gear","level","awakening"].includes(item.kind)&&String(item.domain).startsWith("hero:")?item.hero:"";
+  return `<article class="upgradePlanCard"><div class="upgradePlanCardHead"><span class="priorityRank">${index+1}</span><b>${esc(item.title)}</b></div><p><strong>${esc(item.action)}</strong></p>${item.why?`<p>${esc(item.why)}</p>`:""}${item.impact?`<small>${esc(item.impact)}</small>`:""}${hero?`<small>${esc(t("upgrade_plan_hero",{hero}))}</small>`:""}${item.current_label||item.next_target?`<small>${esc([item.current_label,item.next_target?`${t("upgrade_plan_next")}: ${item.next_target}`:""].filter(Boolean).join(" · "))}</small>`:""}</article>`;
+}
+function upgradePlanShoppingHtml(view){
+  const rows=view.improvements.map((item,index)=>{
+    // Reuse the acquisition engine for old v2 snapshots too. These are discovery
+    // references only: never render catalog prices, stock, paid packs or buy-now.
+    const guide=resourceAcquisitionForPriority(item,{priorities:[]},state);
+    const options=(guide?.options||[]).filter(option=>option.type==="internal");
+    const storeKeys={"Boutique · Campagne":"campaign","Boutique · Alliance":"alliance","Boutique · Honneur":"honor","Boutique · VIP":"vip"};
+    const stores=[...new Set(options.map(option=>storeKeys[option.store]).filter(Boolean))];
+    const resource=guide?.resourceFamily?t(`upgrade_plan_resource_${guide.resourceFamily}`):"";
+    const note=guide?.noteKey?t(guide.noteKey):"";
+    return `<article class="upgradePlanCard"><b>${esc(`${index+1}. ${item.hero||item.title}`)}</b>${resource?`<p><strong>${esc(resource)}</strong></p>`:""}${note?`<p>${esc(note)}</p>`:""}<p>${esc(stores.length?t("upgrade_plan_look_in",{stores:stores.map(store=>t(`upgrade_plan_store_${store}`)).join(", ")}):t("upgrade_plan_where_unknown"))}</p><small>${esc(t("upgrade_plan_purchase_purpose",{action:item.next_target||item.action}))}</small></article>`;
+  }).join("");
+  return `<section class="upgradePlanShopping" aria-label="${esc(t("upgrade_plan_buy_title"))}"><h4>${esc(t("upgrade_plan_buy_title"))}</h4><p>${esc(t("upgrade_plan_free_first"))}</p><b>${esc(t("upgrade_plan_game_currency"))}</b><div class="upgradePlanCards">${rows}</div><p class="upgradePlanCaveat">${esc(t(view.blocks_purchases?"upgrade_plan_discovery_blocked":"upgrade_plan_discovery_only"))}</p><p>${esc(t("upgrade_plan_honor_tradeoff"))}</p><p>${esc(t("upgrade_plan_paid_optional"))}</p></section>`;
 }
 function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
   const section=$("#playerUpgradePlan"),content=$("#playerUpgradePlanContent"),status=$("#playerUpgradePlanStatus"),
@@ -2734,7 +2745,7 @@ function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
       ?`<div class="upgradePlanTechnology"><b>${esc(t("upgrade_plan_technology"))}</b><p>${esc(technologyBranchDisplayName(branch.key,branch.name,lang))}${branch.percent!==null?` · ${esc(String(branch.percent))}%`:branch.state==="max"?` · ${esc(t("upgrade_plan_tech_max"))}`:""}${branch.prerequisite?` · ${esc(branch.prerequisite)}`:""}</p>${view.technology?.squad_type?`<small>${esc(t("upgrade_plan_squad_type",{type:view.technology.squad_type}))}</small>`:""}</div>`
       :`<div class="upgradePlanTechnology"><b>${esc(t("upgrade_plan_technology"))}</b><p>${esc(t("upgrade_plan_technology_unknown"))}</p></div>`;
     const historical=view.historical?`<p class="notice warn upgradePlanCaveat">${esc(view.composition_changed?t("upgrade_plan_composition_changed"):view.active_conflict?t("upgrade_plan_conflict",{squad:`${t("squad")} ${id}`}):view.stale_composition?t("upgrade_plan_composition_stale"):view.stale_improvement||view.stale_technology?t("upgrade_plan_data_stale"):t("upgrade_plan_recalculate"))} ${esc(t("upgrade_plan_no_purchase"))}</p>`:"";
-    content.innerHTML=`<p class="upgradePlanMeta">${esc(t("upgrade_plan_saved_at",{squad:view.squad_name,date:savedDate}))}</p>${currentConflict}${historical}<div class="upgradePlanCards">${cards}</div>${technology}`;
+    content.innerHTML=`<p class="upgradePlanMeta">${esc(t("upgrade_plan_saved_at",{squad:view.squad_name,date:savedDate}))}</p>${currentConflict}${historical}<p>${esc(t("upgrade_plan_rank_reason"))}</p><div class="upgradePlanCards">${cards}</div>${upgradePlanShoppingHtml(view)}${technology}`;
   }else{
     if(status)status.textContent=conflict?t("upgrade_plan_needs_review"):composition?t("upgrade_plan_no_saved"):"—";
     const detected=(Array.isArray(squad?.heroes)?squad.heroes:[]).filter(hero=>String(hero?.name||"").trim()).length;

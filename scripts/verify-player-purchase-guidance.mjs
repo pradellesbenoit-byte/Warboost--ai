@@ -27,20 +27,22 @@ const makeState=({formationAt=now,exAt=formationAt,level=1,technology=true}={})=
 });
 
 const french=buildPlayerAnalysis(makeState(),"fr-FR");
-assert.equal(french.priorities[0].kind,"technology","fixture preserves the observed Technology-first TOP 3 case");
-assert.deepEqual(french.priorities.slice(1,3).map(row=>row.hero),["Lucius","Skyler"]);
-assert.match(french.priorities[1].action,/Première priorité EX parmi les EX/);
-assert.match(french.priorities[2].action,/Skyler vient après Lucius/);
+assert.notEqual(french.priorities[0].kind,"technology","a branch percentage alone is not a costed technology priority");
+const frenchEx=french.priorities.filter(row=>row.kind==="exclusive");
+assert.deepEqual(frenchEx.slice(0,2).map(row=>row.hero),["Lucius","Skyler"]);
+assert.match(frenchEx[0].action,/Première priorité EX parmi les EX/);
+assert.match(frenchEx[1].action,/Skyler vient après Lucius/);
 for(const row of french.priorities.filter(item=>item.kind==="exclusive")){
   assert.ok(row.action.split(row.hero).length-1<2,`${row.hero} must not be compared with itself`);
 }
-assert.equal(french.priorities[1].exclusive_priority_rank,1);
-assert.equal(french.priorities[2].exclusive_priority_rank,2);
+assert.equal(frenchEx[0].exclusive_priority_rank,1);
+assert.equal(frenchEx[1].exclusive_priority_rank,2);
 
 const english=buildPlayerAnalysis(makeState(),"en-US");
-assert.equal(english.priorities[0].kind,"technology");
-assert.match(english.priorities[1].action,/First EX priority among the EX entries/);
-assert.match(english.priorities[2].action,/Skyler follows Lucius/);
+assert.notEqual(english.priorities[0].kind,"technology");
+const englishEx=english.priorities.filter(row=>row.kind==="exclusive");
+assert.match(englishEx[0].action,/First EX priority among the EX entries/);
+assert.match(englishEx[1].action,/Skyler follows Lucius/);
 for(const row of english.priorities.filter(item=>item.kind==="exclusive")){
   assert.ok(row.action.split(row.hero).length-1<2,`${row.hero} must not be compared with itself`);
 }

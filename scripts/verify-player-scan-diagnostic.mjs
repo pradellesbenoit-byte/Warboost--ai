@@ -91,11 +91,12 @@ function functionSource(name){
 }
 const siegeState={...state,technology:{branches:{siege_to_seize:{name:"Siege to Seize",state:"percent",percent:42}}}};
 const siegeFr=buildGlobalDiagnostic(siegeState,{},"fr"),siegeEn=buildGlobalDiagnostic(siegeState,{},"en-US");
-assert.match(siegeFr.priorities[0].title,/Siège et conquête/);
+assert.ok(siegeFr.priorities.every(row=>!row.domain.startsWith("technology")),"a branch percentage alone must not populate the upgrade TOP 3");
 assert.doesNotMatch(JSON.stringify([siegeFr.priorities,siegeFr.today,siegeFr.seven_days]),/Siege to Seize/i);
-assert.match(JSON.stringify([siegeEn.priorities,siegeEn.today,siegeEn.seven_days]),/Siege to Seize/);
+assert.ok(siegeEn.priorities.every(row=>!row.domain.startsWith("technology")));
 assert.doesNotMatch(JSON.stringify([siegeEn.priorities,siegeEn.today,siegeEn.seven_days]),/Siège et conquête/);
-const sourcedAdvice={priorities:[{kind:"technology",title:"Siege to Seize",target:"Siege to Seize",reason:"Siege to Seize is confirmed",action:"Improve Siege to Seize"}]};
+const sourcedAdvice={priorities:[{kind:"technology",title:"Siege to Seize",target:"Siege to Seize",reason:"Siege to Seize is confirmed",action:"Improve Siege to Seize",
+  technology_evidence:"confirmed_node_cost",next_target:"Confirmed next node",cost_confirmed:true,source_updated_at:now}]};
 const localizedSourced=buildGlobalDiagnostic(siegeState,sourcedAdvice,"fr").priorities.find(item=>item.title.includes("Siège et conquête"));
 assert.ok(localizedSourced);
 for(const field of ["title","why","action"])assert.match(localizedSourced[field],/Siège et conquête/);
