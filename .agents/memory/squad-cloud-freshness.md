@@ -8,3 +8,9 @@ Treat each stable squad slot as an independent confirmation history. A profile's
 **Why:** Restores and delayed sync responses can have a newer profile revision while carrying an older squad. A swap between populated and empty slots can otherwise restore the old squad twice. Power observed after a different composition is real data, but cannot be presented as confirmed power for the newly confirmed names.
 
 **How to apply:** When changing restore, manual sync, scan confirmation, normalization, or swapping, compare account ownership and per-slot confirmation evidence first. Preserve newer independent observations with review/pending status when they refer to different compositions. On equal or absent evidence with differing contents, ask for confirmation rather than silently choosing a cloud write.
+
+A composition-confirmation date difference alone is not a difference in heroes or gameplay. Reviewing that discrepancy must not count as a scan or as confirmation of missing power/EX evidence.
+
+**Why:** The user reported matching phone/cloud squads with only different confirmation dates, and explicitly required retaining both dates and their provenance rather than choosing or refreshing either one.
+
+**How to apply:** Keep metadata-only review separate from field attestation, require fresh authenticated agreement for each squad, preserve both original dates in history, and leave the confirmed-scan reminder clock unchanged.

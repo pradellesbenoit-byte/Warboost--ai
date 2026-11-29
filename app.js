@@ -6,7 +6,7 @@ import {squadReviewStatus,squadReviewHeader,squadReviewRowHtml,accountSquadRevie
 import {createSquadComparison} from "./lib/squad-comparison.js";
 import {squadComparisonHtml} from "./lib/squad-comparison-view.js";
 import {projectSquads,compareSquadProjections} from "./lib/squad-comparison.js";
-import {applySquadReviewReceipt} from "./lib/squad-review-resolution.js";
+import {applySquadReviewReceipt,isConfirmationDateOnlyReview} from "./lib/squad-review-resolution.js";
 import {createGearRepairPreview} from "./lib/gear-repair-preview.js";
 import {gearRepairPreviewHtml} from "./lib/gear-repair-preview-view.js";
 import {gearRepairPreviewCopy} from "./lib/gear-repair-preview-copy.js";
@@ -987,12 +987,14 @@ function renderGearRepairControls(){
 
 function squadReviewEscape(value){return esc(String(value??""));}
 function squadReviewLabel(field){
-  const cat=field.category==="weapons"?"arme exclusive":"puissance";
-  return `${cat} du héros ${field.slot}`;
+  const french=lang.startsWith("fr");
+  if(field.category==="power"&&field.slot===null)return french?"puissance totale":"total power";
+  const cat=field.category==="weapons"?(french?"arme exclusive":"exclusive weapon"):(french?"puissance":"power");
+  return french?`${cat} du héros ${field.slot}`:`${cat} of hero ${field.slot}`;
 }
 function squadReviewCurrentValue(row,field){
   const source=field.category==="weapons"?row?.categories?.weapons?.[field.slot-1]:
-    row?.categories?.power?.heroes?.[field.slot-1];
+    field.slot===null?row?.categories?.power?.total:row?.categories?.power?.heroes?.[field.slot-1];
   if(source?.kind!=="value")return "non disponible";
   return typeof source.value==="object"?JSON.stringify(source.value).slice(0,160):String(source.value);
 }
@@ -1005,18 +1007,47 @@ function squadReviewComposition(row,french){
   return (row?.categories?.composition||[]).map((value,index)=>
     `${french?"Héros":"Hero"} ${index+1}: ${value?.kind==="value"?squadReviewEscape(value.value):"—"}`).join(" · ");
 }
+function squadDateReviewEvidence(local,cloud){
+  return `<p>${esc(t("squad_review_date_local"))}: <time>${esc(local.at)}</time> · ${esc(t("squad_review_source_"+local.source))}<br>
+    ${esc(t("squad_review_date_cloud"))}: <time>${esc(cloud.at)}</time> · ${esc(t("squad_review_source_"+cloud.source))}</p>`;
+}
+function squadDateReviewHistoryHtml(){
+  return (state.squads||[]).map(s=>{
+    const records=s?.composition_conflict?.identity_history;
+    if(!Array.isArray(records))return "";
+    const history=records.filter(r=>r?.reason==="confirmation_date_review"&&r.squad_id===s.id&&
+      Number.isFinite(Date.parse(r.local?.at||""))&&Number.isFinite(Date.parse(r.cloud?.at||"")));
+    return history.length?`<details><summary>${esc(t("squad_review_date_history",{id:s.id}))}</summary>${
+      history.map(r=>squadDateReviewEvidence(r.local,r.cloud)+`<p>${esc(t("squad_review_date_recorded"))}: ${esc(r.reviewed_at)}</p>`).join("")}</details>`:"";
+  }).join("");
+}
 function squadConflictResolutionHtml(view){
   if(view.kind!=="result"||!view.cloudRevision||!view.cloudProjection?.rows||!view.localProjection?.rows)return "";
   const french=lang.startsWith("fr"),parts=[];
   for(const row of view.rows||[]){
-    if(row.id<1||row.id>3||!row.marker||row.counts?.different!==0||row.counts?.unknown!==0)continue;
+    const dateOnly=isConfirmationDateOnlyReview(row);
+    if(row.id<1||row.id>3||!row.marker||!dateOnly&&row.counts?.different!==0||row.counts?.unknown!==0)continue;
     if((row.issues||[]).some(i=>i.reason!=="field_confirmation_missing"))continue;
     const fields=(row.fields||[]).filter(f=>f.state==="same"&&f.confirmed!==true);
-    if(fields.some(f=>!(["power","weapons"].includes(f.category)&&Number.isInteger(f.slot))))continue;
+    if(fields.some(f=>!(["power","weapons"].includes(f.category)&&Number.isInteger(f.slot))&&
+      !(dateOnly&&f.category==="power"&&f.slot===null)))continue;
     const local=view.localProjection.rows[row.id-1],cloud=view.cloudProjection.rows[row.id-1];
     const localHeroes=squadReviewComposition(local,french),cloudHeroes=squadReviewComposition(cloud,french);
     const list=fields.map(f=>`<li>${squadReviewEscape(squadReviewLabel(f))}: ${french?"local":"local"} <strong>${squadReviewEscape(squadReviewCurrentValue(local,f))}</strong> · ${french?"cloud":"cloud"} <strong>${squadReviewEscape(squadReviewCurrentValue(cloud,f))}</strong>
       — ${french?"valeurs identiques; preuve actuelle non confirmée":"values match; current field proof is unconfirmed"}</li>`).join("");
+    if(dateOnly){
+      parts.push(`<section class="notice" data-squad-review-section="${row.id}">
+        <strong>${esc(t("squad_review_date_title"))} — ${esc(t("squad"))} ${row.id}</strong>
+        ${squadDateReviewEvidence({at:local.categories.confirmation.at,source:local.categories.confirmation.source},
+          {at:cloud.categories.confirmation.at,source:cloud.categories.confirmation.source})}
+        <p>${esc(t("squad_review_date_explanation"))}</p>
+        <p>${french?"Composition locale":"Local composition"}: ${localHeroes}<br>${french?"Composition cloud":"Cloud composition"}: ${cloudHeroes}</p>
+        <p>${esc(t("squad_review_date_missing"))}</p><ul>${list||`<li>${esc(t("squad_review_date_no_missing"))}</li>`}</ul>
+        <label><input type="checkbox" data-squad-review-ack="${row.id}" ${squadReviewPending?"disabled":""}> ${esc(t("squad_review_date_ack"))}</label>
+        <button type="button" class="btn" data-squad-review-submit="${row.id}" disabled>${esc(t("squad_review_date_confirm"))}</button>
+      </section>`);
+      continue;
+    }
     parts.push(`<section class="notice" data-squad-review-section="${row.id}">
       <strong>${french?"Réexaminer l'ancien conflit":"Review old conflict"} — ${french?"Escouade":"Squad"} ${row.id}</strong>
       <p>${french?"Comparaison authentifiée relue le":"Authenticated comparison read"} ${squadReviewEscape(new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"medium"}).format(new Date(view.at)))} · ${french?"révision cloud":"cloud revision"} ${squadReviewEscape(new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"medium"}).format(new Date(view.cloudRevision)))}.</p>
@@ -1078,7 +1109,7 @@ function renderAccountSquadReviewDiagnostic(){
   if(!visible){existing?.remove();renderSquadComparisonControls();return;}
   const panel=existing||document.createElement("details");
   panel.id="accountSquadReviewDiagnostic";panel.className="notice squadReviewDiagnostic";
-  panel.innerHTML=accountSquadReviewHtml(squadReviewStatus(state),t)+'<div id="squadCompareControls"></div>';
+  panel.innerHTML=accountSquadReviewHtml(squadReviewStatus(state),t)+squadDateReviewHistoryHtml()+'<div id="squadCompareControls"></div>';
   if(!existing)anchor.insertAdjacentElement("afterend",panel);
   renderSquadComparisonControls();
 }
@@ -1109,7 +1140,8 @@ async function submitSquadConflictResolution(id){
   if(squadReviewPending||view.kind!=="result"||!ctx.allowed||String(ctx.owner)!==String(state.player_id))return;
   const row=view.rows?.[id-1],localSquad=state.squads?.[id-1];
   if(!row||!row.marker||!localSquad||!view.cloudRevision)return;
-  const reviewed=(row.fields||[]).filter(f=>f.state==="same"&&f.confirmed!==true)
+  const dateOnly=isConfirmationDateOnlyReview(row),reviewMode=dateOnly?"confirmation_date":"strict";
+  const reviewed=dateOnly?[]:(row.fields||[]).filter(f=>f.state==="same"&&f.confirmed!==true)
     .map(f=>({category:f.category,slot:f.slot}));
   const guard=JSON.stringify({owner:ctx.owner,squad:localSquad,revision:view.cloudRevision,session:ctx.session});
   squadReviewPending=true;squadReviewMessage="";renderSquadComparisonControls();
@@ -1117,11 +1149,13 @@ async function submitSquadConflictResolution(id){
     const response=await fetchSessionCritical("/api/state?action=squad_review_resolve",{
       method:"POST",cache:"no-store",redirect:"error",headers:authHeaders({"content-type":"application/json"}),
       body:JSON.stringify({squad_id:id,expected_revision:view.cloudRevision,local_squad:localSquad,
-        reviewed_fields:reviewed,acknowledgement:"I_REVIEWED_MY_SQUAD_FIELDS"})},14000);
+        reviewed_fields:reviewed,
+        ...(dateOnly?{review_mode:"confirmation_date"}:{}),
+        acknowledgement:dateOnly?"I_REVIEWED_CONFIRMATION_DATE_ONLY":"I_REVIEWED_MY_SQUAD_FIELDS"})},14000);
     const json=await response.json().catch(()=>({}));
     if(!response.ok)throw Object.assign(new Error("review_refused"),{status:response.status,code:json?.error});
     const confirmedSquad=applySquadReviewReceipt({json,localSquad,squadId:id,
-      revision:view.cloudRevision,reviewedFields:reviewed,
+      revision:view.cloudRevision,reviewedFields:reviewed,reviewMode,
       compare:(local,cloud,squadId)=>compareSquadProjections(projectSquads([local]),
         projectSquads([cloud]),{available:true})[squadId-1]});
     const live=squadReadContext();
@@ -1139,7 +1173,7 @@ async function submitSquadConflictResolution(id){
     cloudRevision=json.updated_at;
     rememberLastGoodState(state,"squad-review-confirmed");
     rememberAccountState(live.owner,state);
-    squadReviewMessage=t(json.write_confirmed===true?"squad_review_success_write":"squad_review_success_local",{id});
+    squadReviewMessage=t(dateOnly?"squad_review_date_success":json.write_confirmed===true?"squad_review_success_write":"squad_review_success_local",{id});
     render();
     await squadComparison.run();
   }catch(error){squadReviewMessage=squadReviewFailureText(error);}
@@ -1151,6 +1185,8 @@ function squadReviewFailureText(error){
     status===401?"auth":status===428?"consent":status===403?"forbidden":
     ["review_revision_changed","profile_write_conflict","profile_revision_required"].includes(code)?"revision":
     code==="review_identity_evidence_pending"?"identity":
+    code==="review_field_unresolved"?"field_pending":
+    code==="review_date_only_required"?"date_only":
     status===409?"comparison":status===400?"request":
     code==="review_write_not_confirmed"?"unconfirmed":
     /timeout|abort/i.test(code)||error?.name==="TimeoutError"?"timeout":"unavailable";

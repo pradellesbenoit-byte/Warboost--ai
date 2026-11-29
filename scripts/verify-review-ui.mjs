@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import {applySquadReviewReceipt} from "../lib/squad-review-resolution.js";
+import {applySquadReviewReceipt,isConfirmationDateOnlyReview} from "../lib/squad-review-resolution.js";
 import {translator} from "../i18n.js";
 
 const source=fs.readFileSync(new URL("../app.js",import.meta.url),"utf8");
@@ -40,7 +40,7 @@ const makeView=(id=1,fields=Array.from({length:5},(_,i)=>field("power",i+1)),ove
 };
 const renderedHtml=view=>{
   const context=vm.createContext({lang:"fr",locale:"fr-FR",esc:escapeHtml,view,
-    squadReviewPending:false,squadReviewMessage:""});
+    squadReviewPending:false,squadReviewMessage:"",isConfirmationDateOnlyReview});
   vm.runInContext(helpers,context);
   return vm.runInContext("squadConflictResolutionHtml(view)",context);
 };
@@ -84,7 +84,7 @@ test("different or unknown values never receive a review confirmation control",(
 test("the confirmation receipt stays visible after the resolved marker disappears",()=>{
   const view=makeView(3,[],{rows:[{id:3,marker:false,counts:{different:0,unknown:0},issues:[],fields:[]}]});
   const context=vm.createContext({lang:"fr",locale:"fr-FR",esc:escapeHtml,view,
-    squadReviewPending:false,squadReviewMessage:"Escouade 3 déjà concordante dans le cloud."});
+    squadReviewPending:false,squadReviewMessage:"Escouade 3 déjà concordante dans le cloud.",isConfirmationDateOnlyReview});
   vm.runInContext(helpers,context);
   const html=vm.runInContext("squadConflictResolutionHtml(view)",context);
   assert.match(html,/role="status"/);assert.match(html,/Escouade 3 déjà concordante/);
@@ -119,7 +119,7 @@ test("submit requires a checked acknowledgement in the click wiring and a confir
       authHeaders:()=>({authorization:"Bearer synthetic"}),
       safeLocalSet:()=>{writes++;return true},rememberLastGoodState(){},rememberAccountState(){},
       render(){rendered++},renderSquadComparisonControls(){},
-      JSON,Date,t:translator("fr"),applySquadReviewReceipt,
+      JSON,Date,t:translator("fr"),applySquadReviewReceipt,isConfirmationDateOnlyReview,
       projectSquads:squads=>squads,compareSquadProjections:()=>[{id:1,kind:"marker",counts:{different:0,unknown:0},issues:[]}]
     });
     vm.runInContext(submit,ctx);

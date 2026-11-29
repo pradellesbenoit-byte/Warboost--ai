@@ -4,7 +4,7 @@ import vm from "node:vm";
 import fs from "node:fs";
 import {createSquadReviewResolveHandler} from "../lib/squad-review-resolve-handler.js";
 import {projectSquads,compareSquadProjections} from "../lib/squad-comparison.js";
-import {applySquadReviewReceipt} from "../lib/squad-review-resolution.js";
+import {applySquadReviewReceipt,isConfirmationDateOnlyReview} from "../lib/squad-review-resolution.js";
 import {squadComparisonHtml} from "../lib/squad-comparison-view.js";
 import {translator} from "../i18n.js";
 
@@ -162,7 +162,7 @@ test("actual app submit + endpoint preserve other squads/plans; storage failure 
       readForUser:async()=>({state:structuredClone(cloud),updated_at:revision}),
       saveForUser:async(owner,state,token,expected)=>{writes++;assert.equal(expected,revision);return {state,updated_at:nextRevision};}});
     const context=vm.createContext({state:local,cloudRevision:revision,cloudDirty:false,squadReviewPending:false,
-      squadReviewMessage:"",STORE_KEY:"synthetic",applySquadReviewReceipt,projectSquads,compareSquadProjections,
+      squadReviewMessage:"",STORE_KEY:"synthetic",applySquadReviewReceipt,isConfirmationDateOnlyReview,projectSquads,compareSquadProjections,
       t:translator("fr"),renderSquadComparisonControls(){},render(){},
       squadReadContext:()=>({allowed:true,owner:liveOwner,session:"synthetic-session"}),
       squadComparison:{view:()=>view,run:async()=>{rereads++;}},

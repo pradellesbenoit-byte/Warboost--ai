@@ -142,7 +142,8 @@ const context=vm.createContext({state:{player_id:"owner",squads:[confirmed(2,{co
   $:id=>id==="#betaAccessStatus"?anchor:elements.get(id.slice(1)),
   renderSquadComparisonControls:()=>{},
   document:{createElement:()=>({open:false,remove(){elements.delete(this.id)}})}});
-vm.runInContext(app.slice(start,end),context);
+vm.runInContext(app.slice(app.indexOf("function squadDateReviewEvidence("),
+  app.indexOf("function squadConflictResolutionHtml("))+app.slice(start,end),context);
 test("actual account render is side-effect-free, owner-gated and keeps its disclosure open",()=>{
   const before=JSON.stringify(context.state);
   context.renderAccountSquadReviewDiagnostic();
