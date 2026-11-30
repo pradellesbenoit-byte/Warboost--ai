@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import {supportReviewCopy as supportCopy} from "../lib/support-review-copy.js";
 import {translator} from "../i18n.js";
 import {projectSquads,compareSquadProjections} from "../lib/squad-comparison.js";
 import {createSquadReviewResolveHandler} from "../lib/squad-review-resolve-handler.js";
@@ -171,7 +172,7 @@ test("real FR/EN UI shows both dates/provenance, missing evidence and separate u
     const {local,cloud}=fixture();
     const view={kind:"result",at:revision,cloudRevision:revision,localProjection:projectSquads(local.squads),
       cloudProjection:projectSquads(cloud.squads),rows:compareSquadProjections(projectSquads(local.squads),projectSquads(cloud.squads))};
-    const ctx=vm.createContext({state:local,view,lang,locale:lang==="fr"?"fr-FR":"en-US",esc,t:translator(lang),
+    const ctx=vm.createContext({supportCopy,state:local,view,lang,locale:lang==="fr"?"fr-FR":"en-US",esc,t:translator(lang),
       squadReviewPending:false,squadReviewMessage:"",isConfirmationDateOnlyReview});
     vm.runInContext(helpers,ctx);const html=vm.runInContext("squadConflictResolutionHtml(view)",ctx);
     assert.match(html,/data-squad-review-ack="1"/);assert.match(html,/data-squad-review-ack="2"/);

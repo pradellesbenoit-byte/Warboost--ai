@@ -15,6 +15,12 @@ Dictionary presence is not proof that every screen or AI message is localized.
 
 **How to apply:** Verify the actual translator resolves each supplied locale entry and inspect every visible paragraph, heading and fallback. A single Japanese substring does not prove the rest of a screen is Japanese. Distinguish machine-assisted copy from native-speaker review. Record authenticated/mobile/provider coverage separately from isolated tests.
 
+Audit visible text outside the usual paragraph/heading blocks and verify the real public module allowlist.
+
+**Why:** Isolated render tests missed untranslated standalone bold warnings and table cells, and successful web builds did not establish that the preview server served the new entry module.
+
+**How to apply:** Require no unexplained visible source text outside translated blocks. Check actual HTTP/module availability and a representative browser rendering; dictionary completeness or a simulated DOM alone cannot catch these omissions.
+
 Treat player-advice language support as an end-to-end contract, not a list of languages understood by the core engine.
 
 **Why:** A partially Japanese engine combined with English diagnostic/shop/HQ wrappers produced mixed-language plans. The user explicitly rejected limiting PRO to French/English: WarBoost targets international commercialization in every language offered by its selector.
@@ -26,6 +32,12 @@ Validate generated translation matrices exhaustively before using them.
 **Why:** Well-formed structured output can omit locale/key pairs or retain ordinary English labels, and an automatic reviewer can wrongly treat a generic label as a proper name.
 
 **How to apply:** Require every expected locale/key exactly once, compare placeholders and facts, and explicitly review unchanged English. Preserve legitimate native cognates and standard units, but do not whitelist generic untranslated labels as game brands. Per-message provenance is a technical check, not a certificate of idiomatic language.
+
+Keep protocol confirmation words literal and legal translations explicitly informative.
+
+**Why:** A deletion instruction must name the exact case-sensitive server token, not a translated verb. The user requires the original French legal text to remain authoritative and does not accept unqualified translations presented as certified.
+
+**How to apply:** Validate protocol tokens independently of natural-language text, preserve links and legal factual qualifications, retain an explicit original-language view, and require qualified review before claiming commercial legal readiness.
 
 Distinguish closed machine metadata from advice prose when checking response language.
 

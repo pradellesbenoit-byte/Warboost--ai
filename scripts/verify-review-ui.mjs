@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import {supportReviewCopy as supportCopy} from "../lib/support-review-copy.js";
 import {applySquadReviewReceipt,isConfirmationDateOnlyReview} from "../lib/squad-review-resolution.js";
 import {translator} from "../i18n.js";
 
@@ -39,7 +40,7 @@ const makeView=(id=1,fields=Array.from({length:5},(_,i)=>field("power",i+1)),ove
       issues:fields.length?[{reason:"field_confirmation_missing"}]:[],fields}],...overrides};
 };
 const renderedHtml=view=>{
-  const context=vm.createContext({lang:"fr",locale:"fr-FR",esc:escapeHtml,view,
+  const context=vm.createContext({supportCopy,lang:"fr",locale:"fr-FR",esc:escapeHtml,view,
     squadReviewPending:false,squadReviewMessage:"",isConfirmationDateOnlyReview,t:translator("fr")});
   vm.runInContext(helpers,context);
   return vm.runInContext("squadConflictResolutionHtml(view)",context);
@@ -71,7 +72,7 @@ test("manual proof is limited to the two selected Squad 2 fields",()=>{
 test("marker-only Squad 3 asks to review the marker without inventing field proof",()=>{
   const html=renderedHtml(makeView(3,[]));
   assert.match(html,/Aucune preuve de champ ne sera ajoutée/);
-  assert.match(html,/retirer uniquement l'ancien marqueur/);
+  assert.match(html,/retirer uniquement l['’]ancien marqueur/);
   assert.doesNotMatch(html,/field_source|confirmed_scan|confirmed_manual/);
 });
 
@@ -84,7 +85,7 @@ test("different or unknown values never receive a review confirmation control",(
 test("the confirmation receipt stays visible after the resolved marker disappears",()=>{
   const view=makeView(3,[],{rows:[{id:3,marker:false,counts:{different:0,unknown:0},issues:[],fields:[]}]});
   const original=makeView(3,[]);
-  const context=vm.createContext({lang:"fr",locale:"fr-FR",esc:escapeHtml,view,
+  const context=vm.createContext({supportCopy,lang:"fr",locale:"fr-FR",esc:escapeHtml,view,
     squadReviewPending:false,squadReviewMessage:"Escouade 3 déjà concordante dans le cloud.",isConfirmationDateOnlyReview,t:translator("fr")});
   vm.runInContext(helpers,context);
   context.original=original;
@@ -113,7 +114,7 @@ test("submit requires a checked acknowledgement in the click wiring and a confir
     const original=makeView(1,[]),localSquads=Array.from({length:4},(_,i)=>({id:i+1,power:i===0?46.91:i}));
     const state={player_id:"owner",squads:structuredClone(localSquads),sync:{}};
     const calls=[];let writes=0,rendered=0;
-    const ctx=vm.createContext({
+    const ctx=vm.createContext({supportCopy,
       squadComparison:{view:()=>original,run:async()=>{}},
       squadReadContext:()=>({allowed:true,owner:"owner",session:"session",revision:"old",local:state}),
       state,cloudRevision:"old",cloudDirty:false,squadReviewPending:false,squadReviewMessage:"",
@@ -163,7 +164,7 @@ test("pending and every refusal stay in the selected squad section across repain
     const response=new Promise((yes,no)=>{resolve=yes;reject=no;});
     const state={player_id:"owner",squads:[{id:1},{id:2,power:31.44},{id:3},{id:4}]};
     const before=JSON.stringify(state);
-    const ctx=vm.createContext({state,view,lang:"fr",locale:"fr-FR",esc:escapeHtml,t:translator("fr"),
+    const ctx=vm.createContext({supportCopy,state,view,lang:"fr",locale:"fr-FR",esc:escapeHtml,t:translator("fr"),
       cloudRevision:"old",cloudDirty:false,squadReviewPending:false,squadReviewMessage:"",painted:"",
       STORE_KEY:"synthetic",applySquadReviewReceipt,isConfirmationDateOnlyReview,
       squadComparison:{view:()=>view},squadReadContext:()=>({owner:"owner",session:"session",allowed:true,revision:"old"}),

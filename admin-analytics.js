@@ -57,7 +57,7 @@ async function load() {
     const timer = setTimeout(() => controller.abort(), 15000);
     let response;
     try {
-      response = await fetch(`/api/admin-analytics?days=${get('#statsPeriod').value}`, {
+      response = await fetch(`/api/support?action=admin_analytics&days=${get('#statsPeriod').value}`, {
         method: 'GET',cache: 'no-store',signal:controller.signal,
         headers: {Authorization:`Bearer ${accessToken}`}
       });

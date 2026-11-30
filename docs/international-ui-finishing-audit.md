@@ -1,5 +1,9 @@
 # International UI finishing: scope and remaining coverage
 
+> Historical audit at the first merge. The subsequent targeted finishing is
+> recorded in `international-finishing-final.md`; it supersedes the French-only
+> page and thirteen-function findings below, not the end-to-end limitations.
+
 ## Delivered locally
 
 The existing translation history and the remote dashboard history were merged

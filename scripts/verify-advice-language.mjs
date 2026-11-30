@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import {renderAccountDeletionCopy} from "../lib/account-deletion-ui.js";
 import {adviceLanguage,adviceLanguageCopy,adviceTextLanguageMatches,adviceResponseLanguageMatches,hqPrerequisiteLabel} from "../lib/advice-language.js";
 import {resolveLanguage,localeFor,dirFor,translator,LANGUAGES} from "../i18n.js";
 import {buildPlayerAnalysis,buildShopAdvice,buildScopedPlayerAdviceState,buildSevenDayPlan,buildCrossDomain} from "../api/advice.js";
@@ -176,7 +177,7 @@ function uiFixture(selected=1,activeLocale="fr"){
     fetchJsonBounded:async(url,options)=>{assert.equal(url,"/api/advice");assert.equal(JSON.parse(options.body).locale,activeLocale);assert.equal(JSON.parse(options.body).squad_id,selected);requests++;return deferred;},
     renderProPriority:()=>{renders++;},renderPlayerUpgradePlan(){},resourceAcquisitionForPriority,makePlayerUpgradePlan,
     writePlayerUpgradePlan:(...args)=>{writes++;return writePlayerUpgradePlan(...args);},playerUpgradeDisclosure:{openResult(){}},
-    $:selector=>nodes.get(selector.slice(1))||null,$$:()=>[],document:{documentElement:{}},
+    $:selector=>nodes.get(selector.slice(1))||null,$$:()=>[],renderAccountDeletionCopy,document:{documentElement:{},getElementById:id=>nodes.get(id)},
     analysisIndicator:{cancel(){}},diagnosticDisclosures:{capture(){}},queueMicrotask:fn=>{throw Error("No automatic extra analysis");},
     renderScanTypeOptions(){},renderClock(){},render(){},renderAuth(){},renderBeta(){},renderPro(){},renderVoiceSettings(){},renderSupportAccess(){},renderSupportTickets(){}
   };

@@ -5,6 +5,8 @@
   "description": "WarBoost V2.5.32 HF8.6.34 — dated in-game shop observations and currency-aware acquisition guidance.",
   "type": "module",
   "scripts": {
+    "test:trust-international": "node --test scripts/verify-trust-international.mjs",
+    "test:hobby-analytics": "node scripts/verify-hobby-analytics.mjs",
     "test:safe-review-lot": "node --import ./scripts/fixtures/block-external-network.mjs --test scripts/verify-safe-review-lot.mjs",
     "knowledge:refresh": "node scripts/refresh-last-war-knowledge.mjs",
     "test:knowledge-guidance": "node scripts/verify-knowledge-guidance.mjs",

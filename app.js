@@ -12,7 +12,8 @@ import {createGearRepairPreview} from "./lib/gear-repair-preview.js";
 import {gearRepairPreviewHtml} from "./lib/gear-repair-preview-view.js";
 import {gearRepairPreviewCopy} from "./lib/gear-repair-preview-copy.js";
 import {createSaveDiagnostic,safeSaveDiagnostic,newSaveCorrelation,publicSaveError} from "./lib/cloud-save-diagnostic.js";
-import {mountAccountDeletion} from "./lib/account-deletion-ui.js";
+import {mountAccountDeletion,renderAccountDeletionCopy} from "./lib/account-deletion-ui.js";
+import {supportReviewCopy as supportCopy} from "./lib/support-review-copy.js";
 import {buildPlayerScanOptions,normalizePlayerScanType,scanSquadId} from "./lib/player-scan-types.js";
 import {createProfileAvatarCropper} from "./lib/profile-avatar-cropper.js";
 import {mergeProfileAvatar,normalizeProfileAvatarDataUrl,removeProfileAvatar,validateProfileAvatarSelection} from "./lib/profile-avatar.js";
@@ -1044,25 +1045,24 @@ function squadReviewFeedback(id){
   return `<p id="squadReviewStatus${id}" data-squad-review-status="${id}" role="status" aria-live="polite" aria-atomic="true">${squadReviewEscape(op?.message||"")}</p>`;
 }
 function squadReviewLabel(field){
-  const french=lang.startsWith("fr");
-  if(field.category==="power"&&field.slot===null)return french?"puissance totale":"total power";
-  const cat=field.category==="weapons"?(french?"arme exclusive":"exclusive weapon"):(french?"puissance":"power");
-  return french?`${cat} du héros ${field.slot}`:`${cat} of hero ${field.slot}`;
+  if(field.category==="power"&&field.slot===null)return supportCopy(lang,"total");
+  const cat=supportCopy(lang,field.category==="weapons"?"weapon":"power");
+  return supportCopy(lang,"heroField",{field:cat,slot:field.slot});
 }
 function squadReviewCurrentValue(row,field){
   const source=field.category==="weapons"?row?.categories?.weapons?.[field.slot-1]:
     field.slot===null?row?.categories?.power?.total:row?.categories?.power?.heroes?.[field.slot-1];
-  if(source?.kind!=="value")return "non disponible";
+  if(source?.kind!=="value")return supportCopy(lang,"unavailable");
   return typeof source.value==="object"?JSON.stringify(source.value).slice(0,160):String(source.value);
 }
 function squadReviewTotalPower(row){
   const total=row?.categories?.power?.total;
-  if(total?.kind!=="value"||!Number.isFinite(Number(total.value)))return "non disponible";
+  if(total?.kind!=="value"||!Number.isFinite(Number(total.value)))return supportCopy(lang,"unavailable");
   return `${new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(Number(total.value))} M`;
 }
 function squadReviewComposition(row,french){
   return (row?.categories?.composition||[]).map((value,index)=>
-    `${french?"Héros":"Hero"} ${index+1}: ${value?.kind==="value"?squadReviewEscape(value.value):"—"}`).join(" · ");
+    `${supportCopy(lang,"hero")} ${index+1}: ${value?.kind==="value"?squadReviewEscape(value.value):"—"}`).join(" · ");
 }
 function squadDateReviewEvidence(local,cloud){
   return `<p>${esc(t("squad_review_date_local"))}: <time>${esc(local.at)}</time> · ${esc(t("squad_review_source_"+local.source))}<br>
@@ -1121,7 +1121,7 @@ function squadConflictResolutionHtml(view){
         ${squadDateReviewEvidence({at:local.categories.confirmation.at,source:local.categories.confirmation.source},
           {at:cloud.categories.confirmation.at,source:cloud.categories.confirmation.source})}
         <p>${esc(t("squad_review_date_explanation"))}</p>
-        <p>${french?"Composition locale":"Local composition"}: ${localHeroes}<br>${french?"Composition cloud":"Cloud composition"}: ${cloudHeroes}</p>
+        <p>${esc(supportCopy(lang,"localComposition"))}: ${localHeroes}<br>${esc(supportCopy(lang,"cloudComposition"))}: ${cloudHeroes}</p>
         <p>${esc(t("squad_review_date_missing"))}</p><ul>${list||`<li>${esc(t("squad_review_date_no_missing"))}</li>`}</ul>
         <label><input type="checkbox" data-squad-review-ack="${row.id}" ${ackAttrs}> ${esc(t("squad_review_date_ack"))}</label>
         <button type="button" class="btn" data-squad-review-submit="${row.id}" ${submitAttrs}>${esc(t(op?.busy?"squad_review_busy":"squad_review_date_confirm"))}</button>
@@ -1130,16 +1130,16 @@ function squadConflictResolutionHtml(view){
       continue;
     }
     parts.push(`<section class="notice" data-squad-review-section="${row.id}" aria-busy="${op?.busy===true}">
-      <strong>${french?"Réexaminer l'ancien conflit":"Review old conflict"} — ${french?"Escouade":"Squad"} ${row.id}</strong>
-      <p>${french?"Comparaison authentifiée relue le":"Authenticated comparison read"} ${squadReviewEscape(new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"medium"}).format(new Date(sectionView.at)))} · ${french?"révision cloud":"cloud revision"} ${squadReviewEscape(new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"medium"}).format(new Date(sectionView.cloudRevision)))}.</p>
-      <p>${french?"Puissance totale locale":"Local total power"}: ${squadReviewEscape(squadReviewTotalPower(local))} · ${french?"cloud":"cloud"}: ${squadReviewEscape(squadReviewTotalPower(cloud))}</p>
-      <p>${french?"Composition locale":"Local composition"}: ${localHeroes}<br>${french?"Composition cloud":"Cloud composition"}: ${cloudHeroes}</p>
-      <p>${french?"La comparaison ne trouve aucune différence. Vérifie les champs ci-dessous avant de confirmer manuellement. Aucune preuve de scan ne sera créée.":"Comparison found no differences. Inspect the fields before manual confirmation. No scan proof will be created."}</p>
-      <ul>${list||`<li>${french?"Aucune preuve de champ ne sera ajoutée. Cette confirmation peut uniquement retirer l'ancien marqueur après vérification.":"No field proof will be added. This confirmation can only remove the old marker after review."}</li>`}</ul>
+      <strong>${esc(supportCopy(lang,"oldConflict"))} — ${esc(supportCopy(lang,"squad"))} ${row.id}</strong>
+      <p>${esc(supportCopy(lang,"compared"))} ${squadReviewEscape(new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"medium"}).format(new Date(sectionView.at)))} · ${esc(supportCopy(lang,"revision"))} ${squadReviewEscape(new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"medium"}).format(new Date(sectionView.cloudRevision)))}.</p>
+      <p>${esc(supportCopy(lang,"localTotal"))}: ${squadReviewEscape(squadReviewTotalPower(local))} · ${esc(supportCopy(lang,"cloud"))}: ${squadReviewEscape(squadReviewTotalPower(cloud))}</p>
+      <p>${esc(supportCopy(lang,"localComposition"))}: ${localHeroes}<br>${esc(supportCopy(lang,"cloudComposition"))}: ${cloudHeroes}</p>
+      <p>${esc(supportCopy(lang,"noDifference"))}</p>
+      <ul>${list||`<li>${esc(supportCopy(lang,"noProof"))}</li>`}</ul>
       <label><input type="checkbox" data-squad-review-ack="${row.id}" ${ackAttrs}>
-        ${french?"Je confirme avoir vérifié ces informations et souhaite retirer uniquement l'ancien marqueur de cette escouade.":"I checked these fields and want to remove only this squad's old conflict marker."}</label>
+        ${esc(supportCopy(lang,"acknowledge"))}</label>
       <button type="button" class="btn" data-squad-review-submit="${row.id}" ${submitAttrs}>
-        ${op?.busy?esc(t("squad_review_busy")):french?"Confirmer cette escouade":"Confirm this squad"}</button>
+        ${op?.busy?esc(t("squad_review_busy")):esc(supportCopy(lang,"confirm"))}</button>
       ${feedback}
     </section>`);
   }
@@ -1482,7 +1482,7 @@ function updateScanCaptureMode(){
     ?t("scan_formation_help"):t("scan_same_type_help")}
   updateScanSquadTarget();updateTechnologyScanPreview();
 }
-function applyLanguage(){const previous=lang;lang=resolveLanguage(languageChoice);locale=localeFor(lang);t=translator(lang);if(previous!==lang){invalidatePlayerAdvice({autoRefresh:false});for(const id of ["#playerAdviceBtn","#shopAdviceBtn"]){const button=$(id);if(button)delete button.dataset.playerAdviceIdleText;}}document.documentElement.lang=lang;document.documentElement.dir=dirFor(lang);$$('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});$$('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));$$('[data-i18n-alt]').forEach(el=>el.setAttribute('alt',t(el.dataset.i18nAlt)));$$('[data-i18n-placeholder]').forEach(el=>{const text=t(el.dataset.i18nPlaceholder);el.setAttribute('placeholder',text);if(el.isContentEditable)el.setAttribute('data-placeholder',text)});const sel=$("#languageSelect");if(sel){sel.innerHTML=LANGUAGES.map(([v,label])=>`<option value="${v}">${label}</option>`).join("");sel.value=languageChoice}renderScanTypeOptions();renderClock();render();renderAuth();renderBeta();renderPro();renderVoiceSettings();renderSupportAccess();renderSupportTickets();$("#proPriorityPanel")?.classList.add("hidden");$("#playerSyncInfo")?.classList.remove("hidden")}
+function applyLanguage(){const previous=lang;lang=resolveLanguage(languageChoice);locale=localeFor(lang);t=translator(lang);if(previous!==lang){invalidatePlayerAdvice({autoRefresh:false});for(const id of ["#playerAdviceBtn","#shopAdviceBtn"]){const button=$(id);if(button)delete button.dataset.playerAdviceIdleText;}}document.documentElement.lang=lang;document.documentElement.dir=dirFor(lang);renderAccountDeletionCopy(document,lang);$$('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});$$('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));$$('[data-i18n-alt]').forEach(el=>el.setAttribute('alt',t(el.dataset.i18nAlt)));$$('[data-i18n-placeholder]').forEach(el=>{const text=t(el.dataset.i18nPlaceholder);el.setAttribute('placeholder',text);if(el.isContentEditable)el.setAttribute('data-placeholder',text)});const sel=$("#languageSelect");if(sel){sel.innerHTML=LANGUAGES.map(([v,label])=>`<option value="${v}">${label}</option>`).join("");sel.value=languageChoice}renderScanTypeOptions();renderClock();render();renderAuth();renderBeta();renderPro();renderVoiceSettings();renderSupportAccess();renderSupportTickets();$("#proPriorityPanel")?.classList.add("hidden");$("#playerSyncInfo")?.classList.remove("hidden")}
 function saveState(options={}){const renderUi=options?.renderUi!==false,signedInUserId=String(cloudSession?.user?.id||""),ownerId=String(state?.player_id||"");if(signedInUserId&&ownerId&&ownerId!==signedInUserId){if(hasMeaningfulCore(state))rememberAccountState(ownerId,state);const own=readAccountState(signedInUserId);state=hasMeaningfulCore(own)?hydrateCloudState(own,initialState(),signedInUserId):initialState();state.player_id=signedInUserId;state.sync={...state.sync,status:"waiting",last_error:"account_owner_mismatch",pending_cloud_save:false};if(renderUi)render();return false}if(signedInUserId&&!ownerId)state.player_id=signedInUserId;state=repairLegacySquadIdentity(state).state;state=backfillConfirmedHeroPowers(state).state;state.updated_at=new Date().toISOString();state.version=APP_VERSION;localStateRevision++;const localOk=safeLocalSet(STORE_KEY,JSON.stringify(state));if(!localOk)state.sync={...state.sync,status:"waiting",last_error:"local_storage_unavailable",pending_cloud_save:true};rememberLastGoodState(state,"save");if(signedInUserId&&String(state.player_id||"")===signedInUserId)rememberAccountState(signedInUserId,state);if(renderUi)render();if(options.cloudSave!==false&&!suppressPush&&hasMeaningfulCore(state))scheduleServerSave(localOk?350:0);return localOk}
 function scheduleServerSave(delay=350){cloudDirty=true;clearTimeout(pushTimer);pushTimer=setTimeout(()=>pushServerState(),Math.max(0,Number(delay)||0))}
 function scheduleCloudRetry(delay=8000){
@@ -5720,6 +5720,7 @@ $("#logoutBtn")?.addEventListener("click",async()=>{
   }
 });
 mountAccountDeletion({
+  getLocale:()=>lang,
   getSession:()=>cloudSession,
   onDeleting:()=>{suppressPush=true;clearTimeout(pushTimer);clearTimeout(cloudRetryTimer);cloudRetryTimer=null},
   onFailure:()=>{suppressPush=false},

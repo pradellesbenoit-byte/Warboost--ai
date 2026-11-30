@@ -427,14 +427,14 @@
   </section>
 
   <dialog id="accountDeletionDialog" aria-labelledby="accountDeletionTitle" style="max-width:500px;width:calc(100% - 48px);background:#0d1727;color:#e7eef8;border:1px solid #6a4052;border-radius:16px;padding:20px">
-    <h2 id="accountDeletionTitle">Supprimer mon compte et mes données</h2>
-    <p>Cette action est irréversible. Elle supprime le compte et les sessions WarBoost, ton profil cloud, tes sauvegardes, ton lien d’alliance, tes tickets et captures de support, et ton accès personnel. Elle ne supprime pas ton compte Last War.</p>
-    <p>Les lignes de jeu et historiques partagés par l’alliance ne sont pas effacés : le lien privé vers ton compte est retiré. Les autres joueurs, leurs rôles, invitations et droits PRO restent inchangés. Si des références Stripe sont présentes, passe par le support ; aucun paiement n’est modifié ici.</p>
-    <p>Les sauvegardes locales liées à ce compte sont effacées sur cet appareil. Les copies sur d’autres appareils et les sauvegardes techniques des fournisseurs ne peuvent pas être effacées instantanément par ce bouton. <a href="/privacy.html">Détails et limites</a>.</p>
-    <div id="accountDeletionFirst"><label><input id="accountDeletionUnderstood" type="checkbox"> J’ai compris ce qui sera supprimé et ce qui restera.</label><p><button id="accountDeletionPrepare" class="dangerBtn" type="button">Continuer vers la seconde confirmation</button></p></div>
-    <div id="accountDeletionSecond" hidden><label for="accountDeletionWord">Saisis SUPPRIMER</label><input id="accountDeletionWord" autocomplete="off" spellcheck="false" style="width:100%;margin:12px 0"><button id="accountDeletionConfirm" class="dangerBtn" type="button">Supprimer définitivement mon compte et mes données</button></div>
+    <h2 id="accountDeletionTitle" data-delete-copy="title">Supprimer mon compte et mes données</h2>
+    <p data-delete-copy="consequences">Cette action est irréversible. Elle supprime le compte et les sessions WarBoost, ton profil cloud, tes sauvegardes, ton lien d’alliance, tes tickets et captures de support, et ton accès personnel. Elle ne supprime pas ton compte Last War.</p>
+    <p data-delete-copy="shared">Les lignes de jeu et historiques partagés par l’alliance ne sont pas effacés : le lien privé vers ton compte est retiré. Les autres joueurs, leurs rôles, invitations et droits PRO restent inchangés. Si des références Stripe sont présentes, passe par le support ; aucun paiement n’est modifié ici.</p>
+    <p><span data-delete-copy="local">Les sauvegardes locales liées à ce compte sont effacées sur cet appareil. Les copies sur d’autres appareils et les sauvegardes techniques des fournisseurs ne peuvent pas être effacées instantanément par ce bouton.</span> <a href="/privacy.html" data-delete-copy="details">Détails et limites</a>.</p>
+    <div id="accountDeletionFirst"><label><input id="accountDeletionUnderstood" type="checkbox"> <span data-delete-copy="understood">J’ai compris ce qui sera supprimé et ce qui restera.</span></label><p><button id="accountDeletionPrepare" class="dangerBtn" type="button" data-delete-copy="prepare">Continuer vers la seconde confirmation</button></p></div>
+    <div id="accountDeletionSecond" hidden><label for="accountDeletionWord" data-delete-copy="word">Saisis SUPPRIMER</label><input id="accountDeletionWord" autocomplete="off" spellcheck="false" style="width:100%;margin:12px 0"><button id="accountDeletionConfirm" class="dangerBtn" type="button" data-delete-copy="confirm">Supprimer définitivement mon compte et mes données</button></div>
     <p id="accountDeletionStatus" role="status" aria-live="polite"></p>
-    <p><a href="/?support=1">Contacter le Service client WarBoost</a></p><button id="accountDeletionCancel" class="secondaryBtn" type="button">Annuler / fermer</button>
+    <p><a href="/?support=1" data-delete-copy="support">Contacter le Service client WarBoost</a></p><button id="accountDeletionCancel" class="secondaryBtn" type="button" data-delete-copy="cancel">Annuler / fermer</button>
   </dialog>
   <script type="module" src="/app.js?v=player-hq-confirmation-r1&amp;rev=security-account-deletion-r1&amp;ui=legacy-layout-restored-r1&amp;scan=squad-target-r1&amp;analysis=scan-inline-w-r2&amp;sync=account-save-diagnostic-r3"></script>
   <script type="module" src="/publisher-ui.js?v=hf8630-desert-storm-plan-r2"></script>

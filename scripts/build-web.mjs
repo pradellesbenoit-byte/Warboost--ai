@@ -5,7 +5,7 @@ import {posix} from "node:path";
 // API routes remain at repository root for Vercel's serverless discovery.
 const out="web-dist";
 const pages=["index.html","offline.html","privacy.html","security.html","legal.html","delete-account.html","reset-password.html","support-admin.html","admin-analytics.html"];
-const roots=["app.js","publisher-ui.js","i18n.js","sw.js","delete-account-page.js","reset-password.js","support-admin.js","admin-analytics.js"];
+const roots=["app.js","publisher-ui.js","i18n.js","sw.js","delete-account-page.js","reset-password.js","support-admin.js","admin-analytics.js","trust-pages.js"];
 function isUnpublishedDraft(html){
   const draft=/\bBROUILLON\s+NON\s+(?:VALID[ÉE]|PUBLI[ÉE])(?:\s|<|$)/i.test(html);
   const noindex=[...html.matchAll(/<meta\b[^>]*>/gi)].some(([tag])=>
