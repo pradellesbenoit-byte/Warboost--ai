@@ -39,10 +39,11 @@ for(const language of ["fr","en-GB"]){
     assert.equal(state.technology.branches.siege_to_seize.percent,0);
     for(const row of analysis.priorities.filter(row=>row.kind==="exclusive"))
       assert.ok(!new RegExp(`${row.hero}.*(?:derrière|behind).*${row.hero}`,"i").test(row.action));
-    const diagnostic=buildGlobalDiagnostic(state,{...analysis,priorities:[
+    assert.throws(()=>buildGlobalDiagnostic(state,{...analysis,priorities:[
       {kind:"technology",target:"Siège et conquête",hero:"Siège et conquête",current:0,
         technology_evidence:"named_reviewed_branch",action:"Invest if marginal return",title:"Technology"},
-      ...analysis.priorities]},language);
+      ...analysis.priorities]},language),error=>error.code==="translation_unavailable");
+    const diagnostic=buildGlobalDiagnostic(state,analysis,language);
     assert.ok(diagnostic.priorities.every(row=>!row.domain.startsWith("technology")));
     assert.equal(analysis.priorities.some(row=>row.presentation?.hero==="Siège et conquête"),false);
   });
@@ -66,28 +67,28 @@ for(const language of ["fr","en-GB"]){
 test("a real costed technology node remains eligible, unlike a bare 0% branch",()=>{
   assert.equal(actionableTechnologyPriority({kind:"technology",current:0}),false);
   const node={kind:"technology",technology_evidence:"confirmed_node_cost",cost_confirmed:true,
-    next_target:"Confirmed node level 2",source_updated_at:at,title:"Node",action:"Review confirmed node"};
+    next_target:"2",source_updated_at:at,title:translator("fr")("scan_technology"),action:"2"};
   assert.equal(actionableTechnologyPriority(node),true);
   assert.equal(buildGlobalDiagnostic(fixture(),{priorities:[node]}).priorities[0].domain,"technology");
 });
 test("legacy v2 technology hero pollution is removed in view and renderer",()=>{
   const state=fixture(),analysis=buildPlayerAnalysis(state,"fr");
-  analysis.global_diagnostic={priorities:[{domain:"technology",title:"Siège et conquête",action:"Confirm next node"}]};
+  analysis.global_diagnostic={priorities:[{domain:"technology",title:"Siège et conquête",action:"Vérifier le prochain nœud"}]};
   analysis.priorities=[{kind:"technology",target:"Siège et conquête",hero:"Siège et conquête"}];
-  const plan=makePlayerUpgradePlan({analysis,state,ownerId:"owner-a"});
+  const plan=makePlayerUpgradePlan({analysis,state,ownerId:"owner-a",locale:"fr"});
   assert.equal(plan.improvements[0].hero,"");
   plan.improvements[0].hero="Siège et conquête"; // Old v2 snapshot.
-  const view=playerUpgradePlanViewState(plan,{ownerId:"owner-a",state});
+  const view=playerUpgradePlanViewState(plan,{ownerId:"owner-a",state,locale:"fr"});
   assert.equal(view.improvements[0].hero,"");
   assert.doesNotMatch(renderer(state,"fr").upgradePlanCardHtml(plan.improvements[0],0,false),/Héros/);
 });
 test("stale and conflicting plans stay readable as discovery only; prices and paid offers are absent",()=>{
   const state=fixture(),analysis=buildPlayerAnalysis(state,"fr");
   analysis.global_diagnostic=buildGlobalDiagnostic(state,analysis,"fr");
-  const plan=makePlayerUpgradePlan({analysis,state,ownerId:"owner-a"});
+  const plan=makePlayerUpgradePlan({analysis,state,ownerId:"owner-a",locale:"fr"});
   for(const item of plan.improvements){item.source_updated_at="2020-01-01";item.blocks_paid=false;item.data_freshness_status="fresh";}
   state.squads[0].composition_conflict={status:"needs_verification"};
-  const view=playerUpgradePlanViewState(plan,{ownerId:"owner-a",state});
+  const view=playerUpgradePlanViewState(plan,{ownerId:"owner-a",state,locale:"fr"});
   assert.equal(view.blocks_purchases,true);assert.equal(view.active_conflict,true);
   const html=renderer(state,"fr").upgradePlanShoppingHtml(view);
   assert.match(html,/découverte uniquement/);assert.match(html,/Campagne/);

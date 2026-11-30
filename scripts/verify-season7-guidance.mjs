@@ -135,7 +135,7 @@ test("no static building costs, production rates, temple schedule, or unlock lev
 });
 test("French and English guidance are localized and have all six domains",()=>{
   const fr=buildSeason7Guidance(active,"fr-FR",now),en=buildSeason7Guidance(active,"en-GB",now);
-  assert.match(fr.summary,/S7 active confirmée/i);
+  assert.match(fr.summary,/S7 est active.*sauvegardé/i);
   assert.match(en.summary,/S7 is active/i);
   assert.equal(fr.domains.length,6);
   assert.equal(en.domains.length,6);
@@ -155,13 +155,13 @@ test("player analysis keeps S7 separate from TOP priorities",()=>{
 test("season advice appends conditional S7 guidance and retains source metadata",()=>{
   const out=buildSeasonAdvice(active,"fr-FR");
   assert.equal(out.season7_guidance.status,"active_confirmed");
-  assert.match(out.advice,/Curse Research Lab/i);
+  assert.ok(out.advice.includes(out.season7_guidance.domains[0].guidance));
   assert.equal(out.season7_guidance.domains.length,6);
 });
 test("other supported locales keep their existing advice language instead of English S7 paragraphs",()=>{
   const out=buildSeasonAdvice(active,"es-ES");
   assert.equal(out.season7_guidance.status,"active_confirmed");
-  assert.equal(out.season7_guidance.copy_locale,"generic");
+  assert.equal(out.season7_guidance.copy_locale,"es");
   assert.doesNotMatch(out.advice,/Curse Research Lab|Blessing Fountain/i);
 });
 test("season advice for S6 does not append S7 recommendations",()=>{

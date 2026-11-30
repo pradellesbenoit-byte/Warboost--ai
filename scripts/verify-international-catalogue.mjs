@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {LANGUAGES,translationCatalogue,translationEntry,translator,localeFor,dirFor} from "../i18n.js";
-import {SUPPORTED_ADVICE_LOCALES,adviceLanguage} from "../lib/advice-language.js";
+import {SUPPORTED_ADVICE_LOCALES,adviceLanguage,adviceLanguageCopy} from "../lib/advice-language.js";
+import {gearRepairPreviewCopy} from "../lib/gear-repair-preview-copy.js";
+import {squadComparisonCopy} from "../lib/squad-comparison-copy.js";
+import {COMPONENT_COPY_INVARIANTS} from "../lib/component-copy-locale.js";
 import {createPlayerAdviceCopy} from "../lib/player-advice-copy.js";
 import {createLocalizedMessages,verifyLocalizedManifest} from "../lib/localized-message.js";
 import {PLAYER_ADVICE_COPY_EN} from "../lib/player-advice-copy-base.js";
@@ -63,9 +66,62 @@ test("untyped human-language parameters and fabricated provenance are rejected",
   const messages=createLocalizedMessages("ja",{allowedNames:["Lucius"]});
   assert.throws(()=>messages.text("advice_core_main",{squad:"Squad in an old language",power:31}),/untyped_message_text/);
   assert.throws(()=>messages.text("__absent_translation__"),/translation_unavailable/);
-  assert.equal(verifyLocalizedManifest(messages.annotate({title:"English without any message record"}),"ja"),false);
+  assert.throws(()=>messages.annotate({title:"English without any message record"}),/untyped_message_text/);
   const title=messages.text("upgrade_plan_title"),value=messages.annotate({title});
   value.text_manifest.entries[0].text="Forged translation";
   assert.equal(verifyLocalizedManifest(value,"ja"),false);
   assert.equal(verifyLocalizedManifest(value,"fr"),false);
+});
+test("exact native compositions accept currencies but never foreign prose",()=>{
+  const messages=createLocalizedMessages("ja",{allowedNames:["Lucius"]});
+  const title=messages.join([messages.text("upgrade_plan_title"),"Lucius"]," · ");
+  assert.equal(messages.nativeText(title),title);
+  assert.equal(messages.nativeText(`${title} THIS_IS_NOT_A_TRANSLATED_MESSAGE`),null);
+  assert.equal(messages.nativeText("9 EUR"),"9 EUR");
+  assert.equal(messages.nativeText("EUR BUY NOW"),null);
+});
+test("nested native manifests retain independent proofs and reject another locale",()=>{
+  const childMessages=createLocalizedMessages("ja",{allowedNames:["Lucius"]});
+  const child=childMessages.annotate({
+    title:childMessages.join([childMessages.text("upgrade_plan_title"),"Lucius"]," · ")
+  });
+  const parent=createLocalizedMessages("ja",{allowedNames:["Lucius"]});
+  parent.includeProof(child);
+  const value=parent.annotate({global_diagnostic:child});
+  assert.equal(verifyLocalizedManifest(value,"ja"),true);
+  const forged=structuredClone(value);forged.global_diagnostic.text_locale="fr";
+  assert.equal(verifyLocalizedManifest(forged,"ja"),false);
+});
+test("original citation titles are quotes, not a bypass for an unlocalized action",()=>{
+  const messages=createLocalizedMessages("ja");
+  const sources=[{kind:"community",url:"https://example.invalid/reference",
+    checked_on:"2026-11-01",title:"Original published reference title"}];
+  const value=messages.annotate({sources});
+  assert.equal(verifyLocalizedManifest(value,"ja"),true);
+  assert.throws(()=>messages.annotate({sources:[{...sources[0],action:"UNTRANSLATED_ACTION_TEXT"}]}),/untyped_message_text/);
+});
+test("event machine actions stay unchanged without exempting visible TOP-3 actions",()=>{
+  const messages=createLocalizedMessages("ja");
+  const action="concentrate_on_fewer_defendable_objectives";
+  const value=messages.annotate({event_strategy:{plan_b:{action}}});
+  assert.equal(verifyLocalizedManifest(value,"ja"),true);
+  assert.equal(value.event_strategy.plan_b.action,action);
+  assert.throws(()=>messages.annotate({priorities:[{action}]}),/untyped_message_text/);
+});
+test("direct component dictionaries and local-save warnings cover every offered locale",()=>{
+  for(const locale of SUPPORTED_ADVICE_LOCALES){
+    const code=locale.startsWith("en-")?"en":locale;
+    assert.equal(typeof adviceLanguageCopy(locale).saveFailed,"string");
+    for(const component of [gearRepairPreviewCopy,squadComparisonCopy]){
+      const expected=component("en"),actual=component(code);
+      for(const [key,english]of Object.entries(expected)){
+        assert.equal(typeof actual[key],"string",`${locale}/${key}: missing component label`);
+        if(!locale.startsWith("en")&&actual[key]===english){
+          assert.equal(translationEntry(locale,key).invariant===true||
+            COMPONENT_COPY_INVARIANTS[code]?.includes(key)===true,true,
+            `${locale}/${key}: direct component retained unverified English`);
+        }
+      }
+    }
+  }
 });

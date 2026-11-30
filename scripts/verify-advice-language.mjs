@@ -14,6 +14,7 @@ import {resourceAcquisitionForPriority} from "../lib/resource-acquisition.js";
 import {makePlayerUpgradePlan,writePlayerUpgradePlan,readPlayerUpgradePlan,playerUpgradePlanViewState,
   playerUpgradePlanContextSignature,confirmedUpgradePlanComposition,hasCurrentUpgradePlanConflict} from "../lib/player-upgrade-plan.js";
 import {playerAdviceInputSignature} from "../lib/player-advice-signature.js";
+import {withAdviceCopyScope} from "../server/advice-copy-context.js";
 
 const app=fs.readFileSync("app.js","utf8"),api=fs.readFileSync("api/advice.js","utf8"),now=new Date().toISOString();
 const names=["Carlie","Lucius","Morrison","DVA","Skyler"];
@@ -44,9 +45,10 @@ function source(name){
 let checks=0;
 async function check(label,fn){await fn();checks++;console.log("PASS "+label);}
 
-await check("explicit FR/EN choices ignore a player's name; incomplete Japanese support is declared, never guessed",()=>{
+await check("all 23 explicit choices retain their codes and ignore the player's name",()=>{
   assert.equal(resolveLanguage("fr"),"fr");assert.equal(resolveLanguage("en-GB"),"en-GB");assert.equal(resolveLanguage("ja"),"ja");
-  assert.equal(adviceLanguage("fr-FR"),"fr");assert.equal(adviceLanguage("en-US"),"en");assert.equal(adviceLanguage("ja"),null);
+  assert.equal(adviceLanguage("fr-FR"),"fr");assert.equal(adviceLanguage("en-US"),"en-US");
+  for(const [code]of LANGUAGES)if(code!=="auto")assert.equal(adviceLanguage(code),code);
   assert.match(adviceLanguageCopy("ja").unavailable,/[ぁ-んァ-ン]/);
   assert.equal(adviceTextLanguageMatches({title:"専用武器 · Lucius"},"fr"),false);
   assert.equal(adviceTextLanguageMatches({action:"Refresh Lucius data before: 選択されたTOP 3"},"en"),false);
@@ -68,23 +70,23 @@ await check("FR and EN diagnostics/shop output remain monolingual without changi
   }
   const ja=renderGlobalDiagnostic(responseFor(state,"fr").analysis.global_diagnostic,{locale:"ja"})+
     renderDiagnosticShop([{title:"English offer"}],{locale:"ja"});
-  assert.match(ja,/フランス語/);assert.doesNotMatch(ja,/English offer|Your priorities|PLAYER GUIDE/);
+  assert.match(ja,/[ぁ-んァ-ン]/);assert.doesNotMatch(ja,/English offer|Your priorities|PLAYER GUIDE/);
   assert.equal(JSON.stringify(state),before);
 });
-await check("the actual API player branch tags and validates FR/EN, refuses JA before generation, never translates game data",async()=>{
-  const branch=api.slice(api.indexOf('  const scope=String(req.body?.scope'),api.indexOf('  if(scope==="alliance"){',api.indexOf('  const scope=String(req.body?.scope')));
-  for(const locale of ["fr","fr-FR","fr_FR","en-US","ja"]){
+await check("the actual API player branch tags and validates every offered locale without changing data",async()=>{
+  const branch=api.slice(api.indexOf('  const scope=String(req.body?.scope'),api.indexOf('  if(scope==="alliance"){',api.indexOf('  const scope=String(req.body?.scope')))+"\n});";
+  for(const locale of LANGUAGES.map(([code])=>code).filter(code=>code!=="auto")){
     const state=stateFor(),before=JSON.stringify(state);let result,status=0,builds=0;
     const res={status:n=>{status=n;return res;},json:value=>{result=value;return value;}};
     const ctx={req:{body:{scope:"player",state,locale,squad_id:1}},res,betaUser:{id:state.player_id},ENGINE_VERSION:"fixture",
-      adviceLanguage,adviceResponseLanguageMatches,buildScopedPlayerAdviceState,
+      adviceLanguage,adviceResponseLanguageMatches,buildScopedPlayerAdviceState,withAdviceCopyScope,
       buildPlayerAnalysis:(...args)=>{builds++;return buildPlayerAnalysis(...args);},
       buildShopAdvice,buildSevenDayPlan,buildCrossDomain,buildTechnologyAdvice,buildHqProgressionIntel,buildGlobalDiagnostic,
       lastWarRuleContext:()=>({}),loadKnowledge:async()=>({}),buildKnowledgeGuidance:()=>({})};
     await vm.runInNewContext(`(async()=>{${branch}})()`,ctx);
-    assert.equal(status,locale==="ja"?422:200);
-    assert.equal(builds,locale==="ja"?0:1);
-    if(locale!=="ja")assert.equal(adviceResponseLanguageMatches(result,locale,state),true);
+    assert.equal(status,200);
+    assert.equal(builds,1);
+    assert.equal(adviceResponseLanguageMatches(result,locale,state),true);
     assert.equal(JSON.stringify(state),before);
   }
 });
@@ -119,7 +121,7 @@ await check("explicit successful regeneration archives the exact previous-langua
   assert.ok([...storage.values.values()].includes(raw));
   assert.equal(JSON.stringify(state),before);
 });
-await check("actual plan DOM renderer shows a localized refresh action instead of old text, and JA shows only the explicit language choice",()=>{
+await check("actual plan DOM renderer offers a localized AI-only refresh, never a forced FR/EN choice",()=>{
   const state=stateFor(),storage=memory(),owner=state.player_id,before=JSON.stringify(state);
   const old=makePlayerUpgradePlan({analysis:analysisFor(state,"en-GB"),state,ownerId:owner,locale:"en-GB"});
   assert.ok(writePlayerUpgradePlan(storage,owner,1,old));
@@ -138,6 +140,8 @@ await check("actual plan DOM renderer shows a localized refresh action instead o
       requirePro:()=>true,runPlayerAdvice:()=>{refreshes++;},LANG_KEY:"fixture-language",
       safeLocalSet:(key,value)=>{assert.equal(key,"fixture-language");assert.equal(value,"fr");preferenceWrites++;}};
     ctx.applyLanguage=()=>{ctx.lang=ctx.languageChoice;ctx.t=translator(ctx.lang);ctx.renderPlayerUpgradePlan();};
+    // The real page applies data-i18n before rendering the dynamic plan.
+    nodes.get("playerUpgradePlanTitle").textContent=translator(lang)("upgrade_plan_title");
     vm.createContext(ctx);vm.runInContext(source("renderPlayerUpgradePlan"),ctx);
     const start=app.indexOf('$("#playerUpgradePlan")?.addEventListener("click",event=>{');
     assert.ok(start>=0);
@@ -145,31 +149,30 @@ await check("actual plan DOM renderer shows a localized refresh action instead o
     ctx.renderPlayerUpgradePlan();
     const html=nodes.get("playerUpgradePlanContent").innerHTML;
     assert.doesNotMatch(html,/Refresh Lucius|Next move|Exclusive weapon|What to buy/);
-    if(lang==="fr"){assert.match(html,/Plan enregistré dans une autre langue/);assert.match(html,/data-upgrade-plan-regenerate/);assert.match(labels.open,/Ouvrir/);}
-    else{assert.match(html,/フランス語/);assert.match(html,/data-advice-language="fr"/);assert.match(nodes.get("playerUpgradePlanTitle").textContent,/育成プラン/);assert.match(labels.open,/開く/);}
-    click({target:{closest:selector=>lang==="fr"?(selector==="[data-upgrade-plan-regenerate]"?{}:null):
-      selector==="[data-advice-language]"?{dataset:{adviceLanguage:"fr"}}:null}});
-    assert.equal(refreshes,lang==="fr"?1:0);
-    assert.equal(preferenceWrites,lang==="fr"?0:1);
-    if(lang==="ja"){assert.equal(ctx.lang,"fr");assert.match(nodes.get("playerUpgradePlanContent").innerHTML,/Plan enregistré dans une autre langue/);}
+    if(lang==="fr"){assert.match(html,/plan enregistré est dans une autre langue/);assert.match(html,/aucun nouveau scan/);assert.match(html,/data-upgrade-plan-regenerate/);assert.match(labels.open,/Ouvrir/);}
+    else{assert.match(html,/[ぁ-んァ-ン]/);assert.doesNotMatch(html,/data-advice-language=/);assert.match(nodes.get("playerUpgradePlanTitle").textContent,/[ァ-ン]/);assert.match(labels.open,/開く/);}
+    click({target:{closest:selector=>selector==="[data-upgrade-plan-regenerate]"?{}:null}});
+    assert.equal(refreshes,1);
+    assert.equal(preferenceWrites,0);
+    assert.equal(ctx.lang,lang);
   }
   assert.deepEqual([...storage.values.entries()],original);assert.equal(JSON.stringify(state),before);
 });
-function uiFixture(selected=1){
+function uiFixture(selected=1,activeLocale="fr"){
   const state=stateFor(),storage=memory();state.diagnostic_squad_id=selected;let resolve,requests=0,writes=0,renders=0;
   const deferred=new Promise(r=>{resolve=r;}),nodes=new Map();
   const node=(text="")=>({textContent:text,dataset:{},disabled:false,innerHTML:"",
     classList:{add(){},remove(){},contains(){return false;}},setAttribute(){}});
   for(const id of ["playerAdviceBtn","shopAdviceBtn","proPriorityPanel","playerSyncInfo"])nodes.set(id,node());
   nodes.set("playerUpgradeSquadSelect",{value:String(selected)});
-  const ctx={state,lang:"fr",locale:"fr-FR",languageChoice:"fr",t:translator("fr"),LANGUAGES,resolveLanguage,localeFor,dirFor,translator,
+  const ctx={state,lang:activeLocale,locale:localeFor(activeLocale),languageChoice:activeLocale,t:translator(activeLocale),LANGUAGES,resolveLanguage,localeFor,dirFor,translator,
     cloudSession:{user:{id:state.player_id},access_token:"synthetic"},sessionApplyKey:s=>s?.access_token||"",
     localStorage:storage,structuredClone,requirePro:()=>true,confirmedUpgradePlanComposition,hasCurrentUpgradePlanConflict,
     playerAdvicePendingSignature:"",playerAdviceRenderedSignature:"",playerAdviceGeneration:0,playerAdviceHasRun:false,
     playerAdviceInputSignature,playerUpgradePlanContextSignature,adviceLanguage,adviceLanguageCopy,adviceResponseLanguageMatches,
     currentPlayerAdviceAnalysis:null,currentAcquisitionViews:[],activeAcquisitionShopView:null,
     beginActiveLoadingOperation:()=>()=>{},authHeaders:()=>({}),
-    fetchJsonBounded:async(url,options)=>{assert.equal(url,"/api/advice");assert.equal(JSON.parse(options.body).locale,"fr");assert.equal(JSON.parse(options.body).squad_id,selected);requests++;return deferred;},
+    fetchJsonBounded:async(url,options)=>{assert.equal(url,"/api/advice");assert.equal(JSON.parse(options.body).locale,activeLocale);assert.equal(JSON.parse(options.body).squad_id,selected);requests++;return deferred;},
     renderProPriority:()=>{renders++;},renderPlayerUpgradePlan(){},resourceAcquisitionForPriority,makePlayerUpgradePlan,
     writePlayerUpgradePlan:(...args)=>{writes++;return writePlayerUpgradePlan(...args);},playerUpgradeDisclosure:{openResult(){}},
     $:selector=>nodes.get(selector.slice(1))||null,$$:()=>[],document:{documentElement:{}},
@@ -204,11 +207,15 @@ await check("actual refresh prevents double calls, saves only the requested lang
   owner.ctx.cloudSession={user:{id:"second-owner"},access_token:"other-synthetic"};
   owner.resolve({response:{ok:true},json:responseFor(owner.state,"fr")});await old;
   assert.equal(owner.writes,0);assert.equal(owner.renders,0);
-  const ja=uiFixture();ja.ctx.lang="ja";await ja.ctx.runPlayerAdvice();
-  assert.equal(ja.requests,0);assert.equal(ja.writes,0);assert.match(ja.ctx.$("#playerSyncInfo").textContent,/フランス語/);
+  for(const locale of ["ja","zh","es","de","ar"]){
+    const localized=uiFixture(1,locale),running=localized.ctx.runPlayerAdvice();
+    localized.resolve({response:{ok:true},json:responseFor(localized.state,locale)});await running;
+    assert.equal(localized.requests,1);assert.equal(localized.writes,1);
+    assert.equal(readPlayerUpgradePlan(localized.storage,localized.state.player_id,1).locale,locale);
+  }
 });
-await check("actual HQ31–35 panel localizes reference-only building labels; unsupported JA never shows English costs/advice",()=>{
-  for(const lang of ["fr","en-GB","ja"]){
+await check("actual HQ31–35 panel localizes reference-only building labels in every offered locale",()=>{
+  for(const lang of LANGUAGES.map(([code])=>code).filter(code=>code!=="auto")){
     const panel={innerHTML:"",classList:{add(){},remove(){}},replaceChildren(){}};
     const ctx={lang,URL,$:()=>panel,esc:String,adviceLanguage,adviceLanguageCopy,hqPrerequisiteLabel,
       locale:localeFor(lang),t:translator(lang),technologyBranchDisplayName:(_key,name)=>name};
@@ -217,7 +224,7 @@ await check("actual HQ31–35 panel localizes reference-only building labels; un
     ctx.renderHqProgressionReference(buildHqProgressionIntel(state));
     if(lang==="fr"){assert.match(panel.innerHTML,/Centre de technologie 34/);assert.doesNotMatch(panel.innerHTML,/Tech Center|Drill Ground/);}
     if(lang==="en-GB")assert.match(panel.innerHTML,/HQ 31–35 reference/);
-    if(lang==="ja"){assert.match(panel.innerHTML,/フランス語/);assert.doesNotMatch(panel.innerHTML,/HQ 31|Tech Center/);}
+    if(lang==="ja"){assert.match(panel.innerHTML,/[ぁ-んァ-ン]/);assert.doesNotMatch(panel.innerHTML,/Tech Center|Drill Ground/);}
   }
 });
 console.log(`PASS ${checks} advice-language groups; synthetic API/UI/storage, no scans, billing, cloud writes or live accounts.`);

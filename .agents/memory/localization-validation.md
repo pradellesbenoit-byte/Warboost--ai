@@ -26,3 +26,9 @@ Validate generated translation matrices exhaustively before using them.
 **Why:** Well-formed structured output can omit locale/key pairs or retain ordinary English labels, and an automatic reviewer can wrongly treat a generic label as a proper name.
 
 **How to apply:** Require every expected locale/key exactly once, compare placeholders and facts, and explicitly review unchanged English. Preserve legitimate native cognates and standard units, but do not whitelist generic untranslated labels as game brands. Per-message provenance is a technical check, not a certificate of idiomatic language.
+
+Do not add a server endpoint solely for translation.
+
+**Why:** The user reports that the existing Vercel project has reached its function limit and that unpublished dashboard changes must remain unpublished.
+
+**How to apply:** Reuse existing routes and shared dictionaries. Keep server-only translation utilities outside routing directories, and do not push or deploy in a way that could publish the held-back dashboard.

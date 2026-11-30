@@ -196,11 +196,12 @@ test("les actions UI ciblent le sélecteur, le stockage par escouade et les deux
   assert.match(html,/id="playerUpgradePlan"/);
 });
 
-test("les libellés sont français et anglais et les autres langues replient vers l’anglais",()=>{
+test("les libellés français, anglais et espagnols restent dans la langue sélectionnée",()=>{
   assert.equal(translator("fr")("upgrade_plan_title"),"Mon plan d’évolution");
   assert.equal(translator("en-GB")("upgrade_plan_title"),"My upgrade plan");
   assert.equal(translator("fr")("upgrade_plan_squad_4"),"Escouade 4");
-  assert.match(translator("es")("upgrade_plan_reminder"),/last confirmed scan/);
+  assert.match(translator("es")("upgrade_plan_reminder"),/escaneo confirmado/);
+  assert.doesNotMatch(translator("es")("upgrade_plan_reminder"),/last confirmed scan/);
   assert.match(translator("fr")("upgrade_plan_reminder"),/dernier scan confirmé/);
 });
 

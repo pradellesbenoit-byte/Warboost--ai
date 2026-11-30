@@ -1,3 +1,4 @@
+import {createAdviceUiCopy} from "../lib/advice-ui-copy.js";
 import assert from "node:assert/strict";
 import {buildPlayerAnalysis,buildScopedPlayerAdviceState} from "../api/advice.js";
 import {buildDiagnosticShop} from "../lib/diagnostic-shop.js";
@@ -30,8 +31,8 @@ const french=buildPlayerAnalysis(makeState(),"fr-FR");
 assert.notEqual(french.priorities[0].kind,"technology","a branch percentage alone is not a costed technology priority");
 const frenchEx=french.priorities.filter(row=>row.kind==="exclusive");
 assert.deepEqual(frenchEx.slice(0,2).map(row=>row.hero),["Lucius","Skyler"]);
-assert.match(frenchEx[0].action,/Première priorité EX parmi les EX/);
-assert.match(frenchEx[1].action,/Skyler vient après Lucius/);
+assert.match(frenchEx[0].action,/Première priorité EX parmi les entrées EX/);
+assert.match(frenchEx[1].action,/Skyler suit Lucius/);
 for(const row of french.priorities.filter(item=>item.kind==="exclusive")){
   assert.ok(row.action.split(row.hero).length-1<2,`${row.hero} must not be compared with itself`);
 }
@@ -81,12 +82,12 @@ const shopAnalysis={
 const shop=buildDiagnosticShop(shopAnalysis,makeState({technology:false}),"fr",Date.now());
 assert.equal(shop.length,3);
 assert.match(shop[1].title,/Lucius/);
-assert.match(shop[1].why,/améliorer cette EX déjà débloquée/);
-assert.ok(shop[1].options.some(option=>option.store==="Boutique · Campagne"));
-assert.ok(shop[1].options.some(option=>option.store==="Boutique · Honneur"));
+assert.match(shop[1].why,/améliorent cet EX déjà débloqué/);
+assert.ok(shop[1].options.some(option=>/campagne/i.test(option.store)));
+assert.ok(shop[1].options.some(option=>/honneur/i.test(option.store)));
 assert.ok(shop[1].options.every(option=>option.type!=="paid"),"dated/demo paid catalogue rows are not live offers");
 assert.ok(shop[1].options.every(option=>option.verdict==="hold"),"dated references never become a buy-now recommendation");
-assert.match(shop[1].note,/recommandations communautaires.*divergent/i);
+assert.match(shop[1].note,/(?:recommandations communautaires|conseils de la communauté).*divergent/i);
 assert.match(shop[0].why,/Aucun nœud de recherche ni coût exact/);
 
 const stalePriorityShop=buildDiagnosticShop({
@@ -94,7 +95,7 @@ const stalePriorityShop=buildDiagnosticShop({
 },makeState({technology:false}),"fr",Date.now());
 assert.equal(stalePriorityShop[0].options.length,1);
 assert.equal(stalePriorityShop[0].options[0].verdict,"hold");
-assert.match(stalePriorityShop[0].why,/ancien ou sans date fiable/);
+assert.match(stalePriorityShop[0].why,/obsolète ou non daté/);
 
 const freshOfferState=makeState({technology:false});
 freshOfferState.shop={
@@ -126,10 +127,10 @@ assert.ok(nonTopPaid[1].options.every(option=>option.type!=="paid"),"paid choice
 const htmlFr=renderDiagnosticShop(shop,{locale:"fr-FR"});
 const englishShop=buildDiagnosticShop({priorities:english.priorities},makeState(),"en-US",Date.now());
 const htmlEn=renderDiagnosticShop(englishShop,{locale:"en-US"});
-assert.match(renderDiagnosticShop(shop,{locale:"en-US"}),/Plan saved in another language/,
+assert.match(renderDiagnosticShop(shop,{locale:"en-US"}),/saved plan is in another language/,
   "a French recommendation must not be wrapped in English UI");
-assert.match(htmlFr,/Pourquoi cette option/);
-assert.match(htmlFr,/Garder la monnaie/);
+assert.ok(htmlFr.includes(createAdviceUiCopy("fr").shop.why));
+assert.ok(htmlFr.includes(createAdviceUiCopy("fr").shop.verdict.hold));
 assert.match(htmlEn,/Why this fits/);
 assert.match(htmlEn,/Keep the currency/);
 assert.doesNotMatch(htmlFr,/<script|<img/);

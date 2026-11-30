@@ -62,12 +62,14 @@ test("remount captures a native close before its queued toggle event; disabled s
   assert.equal(blocked.root.element.open,false);
   blocked.control.openResult();assert.equal(blocked.root.element.open,true);
 });
-test("FR/EN and fallback expose translated action labels without raw keys",()=>{
+test("FR/EN/ES/DE expose native action labels without English fallback",()=>{
   assert.equal(translator("fr")("upgrade_plan_open"),"Ouvrir le plan");
   assert.equal(translator("fr")("upgrade_plan_close"),"Fermer le plan");
-  for(const lang of ["en-GB","es","de"]){
-    assert.equal(translator(lang)("upgrade_plan_open"),"Open plan");
-    assert.equal(translator(lang)("upgrade_plan_close"),"Close plan");
+  assert.equal(translator("en-GB")("upgrade_plan_open"),"Open plan");
+  assert.equal(translator("en-GB")("upgrade_plan_close"),"Close plan");
+  for(const lang of ["es","de"])for(const key of ["upgrade_plan_open","upgrade_plan_close"]){
+    assert.notEqual(translator(lang)(key),key);
+    assert.notEqual(translator(lang)(key),translator("en-GB")(key));
   }
 });
 test("the full header stays outside the single collapsible body and only a successfully saved plan auto-opens",()=>{

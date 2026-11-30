@@ -4,6 +4,7 @@ import {HERO_CATALOG} from "../lib/heroes.js";
 import {createLocalizedMessages} from "../lib/localized-message.js";
 import {createPlayerAdviceCopy} from "../lib/player-advice-copy.js";
 import {API_COPY_FACTORIES} from "../lib/api-copy-factories.js";
+import {freshnessInfo as baseFreshnessInfo} from "../lib/data-freshness.js";
 
 // Server-only. AsyncLocalStorage never enters a browser-shared module.
 // Each request owns its locale, message provenance and memoized presentation.
@@ -48,8 +49,24 @@ export function apiInline(site,...params){
   if(typeof message!=="function")throw new TypeError("unknown_advice_message");
   return message(...params);
 }
+export function apiSupplement(site,...params){
+  const scope=scopes.getStore();
+  if(!scope)throw new TypeError("missing_advice_locale_scope");
+  const message=tableFor(scope,"API_SUPPLEMENT")[site];
+  if(typeof message!=="function")throw new TypeError("unknown_advice_message");
+  return message(...params);
+}
 export function apiJoin(parts,separator=" "){
   const scope=scopes.getStore();
   if(!scope)throw new TypeError("missing_advice_locale_scope");
   return scope.messages.join(parts,separator);
+}
+export function localizedFreshnessInfo(timestamp,domain="player",locale="en"){
+  const scope=scopes.getStore(),result=baseFreshnessInfo(timestamp,domain,scope?.locale||locale);
+  if(!scope)return result;
+  const kind=result.status==="unknown"?"unknown":result.status==="stale"?"stale":
+    result.status==="aging"?"aging":
+    result.label===scope.messages.text("freshness_copy_now")?"now":"fresh";
+  return {...result,label:scope.messages.text("freshness_copy_"+kind,
+    {count:kind==="stale"?result.age_days:result.age_hours})};
 }

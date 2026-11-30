@@ -1,5 +1,5 @@
 import {buildHqProgressionIntel} from "../lib/hq-progression-reference.js";
-import {adviceLanguage,adviceResponseLanguageMatches,SUPPORTED_ADVICE_LOCALES} from "../lib/advice-language.js";
+import {adviceLanguage,adviceLanguageCopy,adviceResponseLanguageMatches,SUPPORTED_ADVICE_LOCALES} from "../lib/advice-language.js";
 import {buildTechnologyAdvice} from "../lib/technology-advisor.js";
 import {technologyBranchDisplayName} from "../lib/technology-display.js";
 import {roleAwareGearAdvice} from "../lib/ai-advice-reliability.js";
@@ -12,7 +12,7 @@ import {normalizeLastWarNickname,normalizeServerId,normalizeAllianceTag} from ".
 import { metaAdjustment, metaContext, metaShopAdjustment } from '../lib/meta-intel.js';
 import {canonicalHeroName,heroType} from '../lib/heroes.js';
 import {classifyAllianceMember,summarizeAllianceActivity,normalizeAllianceRole} from '../lib/alliance-activity.js';
-import {freshnessInfo,refreshBeforePaidText} from '../lib/data-freshness.js';
+import {refreshBeforePaidText} from '../lib/data-freshness.js';
 import {canonicalShopStore,findShopReference,referenceCategoryForItem,referenceItemsForStrategy,shopReferenceStats,SHOP_REFERENCE_DATE} from '../lib/shop-catalog.js';
 import {formationBonusPct,mainSquadType,awakeningReadiness,awakeningDecisionScore,heroReshapeDecisionValue,season6TechPriorities,awakeningSwapAssessment,S6_AWAKENING_HEROES} from '../lib/season6-awakening.js';
 import {seasonLifecycle,seasonIsActive,activeSeasonProgress} from '../lib/season-lifecycle.js';
@@ -25,7 +25,8 @@ import {resolveDiagnosticState,buildGlobalDiagnostic,actionableTechnologyPriorit
 import {eventStrategyFromState} from "../lib/event-strategy.js";
 import {researchForAllianceManager} from "../lib/event-research-api.js";
 import {buildSeason7Guidance} from "../lib/season7-guidance.js";
-import {apiCopy,apiInline,apiJoin,adviceCopyScope,hasAdviceCopyScope,withAdviceCopyScope} from "./_advice-copy-context.js";
+import {apiCopy,apiInline,apiSupplement,apiJoin,adviceCopyScope,hasAdviceCopyScope,withAdviceCopyScope,
+  localizedFreshnessInfo as freshnessInfo} from "../server/advice-copy-context.js";
 const ENGINE_VERSION="2.5.28";
 function num(v){if(v===null||v===undefined||v==="")return null;const n=Number(v);return Number.isFinite(n)?n:null}
 function latestIso(...values){const valid=values.filter(Boolean).map(v=>({v,t:Date.parse(v)})).filter(x=>Number.isFinite(x.t)).sort((a,b)=>b.t-a.t);return valid[0]?.v||null}
@@ -214,25 +215,7 @@ export function buildScopedPlayerAdviceState(input={},requested=1,ownerId=null){
 }
 function squadReviewCopy(lang){
   const fr=lang==="fr";
-  return fr?{
-    incomplete:(n,slots)=>`Composition incomplète : ${n}/5 héros identifiés${slots.length?` ; emplacements à confirmer : ${slots.join(", ")}`:""}. Confirme uniquement les identités manquantes dans la revue du scan.`,
-    unconfirmed:"Cinq noms sont présents, mais la composition n’a pas de confirmation explicite. Vérifie les cinq identités avant les conseils complets.",
-    conflict:"Un conflit actuel touche l’identité ou la composition de cette escouade. Vérifie les noms signalés dans la revue avant de suivre les priorités.",
-    stale:f=>`La composition confirmée est ancienne (${f?.label||"date à actualiser"}). Actualise l’escouade avant d’utiliser un classement complet.`,
-    fieldLabels:{level:"niveau",stars:"étoiles",power:"puissance",exclusive:"arme exclusive (EX)",gear:"équipement"},
-    missing:(rows)=>`Détails non confirmés — ${rows.join(" ; ")}. Aucun rescannage complet n’est requis pour ces seuls détails ; confirme uniquement ceux utiles et visibles.`,
-    aged:(rows)=>`Détails anciens à revérifier — ${rows.join(" ; ")}. Les achats restent bloqués tant que les données concernées ne sont pas actualisées.`,
-    undated:(rows)=>`Date de confirmation EX inconnue — ${rows.join(" ; ")}. Un scan de formation ne rafraîchit pas ce champ ; vérifie l’EX avant tout achat.`
-  }:{
-    incomplete:(n,slots)=>`Incomplete composition: ${n}/5 heroes identified${slots.length?`; slots to confirm: ${slots.join(", ")}`:""}. Confirm only the missing identities in scan review.`,
-    unconfirmed:"Five names are present, but the composition has no explicit confirmation. Verify all five identities before relying on full-squad advice.",
-    conflict:"A current identity or composition conflict affects this squad. Review the flagged names before following its priorities.",
-    stale:f=>`The confirmed composition is old (${f?.label||"date needs refresh"}). Refresh the squad before relying on a full ranking.`,
-    fieldLabels:{level:"level",stars:"stars",power:"power",exclusive:"exclusive weapon (EX)",gear:"gear"},
-    missing:(rows)=>`Unconfirmed details — ${rows.join("; ")}. These details alone do not require a full rescan; confirm only what is useful and visible.`,
-    aged:(rows)=>`Older details to recheck — ${rows.join("; ")}. Purchases remain blocked until the affected data is refreshed.`,
-    undated:(rows)=>`EX confirmation date unknown — ${rows.join("; ")}. A formation scan does not refresh this field; verify the EX before buying.`
-  };
+  return apiSupplement("site_0");
 }
 function squadDetailsForNotice(heroes,state,lang){
   const copy=squadReviewCopy(lang),missing=[],aged=[],undated=[];
@@ -516,7 +499,7 @@ function allHeroDecisionValues(state,mainSquadIndex=0){
 }
 function candidate(kind,title,reason,action,buyFree,buyPaid,target,impact,cost,state,lang,meta={}){
   const presentation={hero:["exclusive","stars","gear","level","awakening"].includes(kind)?canonicalHeroName(meta?.hero||target):null,current_label:meta?.current_label||null,next_target:meta?.next_target||null,progress_label:(meta?.current_label&&meta?.next_target)?`${meta.current_label} → ${meta.next_target}`:null};
-  const timing=timingAdjustment(kind,state,meta),window=timingWindow(kind,state,lang,meta),intel=metaAdjustment({kind,target,...meta},state,lang);
+  const timing=timingAdjustment(kind,state,meta),window=timingWindow(kind,state,lang,meta),intel=metaAdjustment({kind,target,...meta},state,lang,{messages:adviceCopyScope().messages});
   const freshnessDomain=kind==="drone"?"drone":kind==="scan"?null:"player";
   const freshness=freshnessDomain?freshnessInfo(meta?.source_updated_at,freshnessDomain,lang):null;
   const safePaid=freshness?.blocks_paid?refreshBeforePaidText(lang):buyPaid;
@@ -574,8 +557,8 @@ function buildExclusiveComparison(mainHeroes,scoredCandidates,lang){
 function exclusiveComparisonTail(comparison,lang){
   const rows=comparison?.heroes||[],caps=rows.filter(x=>x.status==="model_cap").map(x=>x.hero),missing=rows.filter(x=>x.status==="missing").map(x=>x.hero),l=localePack(lang);
   const bits=[];
-  if(caps.length)bits.push(l==="fr"?`${caps.join(", ")} : EX30 déjà atteint dans le modèle 10/20/30, donc aucune dépense EX supplémentaire n’est classée.`:l==="es"?`${caps.join(", ")}: EX30 ya alcanzado en el modelo 10/20/30; no se clasifica gasto EX adicional.`:l==="de"?`${caps.join(", ")}: EX30 im 10/20/30-Modell bereits erreicht; keine weitere EX-Ausgabe wird bewertet.`:l==="ja"?`${caps.join("、")}：10/20/30モデルでEX30到達済みのため、追加EX投資は順位付けしません。`:l==="zh"?`${caps.join("、")}：10/20/30模型中已达EX30，因此不对额外EX投入排名。`:l==="ar"?`${caps.join("، ")}: تم بلوغ EX30 في نموذج 10/20/30، لذلك لا يتم ترتيب إنفاق EX إضافي.`:`${caps.join(", ")}: EX30 already reached in the 10/20/30 model, so no additional EX spend is ranked.`);
-  if(missing.length)bits.push(l==="fr"?`EX de ${missing.join(", ")} à confirmer avant comparaison complète.`:l==="es"?`Confirma el EX de ${missing.join(", ")} antes de una comparación completa.`:l==="de"?`EX von ${missing.join(", ")} vor einem vollständigen Vergleich bestätigen.`:l==="ja"?`完全比較の前に ${missing.join("、")} のEXを確認してください。`:l==="zh"?`完整比较前请确认 ${missing.join("、")} 的EX。`:l==="ar"?`أكد EX لـ ${missing.join("، ")} قبل المقارنة الكاملة.`:`Verify ${missing.join(", ")} EX before a complete comparison.`);
+  if(caps.length)bits.push(apiSupplement("site_1",caps));
+  if(missing.length)bits.push(apiSupplement("site_2",missing));
   return bits.join(" ");
 }
 const EX_TIE_TEXT={
@@ -790,7 +773,7 @@ function buildPlayerAnalysis(state,locale,reviewOverride=null){
   const decisionFreshness=top?.data_freshness||freshnessInfo(main.s.updated_at||null,"player",lang);
   conf=Math.max(0,Math.min(96,conf-(decisionFreshness?.confidence_penalty||0)));
   const incompleteNote=!compositionComplete?(apiInline("site_14",mainHeroesDetected)):"";
-  const summary=(top?p.mainDetail(mainName,mainPower!==null?fmt(mainPower,loc):"—",top.reason):p.main(mainName,mainPower!==null?fmt(mainPower,loc):"—"))+incompleteNote+(squadDataNotice?` ${squadDataNotice}`:"")+` ${droneDataNote(state,lang)}${season7Guidance.status==="active_confirmed"&&["fr","en"].includes(season7Guidance.copy_locale)?` ${season7Guidance.summary}`:""}`;
+  const summary=(top?p.mainDetail(mainName,mainPower!==null?fmt(mainPower,loc):"—",top.reason):p.main(mainName,mainPower!==null?fmt(mainPower,loc):"—"))+incompleteNote+(squadDataNotice?` ${squadDataNotice}`:"")+` ${droneDataNote(state,lang)}${season7Guidance.status==="active_confirmed"&&adviceLanguage(season7Guidance.copy_locale)===adviceLanguage(locale)?` ${season7Guidance.summary}`:""}`;
   const bottleneck=top?{kind:top.kind,target:top.target||null,hero:top.hero||null,next_target:top.next_target||null,resource_family:top.resource_family||resourceFamily(top.kind),severity:top.severity,impact_score:top.impact_score,roi_score:top.roi_score,marginal_value_score:top.marginal_value_score,certainty:top.certainty,condition_key:top.condition_key,timing_window:top.timing_window||null,data_freshness:top.data_freshness||null}:null;
   const decisionTrace=scoredCandidates.slice(0,6).map(x=>({kind:x.kind,target:x.target||null,hero:x.hero||null,next_target:x.next_target||null,breakpoint:x.breakpoint||null,severity:x.severity,impact_score:x.impact_score,roi_score:x.roi_score,marginal_value_score:x.marginal_value_score,context_adjustment:x.context_adjustment,certainty:x.certainty,condition_key:x.condition_key,calculated_at:x.calculated_at,relative_cost:x.relative_cost,resource_family:x.resource_family,timing_adjustment:x.timing_adjustment,timing_window:x.timing_window,evidence_ids:x.evidence_ids||[],data_freshness:x.data_freshness||null}));
   const resourcePlan=unique.map((x,i)=>({rank:i+1,resource_family:x.resource_family,target:x.target||null,spend_timing:x.timing_window?.status||"neutral",best_vs_day:x.timing_window?.best_day??null,relative_cost:x.relative_cost,marginal_value_score:x.marginal_value_score,certainty:x.certainty,condition_key:x.condition_key}));
@@ -877,18 +860,18 @@ function alignShopNeedsWithDiagnostic(needs,analysis={}){
 function shopGearTargetLabel(needs,locale){
   const first=Array.isArray(needs?.gearTargets)?needs.gearTargets[0]:null,l=localePack(locale),sq=Number(needs?.main_squad)||1;
   if(first?.name){const lv=num(first?.gear);return l==='fr'?`${first.name}${lv!==null?` · équipement Nv.${lv}`:''}`:l==='es'?`${first.name}${lv!==null?` · equipo Nv.${lv}`:''}`:l==='de'?`${first.name}${lv!==null?` · Ausrüstung Lv.${lv}`:''}`:l==='ja'?`${first.name}${lv!==null?` · 装備Lv.${lv}`:''}`:l==='zh'?`${first.name}${lv!==null?` · 装备Lv.${lv}`:''}`:l==='ar'?`${first.name}${lv!==null?` · معدات Lv.${lv}`:''}`:`${first.name}${lv!==null?` · gear Lv.${lv}`:''}`;}
-  return l==='fr'?`Escouade ${sq} · équipement principal à confirmer`:l==='es'?`Escuadrón ${sq} · equipo principal por confirmar`:l==='de'?`Trupp ${sq} · Hauptausrüstung noch zu bestätigen`:l==='ja'?`部隊${sq} · 主力装備は要確認`:l==='zh'?`队伍${sq} · 主力装备待确认`:l==='ar'?`الفريق ${sq} · المعدات الرئيسية تحتاج تأكيد`:`Squad ${sq} · main gear target to confirm`;
+  return apiSupplement("site_3",sq);
 }
 function shopTargetReason(category,target,locale){
   if(!target||!["blueprint","gear_material"].includes(String(category||"")))return "";
   const l=localePack(locale),unknown=/confirmer|confirm|bestätigen|要確認|待确认|تأكيد|verificar/i.test(String(target));
-  if(l==='fr')return unknown?`Cible équipement exacte non confirmée : ${target}. Un nouveau scan peut préciser le héros et l’équipement.`:`Cible équipement actuelle : ${target}.`;
-  if(l==='es')return unknown?`Objetivo exacto de equipo sin confirmar: ${target}. Un nuevo escaneo puede precisar héroe y equipo.`:`Objetivo de equipo actual: ${target}.`;
-  if(l==='de')return unknown?`Genaues Ausrüstungsziel nicht bestätigt: ${target}. Ein neuer Scan kann Held und Ausrüstung präzisieren.`:`Aktuelles Ausrüstungsziel: ${target}.`;
-  if(l==='ja')return unknown?`正確な装備対象は未確認です：${target}。再スキャンで英雄と装備を特定できます。`:`現在の装備対象：${target}。`;
-  if(l==='zh')return unknown?`具体装备目标尚未确认：${target}。重新扫描可进一步确定英雄和装备。`:`当前装备目标：${target}。`;
-  if(l==='ar')return unknown?`هدف العتاد الدقيق غير مؤكد: ${target}. يمكن لمسح جديد تحديد البطل والعتاد.`:`هدف العتاد الحالي: ${target}.`;
-  return unknown?`Exact gear target not confirmed: ${target}. A fresh scan can identify the hero and gear.`:`Current gear target: ${target}.`;
+  ;
+  ;
+  ;
+  ;
+  ;
+  ;
+  return apiSupplement("site_4",target,unknown);
 }
 
 function normItem(v){return cleanName(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
@@ -1033,7 +1016,12 @@ const SHOP_PAYMENT_TEXT={
   zh:{real:'真钱购买',diamond:'钻石 / 高级货币',game:'游戏内货币',unknown:'支付类型待确认',verify:'真钱购买：付款前请确认当前价格、当前内容和成本收益。',historical:'此前记录的商品，尚未在你当前商店中确认。任何购买建议前请重新扫描商店。',observed:(d,p)=>`${d}观察价格：${p} · 当前价格未验证。`,contents:(d,n)=>`${d}观察内容：${n} 当前内容未验证。`},
   ar:{real:'شراء بأموال حقيقية',diamond:'ألماس / عملة مميزة',game:'عملة داخل اللعبة',unknown:'نوع الدفع يحتاج تحقق',verify:'شراء بأموال حقيقية: تحقق من السعر الحالي والمحتوى الحالي ومقارنة التكلفة بالعائد قبل الدفع.',historical:'عرض مسجل سابقاً وغير مؤكد في متجرك الحالي. أعد مسح المتجر قبل أي توصية شراء.',observed:(d,p)=>`السعر المرصود في ${d}: ${p} · السعر الحالي غير مؤكد.`,contents:(d,n)=>`المحتوى المرصود في ${d}: ${n} المحتوى الحالي غير مؤكد.`}
 };
-function shopPaymentText(locale){return apiCopy("SHOP_PAYMENT_TEXT",locale)}
+function shopPaymentText(locale){
+  // Original screenshot notes remain in reference_observed_contents. Do not
+  // present their untranslated wording as current-language generated advice.
+  // The native historical-price/content warning remains on every reference.
+  return {...apiCopy("SHOP_PAYMENT_TEXT",locale),contents:()=>""};
+}
 function purchaseType(currency){return isCashCurrency(currency)?'real_money':isDiamondCurrency(currency)?'diamonds':cleanName(currency)?'game_currency':'unknown'}
 function purchaseTypeLabel(type,locale){const t=shopPaymentText(locale);return type==='real_money'?t.real:type==='diamonds'?t.diamond:type==='game_currency'?t.game:t.unknown}
 function paidPurchaseGuard({source,currency,price,current_price_verified=false,current_contents_verified=false,cost_gain_verified=false}={},locale){
@@ -1281,10 +1269,10 @@ function genericShopRecommendations(state,locale,needs){const p=shopText(locale)
 
 function shopProfileConfidence(needs){const hs=Array.isArray(needs?.heroes)?needs.heroes:[];if(!hs.length)return 0;const ratio=fn=>hs.filter(fn).length/Math.max(5,hs.length);let score=0;score+=Math.min(20,hs.length/5*20);score+=ratio(h=>cleanName(h.name)&&!/^Hero\s+\d+$/i.test(h.name))*10;score+=ratio(h=>h.level!==null)*15;score+=ratio(h=>h.stars!==null)*15;score+=ratio(h=>h.exclusive!==null)*25;score+=ratio(h=>h.gear!==null)*10;if(needs.droneKnown)score+=5;return Math.max(0,Math.min(100,Math.round(score)));}
 
-function referenceLabel(locale){const k=localePack(locale);return k==="fr"?"Référentiel WarBoost · disponibilité à vérifier":k==="es"?"Referencia WarBoost · disponibilidad por verificar":k==="de"?"WarBoost-Referenz · Verfügbarkeit prüfen":k==="ja"?"WarBoost参照 · 在庫要確認":k==="zh"?"WarBoost 参考目录 · 需确认可用性":k==="ar"?"مرجع WarBoost · التوفر يحتاج تحقق":"WarBoost reference · availability unverified";}
-function referenceSummary(locale,stats){const k=localePack(locale);if(k==="fr")return `Référentiel construit depuis les captures Last War fournies : ${stats.named} articles nommés dans ${stats.stores} boutiques/familles. Il sert à reconnaître et comparer les achats, mais ne confirme jamais qu'une offre est encore disponible aujourd'hui.`;if(k==="es")return `Referencia basada en capturas proporcionadas: ${stats.named} artículos en ${stats.stores} tiendas/familias. Ayuda a reconocer y comparar compras, sin afirmar disponibilidad actual.`;if(k==="de")return `Referenz aus bereitgestellten Screenshots: ${stats.named} benannte Artikel in ${stats.stores} Shop-Familien. Sie dient zum Erkennen und Vergleichen, nicht als Live-Verfügbarkeit.`;if(k==="ja")return `提供されたスクリーンショットから作成した参照：${stats.stores}種類のショップに${stats.named}件。商品認識と比較用で、現在販売中とは断定しません。`;if(k==="zh")return `基于用户截图的参考目录：${stats.stores} 类商店、${stats.named} 个命名商品。用于识别和比较，不代表当前仍在售。`;if(k==="ar")return `مرجع مبني على لقطات الشاشة المقدمة: ${stats.named} عنصراً ضمن ${stats.stores} فئة متجر. يفيد للتعرف والمقارنة ولا يؤكد التوفر الحالي.`;return `Reference built from provided Last War screenshots: ${stats.named} named items across ${stats.stores} shop families. It helps recognition and comparison but never claims live availability.`;}
-function referenceMatchText(locale,score){const k=localePack(locale);if(k==="fr")return `Référentiel WarBoost reconnu ${score}%`;if(k==="es")return `Referencia WarBoost reconocida ${score}%`;if(k==="de")return `WarBoost-Referenz erkannt ${score}%`;if(k==="ja")return `WarBoost参照一致 ${score}%`;if(k==="zh")return `WarBoost 参考匹配 ${score}%`;if(k==="ar")return `تطابق مرجع WarBoost ${score}%`;return `WarBoost reference match ${score}%`;}
-function observedSummary(locale,stores,uniqueOffers,rawOffers=uniqueOffers){const k=localePack(locale),dedup=rawOffers>uniqueOffers;if(k==="fr")return `${stores} boutique${stores>1?"s":""} scannée${stores>1?"s":""} récemment · ${uniqueOffers} offre${uniqueOffers>1?"s":""} unique${uniqueOffers>1?"s":""}${dedup?` (${rawOffers} lignes visibles cumulées)`:""}. WarBoost fusionne les doublons et compare les scans sans écraser la boutique précédente.`;if(k==="es")return `${stores} tienda(s) reciente(s) · ${uniqueOffers} oferta(s) única(s)${dedup?` (${rawOffers} líneas visibles)`:""}.`;if(k==="de")return `${stores} kürzlich gescannte Shops · ${uniqueOffers} eindeutige Angebote${dedup?` (${rawOffers} sichtbare Zeilen)`:""}.`;if(k==="ja")return `最近のショップ ${stores}件 · 重複除外 ${uniqueOffers}件${dedup?`（表示行${rawOffers}件）`:""}。`;if(k==="zh")return `近期扫描 ${stores} 个商店 · 去重后 ${uniqueOffers} 个商品${dedup?`（可见行 ${rawOffers}）`:""}。`;if(k==="ar")return `${stores} متاجر حديثة · ${uniqueOffers} عروض فريدة${dedup?` (${rawOffers} صفوف ظاهرة)`:""}.`;return `${stores} recently scanned shops · ${uniqueOffers} unique offers${dedup?` (${rawOffers} visible rows)`:""}.`;}
+function referenceLabel(locale){const k=localePack(locale);return apiSupplement("site_5");}
+function referenceSummary(locale,stats){const k=localePack(locale);;;;;;;return apiSupplement("site_6",stats);}
+function referenceMatchText(locale,score){const k=localePack(locale);;;;;;;return apiSupplement("site_7",score);}
+function observedSummary(locale,stores,uniqueOffers,rawOffers=uniqueOffers){const k=localePack(locale),dedup=rawOffers>uniqueOffers;;;;;;;return apiSupplement("site_8",dedup,rawOffers,stores,uniqueOffers);}
 
 function observedShopOffers(shop={}){
   const rows=[],sources=[...(Array.isArray(shop?.snapshots)?shop.snapshots:[])];
@@ -1405,7 +1393,7 @@ function buildShopAdvice(state,locale,analysis){
   else {summary=referenceSummary(locale,referenceStats);catalogStatus="reference";catalogLabel=referenceLabel(locale);}
   summary+=budgetSummary;
   const season7Guidance=buildSeason7Guidance(state,locale);
-  if(season7Guidance.status==="active_confirmed"&&["fr","en"].includes(season7Guidance.copy_locale)){
+  if(season7Guidance.status==="active_confirmed"&&adviceLanguage(season7Guidance.copy_locale)===adviceLanguage(locale)){
     const shopGuidance=season7Guidance.domains.find(row=>row.id==="seasonal_shop");
     if(shopGuidance)summary+=` ${shopGuidance.guidance}`;
   }
@@ -1598,33 +1586,7 @@ function vsFmtScore(v,locale){const n=Number(v);return Number.isFinite(n)?new In
 function vsFmtCompact(v,locale){const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat(locale||"en",{notation:"compact",maximumFractionDigits:1}).format(n):"—"}
 function vsLiveCopy(locale){
   const lang=localePack(locale),fr=lang==="fr";
-  return fr?{
-    situation:{strong_lead:(g,p)=>`Avance très confortable : +${g} (${p}% du total).`,lead:(g,p)=>`Avance solide : +${g} (${p}% du total).`,narrow_lead:(g,p)=>`Avance faible : +${g} (${p}% du total).`,even:()=>"Duel extrêmement serré.",narrow_trail:(g,p)=>`Retard faible : −${g}.`,trail:(g,p)=>`Retard significatif : −${g}.`,strong_trail:(g,p)=>`Retard important : −${g}.`,unknown:()=>"Score live non confirmé."},
-    decision:{scan:"SCANNER",save:"ÉCONOMISER",monitor:"SURVEILLER",protect:"PROTÉGER L’AVANCE",push:"POUSSER",push_hard:"POUSSER FORT",ended:"VS TERMINÉ"},
-    urgency:{unknown:"Inconnue",low:"Faible",medium:"Moyenne",high:"Élevée",critical:"Critique"},
-    action:{save:"L’avance permet d’économiser. Ne dépense pas uniquement pour gonfler le score : utilise seulement les ressources du jour qui servent aussi tes priorités personnelles.",monitor:"Le duel demande de la surveillance. Évite une grosse dépense tant que la tendance n’est pas assez claire.",protect:"La tendance observée peut menacer l’avance avant la fin. Protège l’écart avec des ressources qui marquent aujourd’hui, puis rescanner rapidement.",push:"Vous êtes derrière : concentre uniquement les ressources qui marquent aujourd’hui et restent cohérentes avec ton Diagnostic PRO.",push_hard:"Le retard ou le temps restant impose une décision coordonnée. R5/R4 doivent coordonner les contributeurs confirmés plutôt que des dépenses isolées.",scan:"Scanne le VS pour obtenir le score réel avant toute décision importante.",ended:"Le VS du jour est terminé. Ne dépense plus de ressources pour cette fenêtre et ne demande pas de nouveau scan ; conserve le résultat et prépare la prochaine fenêtre utile."},
-    late:"Moins de 2 h restantes : rapproche les scans et décide sur l’écart réel.",
-    visibleContribution:(score)=>`Contribution visible : ${score}. Le classement brut reste secondaire et ne justifie jamais à lui seul une dépense.`,
-    trendO:(a,b,m)=>`Depuis le scan précédent (${m} min), votre alliance a gagné ${a} et l’adversaire ${b} : l’adversaire accélère davantage.`,
-    trendU:(a,b,m)=>`Depuis le scan précédent (${m} min), votre alliance a gagné ${a} contre ${b} pour l’adversaire.`,
-    etaOpponent:(eta,beforeEnd)=>beforeEnd?`À rythme inchangé, l’adversaire pourrait combler l’écart dans environ ${eta}.`:`À rythme inchangé, le rattrapage adverse projeté est d’environ ${eta}, au-delà du temps restant.`,
-    etaUs:(eta,beforeEnd)=>beforeEnd?`À rythme inchangé, votre alliance pourrait combler le retard dans environ ${eta}.`:`À rythme inchangé, le rattrapage projeté demanderait environ ${eta}, au-delà du temps restant.`,
-    needSecond:"Un second scan est nécessaire pour mesurer la vitesse réelle de l’adversaire.",
-    rankingGuard:"Le classement visible est conservé uniquement dans les détails du scan ; absence de la liste ≠ inactivité."
-  }:{
-    situation:{strong_lead:(g,p)=>`Very comfortable lead: +${g} (${p}% of total score).`,lead:(g,p)=>`Solid lead: +${g} (${p}% of total score).`,narrow_lead:(g,p)=>`Narrow lead: +${g} (${p}% of total score).`,even:()=>"Extremely close duel.",narrow_trail:(g,p)=>`Narrow deficit: −${g}.`,trail:(g,p)=>`Meaningful deficit: −${g}.`,strong_trail:(g,p)=>`Large deficit: −${g}.`,unknown:()=>"Live score is not confirmed."},
-    decision:{scan:"SCAN",save:"SAVE",monitor:"MONITOR",protect:"PROTECT THE LEAD",push:"PUSH",push_hard:"PUSH HARD",ended:"VS ENDED"},
-    urgency:{unknown:"Unknown",low:"Low",medium:"Medium",high:"High",critical:"Critical"},
-    action:{save:"The lead allows you to save. Do not spend only to inflate the score: use today's resources only when they also advance your personal priorities.",monitor:"The duel needs monitoring. Avoid a large spend until the trend is clearer.",protect:"Observed pace could threaten the lead before the end. Protect the gap with resources that score today, then rescan soon.",push:"You are behind: focus only on resources that score today and remain aligned with Diagnostic PRO.",push_hard:"The deficit or remaining time calls for coordinated action. R5/R4 should coordinate confirmed contributors instead of isolated spending.",scan:"Scan VS to get the real score before any major decision.",ended:"Today's VS window has ended. Do not spend more resources for this window and do not request another scan; keep the result and prepare the next useful scoring window."},
-    late:"Less than 2 hours remain: scan more often and decide from the real gap.",
-    visibleContribution:(score)=>`Visible contribution: ${score}. Raw ranking is secondary and never justifies spending by itself.`,
-    trendO:(a,b,m)=>`Since the previous scan (${m} min), your alliance gained ${a} and the opponent ${b}; the opponent accelerated more.`,
-    trendU:(a,b,m)=>`Since the previous scan (${m} min), your alliance gained ${a} versus ${b} for the opponent.`,
-    etaOpponent:(eta,beforeEnd)=>beforeEnd?`At unchanged pace, the opponent could close the gap in about ${eta}.`:`At unchanged pace, projected opponent catch-up is about ${eta}, beyond the time remaining.`,
-    etaUs:(eta,beforeEnd)=>beforeEnd?`At unchanged pace, your alliance could close the deficit in about ${eta}.`:`At unchanged pace, projected catch-up would take about ${eta}, beyond the time remaining.`,
-    needSecond:"A second scan is needed to measure the opponent's real scoring pace.",
-    rankingGuard:"Visible ranking is kept only in scan details; missing from the list never means inactive."
-  };
+  return apiSupplement("site_9");
 }
 function vsFmtDuration(seconds){const n=Number(seconds);if(!Number.isFinite(n)||n<0)return "—";const h=Math.floor(n/3600),m=Math.floor((n%3600)/60);return `${h}h ${String(m).padStart(2,"0")}`}
 
@@ -1665,6 +1627,9 @@ function season6AwakeningContext(state,locale,player){
   return {active:true,title:tx.title,target:best?.hero||null,decision_value_index:best?.decision_value_index??null,text,formation_bonus_pct:formation,main_type:player?.composition?.main_type||null,tech_priority:tech?{key:tech.key,label:technologyBranchDisplayName(tech.key,tech.label,locale),pct:tech.pct,score:tech.score}:null,awakening_swap:s6.awakening_swap||null,exact_power_projection:false,model:"relative-decision-value-only"};
 }
 function staleSeasonRefreshText(lang,name){
+  // This is an existing saved season label, not generated advice or a scan
+  // attestation. Keep it intact, as with other account-supplied display names.
+  adviceCopyScope().messages.allowDataNames([name]);
   const title=name?`${name}: `:"";
   ;
   ;
@@ -1705,7 +1670,14 @@ function buildSeasonAdviceCore(state,locale){
   if(pt)priorities.push({rank:priorities.length+1,kind:"player",text:pack.player(pt)});
   let confidence=35+(day!==null?15:0)+(total!==null?10:0)+(s.profession?10:0)+(progress!==null?10:0)+(resistance!==null?10:0)+(s6ctx?.target?5:0);
   confidence=Math.max(25,Math.min(92,confidence-(freshness?.confidence_penalty||0)));
-  const advice=[pack.head(day,total),progress!==null?pack.progress(progress):pack.progress_unknown,s.profession?pack.profession(s.profession):"",resistance!==null?pack.resistance(resistance):"",s6ctx?.target?`${s6ctx.title} · ${s6ctx.target}: ${s6ctx.text}`:"",s6ctx?.tech_priority?`${s6ctx.tech_priority.label}: ${s6ctx.tech_priority.pct}%`:"",late?pack.late:"",pt?pack.player(pt):"",pack.confidence(confidence)].filter(Boolean).join(" ");
+  // Localize only known display enums; the saved profession and its evidence
+  // stay unchanged. Unrecognized source wording is retained as data, not advice.
+  const professionKey=String(s.profession||"").trim().toLowerCase().replace(/[\s-]+/g,"_");
+  const professionLabel=professionKey==="engineer"
+    ?adviceCopyScope().messages.text("season7_domain_profession_engineer"):
+    ["war_leader","warlord"].includes(professionKey)
+      ?adviceCopyScope().messages.text("season7_domain_profession_warlord"):null;
+  const advice=[pack.head(day,total),progress!==null?pack.progress(progress):pack.progress_unknown,professionLabel?pack.profession(professionLabel):"",resistance!==null?pack.resistance(resistance):"",s6ctx?.target?`${s6ctx.title} · ${s6ctx.target}: ${s6ctx.text}`:"",s6ctx?.tech_priority?`${s6ctx.tech_priority.label}: ${s6ctx.tech_priority.pct}%`:"",late?pack.late:"",pt?pack.player(pt):"",pack.confidence(confidence)].filter(Boolean).join(" ");
   return {advice,confidence,priorities:priorities.slice(0,4),day,total_days:total,progress_pct:progress,progress_applicable:progress!==null,profession:s.profession||null,resistance,lifecycle:"active",season_active:true,season6_awakening:s6ctx,data_quality:confidence>=75?"high":confidence>=55?"medium":"low",data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
 }
 function buildVsAdvice(state,locale,opts={}){
@@ -1723,9 +1695,9 @@ function buildSeasonAdvice(state,locale){
     scope.messages.annotate(buildSeasonAdvice(state,locale)));
   const advice=buildSeasonAdviceCore(state,locale);
   const season7Guidance=buildSeason7Guidance(state,locale);
-  const s7Text=season7Guidance.status==="active_confirmed"&&["fr","en"].includes(season7Guidance.copy_locale)
+  const s7Text=season7Guidance.status==="active_confirmed"&&adviceLanguage(season7Guidance.copy_locale)===adviceLanguage(locale)
     ?`${season7Guidance.summary} ${season7Guidance.domains.map(row=>row.guidance).join(" ")}`
-    :season7Guidance.refresh_required&&["fr","en"].includes(season7Guidance.copy_locale)?season7Guidance.summary:"";
+    :season7Guidance.refresh_required&&adviceLanguage(season7Guidance.copy_locale)===adviceLanguage(locale)?season7Guidance.summary:"";
   return {...advice,advice:[advice.advice,s7Text].filter(Boolean).join(" "),season7_guidance:season7Guidance,
     event_strategy:eventStrategyFromState(state,"season",{context:{...state?.season,lifecycle:advice.lifecycle}})};
 }
@@ -1875,7 +1847,14 @@ return async function handler(req,res){
   if(scope==="vs")return res.status(200).json({ok:true,...buildVsAdvice(s,loc)});
   if(scope==="season")return res.status(200).json({ok:true,...buildSeasonAdvice(s,loc)});
   return res.status(400).json({error:"unknown_scope"});
-  },{names:(s?.squads||[]).flatMap(squad=>(squad?.heroes||[]).map(hero=>hero?.name).filter(Boolean))});
+  },{names:(s?.squads||[]).flatMap(squad=>(squad?.heroes||[]).map(hero=>hero?.name).filter(Boolean))}).catch(error=>{
+    if(error?.code==="translation_unavailable"||error?.message==="untyped_message_text"||
+      error?.message==="invalid_message_composition"){
+      return res.status(503).json({error:"advice_language_unverified",locale:loc,
+        message:adviceLanguageCopy(loc).failed});
+    }
+    throw error;
+  });
 }
 }
 

@@ -2767,23 +2767,18 @@ function renderSeason7Guidance(guidance){
         :domain.status==="fresh_observed_shop"
           ?(fr?"Offre observée · valider le besoin":String(lang||"").toLowerCase().startsWith("en")?"Offer observed · confirm account need":unknown)
           :unknown;
-    const domainLabel=fr?({
-      curse_resistance:"Résistance à la malédiction · Curse Research Lab / Blessing Fountain",
-      combat_plans:"Combat Lab · plans et Power Cells",
-      alliance:"Alliance · villes, temples et compétences",
-      resources:"Mithril · Gold Dust · Sacred Water",
-      profession:"Profession et compétences",
-      seasonal_shop:"Boutique saisonnière"
-    }[domain.id]||domain.title):domain.title;
+    const domainLabel=t(`season7_domain_${domain.id}`);
     const sourceRows=(domain.source_ids||[]).map(id=>(guidance.sources||[]).find(source=>source.id===id)).filter(Boolean);
     const links=sourceRows.map(source=>`<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a>`).join(" · ");
-    const guidanceText=fr||String(lang||"").toLowerCase().startsWith("en")?domain.guidance:localizedKnowledge.condition;
+    const guidanceText=adviceLanguage(guidance.copy_locale)===adviceLanguage(lang)
+      ?domain.guidance:localizedKnowledge.condition;
     return `<li><strong>${esc(domainLabel)}</strong> · ${esc(statusText(domain))} · ${esc(playerStatus)}<p>${esc(guidanceText)}</p>${links?`<small>${links}</small>`:""}</li>`;
   }).join("");
   const sourceList=(guidance.sources||[]).filter(source=>source.kind==="official")
     .map(source=>`<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a>`).join(" · ");
   const english=String(lang||"").toLowerCase().startsWith("en");
-  const summaryText=fr||english?guidance.summary:localizedKnowledge.condition;
+  const summaryText=adviceLanguage(guidance.copy_locale)===adviceLanguage(lang)
+    ?guidance.summary:localizedKnowledge.condition;
   const policyText=fr?"Les références officielles décrivent les systèmes; les tables communautaires restent estimatives et les données du compte ne valent pas vérification en jeu.":
     english?guidance.evidence_policy:localizedKnowledge.condition;
   return `<details class="season7Knowledge"><summary>${esc(title)}</summary><p>${esc(summaryText||"")}</p>${domains?`<ul>${domains}</ul>`:""}${sourceList?`<p>${esc(localizedKnowledge.sources)}: ${sourceList}</p>`:""}<p class="muted">${esc(policyText)}</p></details>`;
@@ -4931,7 +4926,9 @@ async function runPlayerAdvice(scrollShop=false){
       });
       if(plan&&String(cloudSession?.user?.id||"")===owner&&String(state?.player_id||"")===owner){
         if(writePlayerUpgradePlan(localStorage,owner,selected,plan))playerUpgradeDisclosure.openResult();
+        else if(note)note.textContent=adviceLanguageCopy(requestLocale).saveFailed;
       }
+      else if(note)note.textContent=adviceLanguageCopy(requestLocale).failed;
       renderPlayerUpgradePlan();
       if(scrollShop)setTimeout(()=>$("#proShopList")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
     }else if(note)note.textContent=adviceLanguageCopy(requestLocale).failed;
