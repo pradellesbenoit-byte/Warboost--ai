@@ -19,14 +19,20 @@ import {seasonLifecycle,seasonIsActive,activeSeasonProgress} from '../lib/season
 import {buildAdaptiveContext,applyAdaptiveScoring,technologyOpportunity} from '../lib/adaptive-context.js';
 import {confirmedCompositionForSquad,selectPrimarySquad} from '../lib/squad-identity.js';
 import {scoreKnown,vsSituation,vsTrend,personalVsPosition,vsDecisionEngine} from '../lib/vs-live.js';
-import {LAST_WAR_RULES,LAST_WAR_RULES_VERSION,crystalEventEligibility,crystalBossGuidance,ammoBonanzaGuidance,shopRuleGuidance,lastWarRuleContext,ruleProvenance} from '../lib/last-war-rules.js';
+import {LAST_WAR_RULES,LAST_WAR_RULES_VERSION,crystalEventEligibility,lastWarRuleContext,ruleProvenance} from '../lib/last-war-rules.js';
 import {mergeFreshRecord} from "../lib/field-freshness.js";
 import {resolveDiagnosticState,buildGlobalDiagnostic,actionableTechnologyPriority} from "../lib/player-global-diagnostic.js";
 import {eventStrategyFromState} from "../lib/event-strategy.js";
 import {researchForAllianceManager} from "../lib/event-research-api.js";
 import {buildSeason7Guidance} from "../lib/season7-guidance.js";
-import {apiCopy,apiInline,apiSupplement,apiJoin,adviceCopyScope,hasAdviceCopyScope,withAdviceCopyScope,
+import {apiCopy,apiInline,apiSupplement,apiJoin,apiPublicCopy,adviceCopyScope,hasAdviceCopyScope,withAdviceCopyScope,
   localizedFreshnessInfo as freshnessInfo} from "../server/advice-copy-context.js";
+function crystalBossGuidance(){
+  const r=LAST_WAR_RULES.crystal_boss;
+  return apiPublicCopy("rules.crystal",{attacks:r.attacks_per_day,reward:r.daily_reward.amount,after:r.daily_reward.after_attacks});
+}
+function shopRuleGuidance(){return apiPublicCopy("rules.shop")}
+function ammoBonanzaGuidance(){return apiPublicCopy("rules.ammo",{cap:LAST_WAR_RULES.ammo_bonanza.maximum_ammo_per_event})}
 const ENGINE_VERSION="2.5.28";
 function num(v){if(v===null||v===undefined||v==="")return null;const n=Number(v);return Number.isFinite(n)?n:null}
 function latestIso(...values){const valid=values.filter(Boolean).map(v=>({v,t:Date.parse(v)})).filter(x=>Number.isFinite(x.t)).sort((a,b)=>b.t-a.t);return valid[0]?.v||null}
@@ -1150,8 +1156,8 @@ function scoreVisibleOffer(o,needs,state){
   if(num(o?.discount_pct)!==null)factors.push(shopRuleGuidance(state?._locale));
   const crystal=crystalEventEligibility(state);
   if(["crystal_pass","crystal_shop_pass","crystal_boss"].includes(cat)){
-    if(crystal.eligible===false){score=0;factors.push(state?._locale&&String(state._locale).toLowerCase().startsWith("fr")?"Compte non confirmé comme éligible à l’événement Crystal.":"Account is not confirmed eligible for the Crystal Event.");}
-    else if(!crystal.known){score=Math.min(score,48);factors.push(state?._locale&&String(state._locale).toLowerCase().startsWith("fr")?"Éligibilité Crystal non confirmée : scanne ou saisis le statut du compte.":"Crystal eligibility is not confirmed: scan or enter the account status.");}
+    if(crystal.eligible===false){score=0;factors.push(apiPublicCopy("rules.crystalIneligible"));}
+    else if(!crystal.known){score=Math.min(score,48);factors.push(apiPublicCopy("rules.crystalUnknown"));}
     if(cat==="crystal_boss")factors.push(crystalBossGuidance(state?._locale));
   }
   const currency=cleanName(o?.currency)||cleanName(shop?.currency),price=num(o?.price),balance=num(shop?.currency_balance),reserve=VIP30_REFERENCE_POLICY.diamonds;
@@ -1163,14 +1169,14 @@ function scoreVisibleOffer(o,needs,state){
     else if(diamond){const discretionary=Math.max(0,balance-reserve);if(cat!=="vip_time"&&discretionary>0&&price>discretionary*.25)score-=6;factors.push(a.budgetOk);}
   }else if(diamond&&price!==null)factors.push(a.unknownBudget);
   if(isCashCurrency(currency)){const targeted=["exclusive","blueprint","gear_material","drone","armament","armament_material","monthly_pass","super_monthly_pass","crystal_pass","crystal_shop_pass","battle_pass"].includes(cat);score=Math.min(score,targeted?88:78);factors.push(a.realMoney);}
-  if(cat==="legacy_mobilization_coupon"){score=0;factors.push(state?._locale&&String(state._locale).toLowerCase().startsWith("fr")?"Ancien coupon de mobilisation : disponibilité actuelle non confirmée, ne pas le recommander.":"Legacy Mobilization Coupon: current availability is not confirmed; do not recommend it.");}
+  if(cat==="legacy_mobilization_coupon"){score=0;factors.push(apiPublicCopy("rules.legacy"));}
   if(cat==="event_ammo"){
     factors.push(ammoBonanzaGuidance(state?._locale));
-    if(isCashCurrency(currency)){score=0;factors.push(state?._locale&&String(state._locale).toLowerCase().startsWith("fr")?"Aucun achat d’ammunition en argent réel n’est recommandé.":"Real-money ammunition purchases are not recommended.");}
+    if(isCashCurrency(currency)){score=0;factors.push(apiPublicCopy("rules.noPaidAmmo"));}
   }
   if(store==="campaign"&&cat==="exclusive"){
-    if(!campaignExclusiveTargets.length){factors.push(state?._locale&&String(state._locale).toLowerCase().startsWith("fr")?"Arme exclusive déjà débloquée non confirmée : ne pas utiliser ces fragments pour un premier déblocage ; vérifie l’offre et l’arme en jeu.":"An already-unlocked Exclusive Weapon upgrade is not confirmed: do not use these fragments for an initial unlock; verify the offer and weapon in game.");}
-    else factors.push(state?._locale&&String(state._locale).toLowerCase().startsWith("fr")?"Utiliser uniquement pour améliorer une arme exclusive déjà débloquée ; jamais pour un premier déblocage.":"Use only to upgrade an already-unlocked Exclusive Weapon; never for an initial unlock.");
+    if(!campaignExclusiveTargets.length){factors.push(apiPublicCopy("rules.exUnknown"));}
+    else factors.push(apiPublicCopy("rules.exUpgradeOnly"));
   }
   if(cat==="hero"&&!needs.needStars)factors.push(a.allStars);
   if(needs.needExclusive&&["drone","stamina","speed","speed_build","speed_research","speed_train","speed_heal","hero"].includes(cat)){const t=needs.exTargets.slice(0,2).map(exTargetLabel).filter(Boolean).join(" / ");factors.push(a.exFirst(t));}
@@ -1388,7 +1394,10 @@ function buildShopAdvice(state,locale,analysis){
   const recommendationGroups={game_currency:recommendations.filter(x=>x.purchase_type==='game_currency'),diamonds:recommendations.filter(x=>x.purchase_type==='diamonds'),real_money:recommendations.filter(x=>x.purchase_type==='real_money'&&!x.historical_reference_paid),historical_paid:recommendations.filter(x=>x.purchase_type==='real_money'&&x.historical_reference_paid),unknown:recommendations.filter(x=>x.purchase_type==='unknown')};
   const balance=num(shop?.currency_balance),currency=cleanName(shop?.currency),budgetSummary=(balance!==null&&isDiamondCurrency(currency||store))?` ${shopEvidenceText(locale).reserve(VIP30_REFERENCE_POLICY.diamonds)}`:"";
   let summary,catalogStatus,catalogLabel;
-  if(officialCatalog){summary=liveObserved.length?safe.officialSummary(store,liveObserved.length):safe.officialEmpty;catalogStatus="official";catalogLabel=safe.officialLabel;}
+  if(officialCatalog){
+    const storeDisplay=shopStores(locale)[storeKind(store)]||adviceCopyScope(locale).messages.text("scan_review_group_shop");
+    summary=liveObserved.length?safe.officialSummary(storeDisplay,liveObserved.length):safe.officialEmpty;catalogStatus="official";catalogLabel=safe.officialLabel;
+  }
   else if(liveObserved.length){summary=observedSummary(locale,new Set(liveObserved.map(o=>o._store_type)).size,liveObserved.length,observed.raw_count);catalogStatus="partial";catalogLabel=safe.partialLabel;}
   else {summary=referenceSummary(locale,referenceStats);catalogStatus="reference";catalogLabel=referenceLabel(locale);}
   summary+=budgetSummary;

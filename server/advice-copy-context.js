@@ -56,6 +56,11 @@ export function apiSupplement(site,...params){
   if(typeof message!=="function")throw new TypeError("unknown_advice_message");
   return message(...params);
 }
+export function apiPublicCopy(key,params={}){
+  const scope=scopes.getStore();
+  if(!scope)throw new TypeError("missing_advice_locale_scope");
+  return scope.messages.text("public_ui_"+key.replaceAll(".","_"),params);
+}
 export function apiJoin(parts,separator=" "){
   const scope=scopes.getStore();
   if(!scope)throw new TypeError("missing_advice_locale_scope");

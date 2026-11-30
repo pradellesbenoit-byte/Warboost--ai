@@ -60,6 +60,7 @@
     "test:advice-language": "node scripts/verify-advice-language.mjs",
     "test:international-catalogue": "node --test scripts/verify-international-catalogue.mjs",
     "test:international-player": "node --test scripts/verify-international-player.mjs",
+    "test:event-international-ui": "node --test scripts/verify-event-international-ui.mjs",
     "audit:internationalization": "node scripts/audit-internationalization.mjs",
     "test:upgrade-shopping": "node --test scripts/verify-upgrade-shopping.mjs",
     "test:upgrade-plan-disclosure": "node --test scripts/verify-upgrade-plan-disclosure.mjs",

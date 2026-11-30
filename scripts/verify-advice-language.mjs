@@ -10,6 +10,7 @@ import {renderDiagnosticShop} from "../lib/diagnostic-shop-ui.js";
 import {buildDiagnosticShop} from "../lib/diagnostic-shop.js";
 import {buildTechnologyAdvice} from "../lib/technology-advisor.js";
 import {buildHqProgressionIntel} from "../lib/hq-progression-reference.js";
+import {publicUiCopy,publicUiGroup} from "../lib/public-ui-copy.js";
 import {resourceAcquisitionForPriority} from "../lib/resource-acquisition.js";
 import {makePlayerUpgradePlan,writePlayerUpgradePlan,readPlayerUpgradePlan,playerUpgradePlanViewState,
   playerUpgradePlanContextSignature,confirmedUpgradePlanComposition,hasCurrentUpgradePlanConflict} from "../lib/player-upgrade-plan.js";
@@ -217,7 +218,8 @@ await check("actual refresh prevents double calls, saves only the requested lang
 await check("actual HQ31–35 panel localizes reference-only building labels in every offered locale",()=>{
   for(const lang of LANGUAGES.map(([code])=>code).filter(code=>code!=="auto")){
     const panel={innerHTML:"",classList:{add(){},remove(){}},replaceChildren(){}};
-    const ctx={lang,URL,$:()=>panel,esc:String,adviceLanguage,adviceLanguageCopy,hqPrerequisiteLabel,
+    const ctx={lang,URL,$:()=>panel,esc:String,adviceLanguage,adviceLanguageCopy,hqPrerequisiteLabel,publicUiCopy,publicUiGroup,
+      aiUiText:()=>publicUiGroup(lang,"ai"),localeFor,
       locale:localeFor(lang),t:translator(lang),technologyBranchDisplayName:(_key,name)=>name};
     vm.createContext(ctx);vm.runInContext(source("renderHqProgressionReference"),ctx);
     const state=stateFor();state.player.hq_level=34;

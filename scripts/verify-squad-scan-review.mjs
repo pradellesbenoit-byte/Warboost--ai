@@ -3,6 +3,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 import {scanSquadId} from "../lib/player-scan-types.js";
 import {applyReviewedSquad,reviewedSquadPower,scanFieldDescription,squadPendingDescription,uniqueSquadPending} from "../lib/squad-scan-review.js";
+import {publicUiCopy} from "../lib/public-ui-copy.js";
 import {createScanReviewDraft,applyOwnedScanReview} from "../lib/scan-review.js";
 import {buildScanReviewGroups} from "../lib/scan-review-presentation.js";
 import {renderScanReviewMarkup} from "../lib/scan-review-markup.js";
@@ -115,7 +116,7 @@ function runHandler({patch,edits,owner="fixture-a",current=true,save=true}){
   const context=vm.createContext({
     state:clone(base),pendingScanReview:{owner:"fixture-a",type:"squad1",request:{},patch},
     pendingProfileAvatar:null,profileAvatarCropper:{clear(){}},cloudSession:null,
-    lang:"fr",scanSquadId,applyOwnedScanReview,applyReviewedSquad,reviewedSquadPower,scanFieldDescription,squadPendingDescription,uniqueSquadPending,
+    lang:"fr",scanSquadId,applyOwnedScanReview,applyReviewedSquad,reviewedSquadPower,scanFieldDescription,squadPendingDescription,uniqueSquadPending,publicUiCopy,
     stampConfirmedRecord,confirmedHeroPower,repairLegacySquadIdentity,
     pendingScanOwner:()=>owner,scanRequestIsCurrent:()=>current,scanReviewFormEdits:()=>({edits,issues:[]}),
     $:selector=>selector==="#scanSquadTargetConfirmed"?{checked:true}:selector==="#scanReviewError"?error:selector==="#scanStatus"?status:{classList:{remove(){}}},

@@ -49,6 +49,7 @@ import {mergeVsState,scoreKnown,vsSituation,vsTrend,personalVsPosition,vsDecisio
 import {buildDesertStormPlan,DESERT_STORM_RULESET} from "./lib/desert-storm-plan.js";
 import {buildEventStrategy} from "./lib/event-strategy.js";
 import {renderEventStrategy,eventStrategyOrders,toggleEventStrategyGroup} from "./lib/event-strategy-ui.js";
+import {publicUiCopy,publicUiGroup} from "./lib/public-ui-copy.js";
 import {applyCanonicalRenames} from "./lib/alliance-member-rename.js";
 import {showMemberRenameDialog} from "./lib/member-rename-ui.js";
 import {playerScanBatchLimit,analyzePlayerCaptureBatch} from "./lib/player-scan-batch.js";
@@ -722,7 +723,7 @@ function saveConfirmedExclusiveScan(){
   const confirmed=collectExclusiveConfirmation(),status=$("#scanStatus"),previousState=state;
   if(!pendingExclusiveRequest||!scanRequestIsCurrent(pendingExclusiveRequest))return false;
   if(JSON.stringify(pendingExclusiveRequest.baseReview)!==JSON.stringify(createScanReviewDraft("exclusive",state))){
-    if(status){status.className="notice warn";status.textContent=lang.startsWith("fr")?"Les armes ont changé depuis le début du scan. Relance l’analyse.":"Weapons changed after scanning started. Analyze again."}return false;
+    if(status){status.className="notice warn";status.textContent=publicUiCopy(lang,"public.weaponsChanged")}return false;
   }
   if(!confirmed.some(w=>w.hero_name||w.weapon_name||w.level!==undefined)){if(status){status.className="notice warn";status.textContent=t("scan_exclusive_required")}return false}
   const now=new Date().toISOString(),observed=confirmed.map(row=>stampConfirmedRecord(row,{at:now,source:"confirmed_scan"}));
@@ -2255,7 +2256,7 @@ function qg35Text(key,params={}){
 }
 function qg35Value(value){
   if(value===null||value===undefined||value==="")return qg35Text("qg35_unknown_value");
-  if(typeof value==="number")return esc(new Intl.NumberFormat(lang==="fr"?"fr-FR":"en-US",{maximumFractionDigits:2}).format(value));
+  if(typeof value==="number")return esc(new Intl.NumberFormat(localeFor(lang),{maximumFractionDigits:2}).format(value));
   return esc(String(value));
 }
 function qg35Facts(facts){
@@ -2400,9 +2401,7 @@ function renderEndgameCoachDrawer(){
     <button class="primaryAction qg35ProButton" type="button" data-qg35-pro>${qg35Text("qg35_pro_details_button")}</button>
   </section>`;
   const hqRef=report.hq_progression;
-  const hqCaption=String(lang||"en").toLowerCase().startsWith("fr")
-    ?{heading:"Référence QG 31–35",cap:"Plafond héros documenté",limit:"QG35 : dernier niveau documenté",costs:"Coûts QG seuls, avant réductions. Vérifier dans Last War",notlive:"Données communautaires, non vérifiées sur le compte",source:"Sources (vérifiées le 27/11/2026)"}
-    :{heading:"HQ 31–35 reference",cap:"Documented hero cap",limit:"HQ35: last documented level",costs:"HQ-only costs before discounts; verify in Last War",notlive:"Community estimates, not verified for this account",source:"Sources (reviewed 2026-11-27)"};
+  const hqCaption=publicUiGroup(lang,"caption");
   const hqPanel=hqRef&&hqRef.status==="at_reference_max"
     ?`<section class="qg35Intro"><strong>${esc(hqCaption.heading)}</strong><p>${esc(hqCaption.limit)} · ${esc(hqCaption.cap)}: <b>${qg35Value(hqRef.current_hero_cap)}</b></p><p>${esc(hqCaption.notlive)}</p><p>${esc(hqCaption.source)}: ${hqRef.reference_sources.map(url=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(new URL(url).hostname)}</a>`).join(" · ")}</p></section>`
     :"";
@@ -2566,7 +2565,7 @@ function renderSquads(){
     const pending=sq.composition_conflict?.scan_pending;
     if(Array.isArray(pending)&&pending.length){
       const notice=document.createElement("p");notice.className="notice warn";
-      notice.textContent=`${lang.startsWith("fr")?"À confirmer":"To confirm"} : ${uniqueSquadPending(pending).map(item=>squadPendingDescription(item,lang)).join(" ; ")}`;
+      notice.textContent=`${publicUiCopy(lang,"public.toConfirm")} : ${uniqueSquadPending(pending).map(item=>squadPendingDescription(item,lang)).join(" ; ")}`;
       shell.querySelector(".squadBody")?.prepend(notice);
     }
     const swapBtn=shell.querySelector(".squadSwapBtn");
@@ -2618,9 +2617,9 @@ function renderExclusiveWeapons(){
   }).join("");
 }
 
-function aiUiText(){const k=String(lang||"en").toLowerCase();if(k.startsWith("fr"))return {impact:"Impact",roi:"Efficacité ressources",sources:"Sources IA",meta:"Méta",why:"Pourquoi",details:"Voir les détails",evaluated:"options comparées",avoid:"À ne pas améliorer / acheter maintenant",heroes:"héros détectés",freshness:"Fraîcheur"};if(k.startsWith("es"))return {impact:"Impacto",roi:"Eficiencia de recursos",sources:"Fuentes IA",meta:"Meta",why:"Por qué",details:"Ver detalles",evaluated:"opciones comparadas",avoid:"No mejorar / comprar ahora",heroes:"héroes detectados"};if(k.startsWith("de"))return {impact:"Wirkung",roi:"Ressourceneffizienz",sources:"KI-Quellen",meta:"Meta",why:"Warum",details:"Details anzeigen",evaluated:"Optionen verglichen",avoid:"Jetzt nicht verbessern / kaufen",heroes:"erkannte Helden"};if(k.startsWith("ja"))return {impact:"効果",roi:"資源効率",sources:"AIソース",meta:"メタ",why:"理由",details:"詳細を見る",evaluated:"件を比較",avoid:"今は強化・購入しない",heroes:"検出英雄"};if(k.startsWith("zh"))return {impact:"影响",roi:"资源效率",sources:"AI来源",meta:"Meta",why:"原因",details:"查看详情",evaluated:"个方案已比较",avoid:"暂时不要升级/购买",heroes:"已识别英雄"};if(k.startsWith("ar"))return {impact:"الأثر",roi:"كفاءة الموارد",sources:"مصادر الذكاء",meta:"الميتا",why:"السبب",details:"عرض التفاصيل",evaluated:"خياراً تمت مقارنتها",avoid:"لا تطور / تشترِ الآن",heroes:"أبطال تم اكتشافهم"};return {impact:"Impact",roi:"Resource efficiency",sources:"AI sources",meta:"Meta",why:"Why",details:"View details",evaluated:"options compared",avoid:"Do not upgrade / buy now",heroes:"heroes detected",freshness:"Freshness"}}
+function aiUiText(){return publicUiGroup(lang,"ai")}
 function proHeroAttr(x){return canonicalStoredHeroName(x?.hero||x?.presentation?.hero||"")}
-function proHeroVisual(hero,top=false){const hit=heroPresentation(hero);if(!hit)return "";return `<span class="priorityHeroSlot"><img class="wbHeroAvatar${top?" wbTopHero":""}" src="${esc(hit.src)}" alt="${esc(hit.name)} — WarBoost demo visual" loading="lazy"></span>`}
+function proHeroVisual(hero,top=false){const hit=heroPresentation(hero);if(!hit)return "";return `<span class="priorityHeroSlot"><img class="wbHeroAvatar${top?" wbTopHero":""}" src="${esc(hit.src)}" alt="${esc(hit.name)} — WarBoost" loading="lazy"></span>`}
 function proProgressLabel(x){return String(x?.progress_label||x?.presentation?.progress_label||((x?.current_label&&x?.next_target)?`${x.current_label} → ${x.next_target}`:"")||"").trim()}
 function adaptiveCertaintyLabel(v){return t(v==="certain"?"certainty_certain":v==="probable"?"certainty_probable":"certainty_speculative")}
 function adaptiveConditionLabel(v){return t(v==="now"?"condition_now":v==="hold_vs"?"condition_hold_vs":v==="payback"?"condition_payback":v==="refresh"?"condition_refresh":"condition_neutral")}
@@ -2790,11 +2789,8 @@ function renderHqProgressionReference(reference){
     panel.classList.remove("hidden");panel.innerHTML=`<p>${esc(adviceLanguageCopy(lang).unavailable)}</p>`;return;
   }
   if(!reference){panel.classList.add("hidden");panel.replaceChildren();return}
-  const fr=String(lang||"en").toLowerCase().startsWith("fr");
-  const copy=fr
-    ?{title:"Référence QG 31–35",confirm:"Confirme le niveau de QG dans ton profil avant d’afficher des plafonds ou coûts.",scope:"Coût estimatif du bâtiment QG seul, avant réductions; coûts des prérequis exclus.",community:"Estimations communautaires : les tables peuvent diverger. Vérifie les exigences dans ton jeu.",cap:"Plafond héros documenté",next:"Prochain QG",nextCap:"Plafond héros indiqué",buildings:"Prérequis communautaires à vérifier",costs:"Ressources estimées",food:"Nourriture",iron:"Fer",coin:"Or",oil:"Pétrole",unknown:"Référence disponible uniquement pour les QG 30–35.",beyond:"Au-delà du QG35 : connaissances non validées; aucun plafond ni coût n’est extrapolé.",max:"QG35 est le dernier niveau documenté; aucun coût de QG36 n’est fourni.",research:"Recherche Âge du pétrole observée",locked:"Recherche verrouillée",researchUnknown:"État de la recherche non confirmé",s7:"Aperçu annoncé uniquement (non confirmé sur ton serveur)"}
-    :{title:"HQ 31–35 reference",confirm:"Confirm your HQ level in your profile before viewing caps or costs.",scope:"Estimated HQ building cost only, before discounts; prerequisite-building costs excluded.",community:"Community estimates can differ. Verify requirements in your game.",cap:"Documented hero-level cap",next:"Next HQ",nextCap:"Listed hero cap",buildings:"Community prerequisites to verify",costs:"Estimated resources",food:"Food",iron:"Iron",coin:"Gold",oil:"Oil",unknown:"Reference is available only for HQ30–35.",beyond:"Above HQ35: knowledge is not validated; no cap or cost is extrapolated.",max:"HQ35 is the last documented level; no HQ36 cost is supplied.",research:"Observed Age of Oil research",locked:"Research is locked",researchUnknown:"Research state is not confirmed",s7:"Announced preview only (not verified on your server)"};
-  const fmt=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value))?new Intl.NumberFormat(fr?"fr-FR":"en-GB",{maximumFractionDigits:0}).format(Number(value)):"—";
+  const copy=publicUiGroup(lang,"hq");
+  const fmt=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value))?new Intl.NumberFormat(localeFor(lang),{maximumFractionDigits:0}).format(Number(value)):"—";
   const links=(Array.isArray(reference.reference_sources)?reference.reference_sources:[])
     .filter(url=>typeof url==="string"&&/^https:\/\/[^/\s]+/i.test(url))
     .map(url=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(new URL(url).hostname)}</a>`).join(" · ");
@@ -2819,7 +2815,7 @@ function renderHqProgressionReference(reference){
     :copy.researchUnknown;
   const season=reference.season7?.status==="announced_not_server_verified"
     ?`<p>${esc(copy.s7)} : ${esc((reference.season7.heroes||[]).join(", "))}</p>`:"";
-  panel.innerHTML=`<strong>${esc(copy.title)}</strong>${body}<p>${esc(oilText)}</p>${season}${links?`<p>${fr?"Sources":"Sources"} (${esc(reference.reference_reviewed_on||"")}): ${links}</p>`:""}`;
+  panel.innerHTML=`<strong>${esc(copy.title)}</strong>${body}<p>${esc(oilText)}</p>${season}${links?`<p>${esc(aiUiText().sources)} (${esc(reference.reference_reviewed_on||"")}): ${links}</p>`:""}`;
   panel.classList.remove("hidden");
 }
 
@@ -2977,7 +2973,7 @@ function renderProPriority(analysis){
   renderHqProgressionReference(analysis.hq_progression_reference);
   if(note)note.classList.add("hidden");panel.classList.remove("hidden");
   if(analysis.global_diagnostic){
-    if(summary)summary.textContent=lang.startsWith("fr")?"Tes priorités, à partir de tes données confirmées.":"Your priorities, based on your confirmed data.";
+    if(summary)summary.textContent=publicUiCopy(lang,"public.prioritiesIntro");
     if(list)list.innerHTML=renderGlobalDiagnostic(analysis.global_diagnostic,{locale:lang});
     for(const element of [contextBox,compare,exCompare,metaSources,confidence,avoid,$("#player7DayPlan"),$("#proShopList"),shopConfidence,shopCatalogPill])if(element){element.innerHTML="";element.classList.add("hidden")}
     for(const element of [$("#proExclusiveCompareDetails"),$("#proMetaSourcesDetails"),$("#proShopDetails")])if(element){element.open=false;element.classList.add("hidden");element.style.display="none"}
@@ -3324,7 +3320,7 @@ async function recalculateAllianceEventPlan(eventType){
   const actor=cloudSession?.user?.id,scope=state.alliance?.id;
   const button=$("#allianceEventDetail")?.querySelector("[data-alliance-event-plan]");
   eventResearchPending.add(eventType);
-  if(button){button.disabled=true;button.textContent=lang==="fr"?"Recalcul en cours…":"Recalculating…"}
+  if(button){button.disabled=true;button.textContent=publicUiCopy(lang,"public.recalculating")}
   const finishLoading=analysisIndicator.begin("event-research",{targets:button});
   let research={status:"unavailable",event_type:eventType,error:"research_request_failed"};
   try{
@@ -3338,7 +3334,7 @@ async function recalculateAllianceEventPlan(eventType){
   finally{
     finishLoading();
     eventResearchPending.delete(eventType);
-    if(button){button.disabled=false;button.textContent=lang==="fr"?"Recalculer le plan":"Recalculate plan"}
+    if(button){button.disabled=false;button.textContent=publicUiCopy(lang,"public.recalculate")}
   }
   // Never apply a delayed response to another account/alliance.
   if(actor!==cloudSession?.user?.id||scope!==state.alliance?.id||!hasDeclaredAllianceCommandRole())return;
@@ -3359,7 +3355,7 @@ function renderAllianceEventWorkspace(){
    const def=allianceEventDefinition(allianceEventActive),groups=groupsByType.get(def.type),openRoster=Boolean(def.openRoster);
    const strategy=allianceEventCurrentStrategy(def.type,groups);
    const denominator=openRoster?groups.totalMembers:def.limit;
-   detail.classList.remove("hidden");detail.setAttribute("aria-hidden","false");detail.innerHTML=`<div class="allianceEventDetailHead"><div><h3>${esc(def.label)}</h3><p>${esc(t("alliance_event_participants"))} ${strategy.participants.length}/${denominator}${openRoster?"":` · ${esc(t("alliance_event_substitutes"))} ${strategy.substitutes.length}/${def.subLimit}`}</p></div><button type="button" class="primaryAction" data-alliance-event-plan>${lang==="fr"?"Recalculer le plan":"Recalculate plan"}</button></div><div id="allianceEventPlan">${allianceEventPlanSummary(def.type,groups,strategy)}</div>`;
+   detail.classList.remove("hidden");detail.setAttribute("aria-hidden","false");detail.innerHTML=`<div class="allianceEventDetailHead"><div><h3>${esc(def.label)}</h3><p>${esc(t("alliance_event_participants"))} ${strategy.participants.length}/${denominator}${openRoster?"":` · ${esc(t("alliance_event_substitutes"))} ${strategy.substitutes.length}/${def.subLimit}`}</p></div><button type="button" class="primaryAction" data-alliance-event-plan>${esc(publicUiCopy(lang,"public.recalculate"))}</button></div><div id="allianceEventPlan">${allianceEventPlanSummary(def.type,groups,strategy)}</div>`;
 }
 function normalizeAndPersistPendingAccounts(members){
   const alliance=state.alliance||{},raw=Array.isArray(alliance.unlinked_accounts)?alliance.unlinked_accounts:[],normalized=normalizeUnlinkedAccounts(raw,members,{serverId:alliance.server_id||state.player?.server_id,allianceTag:alliance.tag,currentPlayerId:state.player_id,currentPlayerName:state.player?.name,currentPlayerAliases:pendingIdentityAliasesFor(state.player_id),identityLinkStatus:alliance.identity_link_status});
@@ -3861,14 +3857,14 @@ function clearCanyonSelection(){
     canyonSelectionMessage("Aucune sélection à effacer");
     return false;
   }
-  const prompt=lang.startsWith("fr")?"Effacer la sélection Tempête du Canyon ?":"Clear the current Canyon Storm selection?";
+  const prompt=publicUiCopy(lang,"public.clearCanyon");
   if(!window.confirm(prompt))return false;
   const now=new Date().toISOString(),members=currentActiveRosterMembers(state.alliance.members,state.alliance.roster_review,state.alliance.former_members);
   state.alliance.canyon=clearCanyonPreparationSelection(canyon,members,now);
   state.alliance.updated_at=now;
   saveState();
   renderCanyonPlanner();
-  canyonSelectionMessage(lang.startsWith("fr")?"Sélection Tempête du Canyon effacée.":"Canyon Storm selection cleared.");
+  canyonSelectionMessage(publicUiCopy(lang,"public.canyonCleared"));
   return true;
 }
 function canyonFactionLabel(value){return ({instigators:"Instaurateurs",scouts:"Éclaireurs",unknown:"Inconnue"})[value]||"Inconnue"}
@@ -4144,9 +4140,7 @@ function syncButtonFeedbackMessage(kind){
   if(kind==="auth")return t("beta_signin_required");
   if(kind==="consent")return t("beta_consent_required");
   if(kind==="forbidden")return t("account_sync_forbidden");
-  if(kind==="account_mismatch")return String(lang||"").toLowerCase().startsWith("fr")
-    ?"Compte différent : reconnecte-toi au compte associé à ce profil."
-    :"Different account: sign in to the account linked to this profile.";
+  if(kind==="account_mismatch")return publicUiCopy(lang,"public.accountMismatch");
   if(kind==="network")return t("account_sync_network");
   if(kind==="timeout")return t("account_sync_timeout");
   if(kind==="server")return t("account_sync_server");
@@ -4348,22 +4342,21 @@ function renderUnlinkedWeaponReview(draft){
   const panel=$("#scanUnlinkedWeapons"),proofs=Array.isArray(draft.unlinkedWeapons)?draft.unlinkedWeapons:[];
   if(!panel)return;
   if(!proofs.length){panel.innerHTML="";panel.classList.add("hidden");return}
-  const fr=lang.startsWith("fr");
-  panel.innerHTML=`<div class="sectionTitle"><h3>${fr?"Armes détectées à associer":"Weapons detected — needs association"}</h3></div>`+
+  panel.innerHTML=`<div class="sectionTitle"><h3>${esc(publicUiCopy(lang,"public.weaponsLink"))}</h3></div>`+
     proofs.map((proof,index)=>{
       const label=[proof?.hero_name,proof?.weapon_name].filter(Boolean).join(" — "),level=proof?.level;
-      const allowed=scanWeaponAssociationOptions(draft,proof),slots=`<option value="">${esc(fr?"Choisir un emplacement":"Choose a slot")}</option>`+allowed.map(slot=>`<option value="${slot.index}">${esc(fr?`Emplacement ${slot.index+1}${slot.name?` · ${slot.name}`:" · Inconnu"}`:`Slot ${slot.index+1}${slot.name?` · ${slot.name}`:" · Unknown"}`)}</option>`).join("");
+      const allowed=scanWeaponAssociationOptions(draft,proof),slots=`<option value="">${esc(publicUiCopy(lang,"public.chooseSlot"))}</option>`+allowed.map(slot=>`<option value="${slot.index}">${esc(publicUiCopy(lang,"public.slot",{index:slot.index+1,hero:slot.name||publicUiCopy(lang,"public.unknown")}))}</option>`).join("");
       const assigned=new Set(Array.from({length:5},(_,i)=>scanFormationSlotIdentity(draft,i)).filter(Boolean));
       const rawProofHero=String(proof?.hero_name||"").trim(),proofHero=rawProofHero&&!isGenericHeroName(rawProofHero)?canonicalStoredHeroName(rawProofHero):"";
       const linked=new Set((draft.data||draft.patch)?.exclusive_weapons?.map(row=>canonicalStoredHeroName(row?.hero_name||"")).filter(Boolean)||[]);
       const heroOptions=HERO_CATALOG.filter(name=>!linked.has(canonicalStoredHeroName(name))&&(!assigned.has(canonicalStoredHeroName(name))||canonicalStoredHeroName(name)===proofHero))
         .map(name=>`<option value="${esc(name)}">${esc(heroDisplayName(name))}</option>`).join("");
-      const noSlots=!allowed.length?`<p class="privacyText">${esc(fr?"Aucun emplacement inconnu ou correspondant n’est disponible.":"No unknown or matching formation slot is available.")}</p>`:"";
-      return `<article class="scanReviewGroup" data-unlinked-weapon="${index}"><h4 class="scanReviewGroupTitle">${fr?"Arme détectée à associer":"Weapon detected — needs association"}</h4>
-        <p>${esc(label|| (fr?"Nom non visible":"Name not visible"))}${level!==undefined&&level!==null?` · ${esc(fr?"Niveau":"Level")} ${esc(level)}`:""}</p>
-        ${noSlots}<div class="settingsForm"><label>${fr?"Emplacement de formation":"Formation slot"}<select data-weapon-slot="${index}">${slots}</select></label>
-        <label>${fr?"Confirmer le héros de cet emplacement":"Confirm this slot’s hero"}<select data-weapon-hero="${index}"><option value="">${esc(fr?"Choisir un héros":"Choose a hero")}</option>${heroOptions}</select></label></div>
-        <button type="button" class="secondaryBtn" data-associate-weapon="${index}"${noSlots?" disabled":""}>${fr?"Associer et confirmer le héros":"Associate and confirm hero"}</button></article>`;
+      const noSlots=!allowed.length?`<p class="privacyText">${esc(publicUiCopy(lang,"public.noSlots"))}</p>`:"";
+      return `<article class="scanReviewGroup" data-unlinked-weapon="${index}"><h4 class="scanReviewGroupTitle">${esc(publicUiCopy(lang,"public.weaponLink"))}</h4>
+        <p>${esc(label||publicUiCopy(lang,"public.noName"))}${level!==undefined&&level!==null?` · ${esc(publicUiCopy(lang,"public.level"))} ${esc(level)}`:""}</p>
+        ${noSlots}<div class="settingsForm"><label>${esc(publicUiCopy(lang,"public.formationSlot"))}<select data-weapon-slot="${index}">${slots}</select></label>
+        <label>${esc(publicUiCopy(lang,"public.confirmSlotHero"))}<select data-weapon-hero="${index}"><option value="">${esc(publicUiCopy(lang,"public.chooseHero"))}</option>${heroOptions}</select></label></div>
+        <button type="button" class="secondaryBtn" data-associate-weapon="${index}"${noSlots?" disabled":""}>${esc(publicUiCopy(lang,"public.associateHero"))}</button></article>`;
     }).join("");
   panel.classList.remove("hidden");
 }
@@ -4379,9 +4372,7 @@ function associatePendingSquadWeapon(button){
   const rawProofHero=String(proof.hero_name||"").trim(),heroKey=canonicalStoredHeroName(hero),proofHero=rawProofHero&&!isGenericHeroName(rawProofHero)?canonicalStoredHeroName(rawProofHero):"",existing=scanFormationSlotIdentity(draft,slotIndex);
   if(existing&&existing!==heroKey||proofHero&&proofHero!==heroKey){setScanReviewError("scan_review_apply_failed");return false}
   for(let slot=0;slot<5;slot++)if(slot!==slotIndex&&scanFormationSlotIdentity(draft,slot)===heroKey){setScanReviewError("scan_review_apply_failed");return false}
-  const fr=lang.startsWith("fr"),message=fr
-    ?`Confirmer ${heroDisplayName(hero)} comme héros de l’emplacement ${slotIndex+1} et associer cette arme ?`
-    :`Confirm ${heroDisplayName(hero)} as the hero in slot ${slotIndex+1} and associate this weapon?`;
+  const message=publicUiCopy(lang,"public.associateConfirm",{hero:heroDisplayName(hero),index:slotIndex+1});
   if(!window.confirm(message))return false;
   const form=scanReviewFormEdits(draft);
   if(form.error){setScanReviewError(form.error,form.path);return false}
@@ -4538,7 +4529,7 @@ function confirmScanReview(){
   if(!requireScanSquadTarget(draft.type))return;
   if(!scanRequestIsCurrent(draft.request)){discardScanReviewDraft();return}
   if(draft.request?.baseReview!==undefined&&JSON.stringify(draft.request.baseReview)!==JSON.stringify(createScanReviewDraft(draft.type,state,{includeHeroNames:true}))){
-    const error=$("#scanReviewError");if(error){error.classList.remove("hidden");error.textContent=lang.startsWith("fr")?"Ces données ont changé depuis le début du scan. Relance l’analyse pour garder les confirmations les plus récentes.":"These data changed after scanning started. Analyze again to preserve the latest confirmations."}return;
+    const error=$("#scanReviewError");if(error){error.classList.remove("hidden");error.textContent=publicUiCopy(lang,"public.scanChanged")}return;
   }
   const form=scanReviewFormEdits(draft);
   if(form.error){setScanReviewError(form.error,form.path);return}
@@ -4626,7 +4617,7 @@ function confirmScanReview(){
       const applied=applyReviewedSquad(merged,{squadId:squadIndex+1,heroes:heroSlots,updatedAt:now,issues,powerConfirmed:!squadPowerMissing,evidence:draft.ocrEvidence||[],evidenceAt:draft.scannedAt||now,identityReviewConfirmed:true});
       if(squadPowerMissing&&!applied.acceptedFields){
         const box=$("#scanReviewError");
-        if(box){box.classList.remove("hidden");box.textContent=`${lang.startsWith("fr")?"Aucune valeur fiable à confirmer : puissance d’escouade manquante et aucun champ de héros associé sans ambiguïté.":"No reliable value to confirm: missing squad power and no unambiguously linked hero field."} ${uniqueSquadPending(applied.pending).filter(item=>item.field==="name").map(item=>squadPendingDescription(item,lang)).join(" ; ")}`}
+        if(box){box.classList.remove("hidden");box.textContent=`${publicUiCopy(lang,"public.noReliableValue")} ${uniqueSquadPending(applied.pending).filter(item=>item.field==="name").map(item=>squadPendingDescription(item,lang)).join(" ; ")}`}
         return;
       }
       merged=applied.state;squadPending=applied.pending;
@@ -4647,8 +4638,8 @@ function confirmScanReview(){
     if(profileAvatarConfirmed)render();
     const box=$("#scanReviewError");
     if(box){box.classList.remove("hidden");box.textContent=error?.message==="local_scan_save_failed"
-      ?(lang.startsWith("fr")?"Enregistrement local impossible : les valeurs ne sont pas confirmées. Vérifie l’espace disponible et les autorisations de stockage, puis réessaie.":"Local storage failed: values are not confirmed. Check storage permissions and available space, then retry.")
-      :(lang.startsWith("fr")?"Fusion des données du scan impossible : aucune confirmation enregistrée.":"Scan merge failed: no confirmation saved.")}
+      ?publicUiCopy(lang,"public.storageFailed")
+      :publicUiCopy(lang,"public.scanMergeFailed")}
     return;
   }
   const type=draft.type,squadId=sm?Number(sm[1]):null,names=draft.heroNames||[];
@@ -4689,7 +4680,7 @@ $("#scanFile").addEventListener("change",async e=>{
   const scanType=$("#scanType")?.value||"profile",files=Array.from(e.target.files||[]);
   if(!files.length)return;
   const limit=playerScanBatchLimit(scanType);
-  if(files.length>limit){const status=$("#scanStatus");if(status){status.className="notice warn";status.textContent=lang.startsWith("fr")?`Choisis au maximum ${limit} capture${limit>1?"s":""}.`:`Choose at most ${limit} screenshot${limit>1?"s":""}.`}e.target.value="";return}
+  if(files.length>limit){const status=$("#scanStatus");if(status){status.className="notice warn";status.textContent=publicUiCopy(lang,"public.maxCaptures",{count:limit})}e.target.value="";return}
   const selection=beginNewScanFileSelection();
   const selectionIsCurrent=()=>selection.fileRevision===scanFileSelectionRevision&&selection.revision===scanInputRevision&&selection.owner===pendingScanOwner();
   const finishLoading=beginActiveLoadingOperation("scan");
@@ -5044,26 +5035,22 @@ desertStormSearchInput?.addEventListener("focus",unlockDesertStormSearch);
 desertStormSearchInput?.addEventListener("input",e=>{desertStormSearchTerm=searchInputValue(e.target);scheduleDesertStormSearchRender()});
   $("#desertStormTeam")?.addEventListener("change",e=>{if(!hasDeclaredAllianceCommandRole())return;const ds=ensureDesertStormState(),team=String(e.target.value||"A").toUpperCase()==="B"?"B":"A";if(team===ds.team)return;ds.team=team;invalidateDesertStormPlan(ds);ds.updated_at=new Date().toISOString();saveState()});
 $("#desertStormTime")?.addEventListener("change",e=>{if(!hasDeclaredAllianceCommandRole())return;const ds=ensureDesertStormState(),battleTime=String(e.target.value||"");if(battleTime===ds.battle_time)return;ds.battle_time=battleTime;invalidateDesertStormPlan(ds);ds.updated_at=new Date().toISOString();saveState()});
- $("#desertStormClearBtn")?.addEventListener("click",()=>{const clearPrompt=lang.startsWith("fr")?"Effacer toute la sélection Tempête du Désert ?":t("ds_clear_confirm")==="ds_clear_confirm"?"Clear all selected Desert Storm players?":t("ds_clear_confirm");if(!hasDeclaredAllianceCommandRole()||!window.confirm(clearPrompt))return;const ds=ensureDesertStormState(),now=new Date().toISOString();ds.registered_keys=[];ds.substitute_keys=[];ds.selection_initialized=true;invalidateDesertStormPlan(ds);ds.availability_reset_at=now;ds.updated_at=now;saveState();renderDesertStormPlanner();const st=$("#desertStormStatus");if(st){st.className="notice";st.textContent=t("ds_cleared");st.classList.remove("hidden")}});
+ $("#desertStormClearBtn")?.addEventListener("click",()=>{const clearPrompt=publicUiCopy(lang,"public.clearDesert");if(!hasDeclaredAllianceCommandRole()||!window.confirm(clearPrompt))return;const ds=ensureDesertStormState(),now=new Date().toISOString();ds.registered_keys=[];ds.substitute_keys=[];ds.selection_initialized=true;invalidateDesertStormPlan(ds);ds.availability_reset_at=now;ds.updated_at=now;saveState();renderDesertStormPlanner();const st=$("#desertStormStatus");if(st){st.className="notice";st.textContent=t("ds_cleared");st.classList.remove("hidden")}});
   function desertStormPlanGenerationError(error){
    const st=$("#desertStormStatus");if(!st)return;
     if(st.dataset)delete st.dataset.desertStormPlanSuccess;
-    const code=String(error?.code||error?.message||""),detailByCode={
-      desert_storm_plan_invalid:"Le moteur n’a fourni aucun groupe de participants exploitable.",
-      desert_storm_plan_container_missing:"La zone d’affichage du plan est introuvable.",
-      desert_storm_plan_render_failed:"Le plan a été généré, mais son contenu n’a pas pu être affiché.",
-      desert_storm_battle_time_required:"Choisis l’heure de bataille."
-    };
-    const detail=detailByCode[code]||String(error?.message||error?.code||error||"Erreur inconnue").replace(/[_-]+/g," ").replace(/\s+/g," ").trim().slice(0,220);
    st.className="notice warn";
-    st.textContent=lang.startsWith("fr")?`La création du plan a échoué : ${detail||"erreur inconnue"}.`:`Plan generation failed: ${detail||"unknown error"}.`;
+    // Keep known actionable reasons, never expose arbitrary provider exceptions.
+    const keys={desert_storm_plan_invalid:"planInvalid",desert_storm_plan_container_missing:"planContainer",
+      desert_storm_plan_render_failed:"planRender",desert_storm_battle_time_required:"battleTime"};
+    st.textContent=publicUiCopy(lang,"public."+ (keys[error?.code||error?.message]||"planFailed"));
    st.classList.remove("hidden");
  }
  function generateDesertStormPlan(){
    const st=$("#desertStormStatus");
      if(st){if(st.dataset)delete st.dataset.desertStormPlanSuccess;st.classList.add("hidden");st.textContent=""}
    if(!hasDeclaredAllianceCommandRole()){if(st){st.className="notice warn";st.textContent=managerOnlyMessage();st.classList.remove("hidden")}return}
-    if(!desertStormFeatureAccess()){if(st){st.className="notice warn";st.textContent=lang.startsWith("fr")?"Le roster canonique ou l’accès R4/R5 n’est pas confirmé. Actualise puis réessaie.":"Canonical roster or R4/R5 access is not confirmed. Refresh and try again.";st.classList.remove("hidden")}return}
+    if(!desertStormFeatureAccess()){if(st){st.className="notice warn";st.textContent=publicUiCopy(lang,"public.rosterAccess");st.classList.remove("hidden")}return}
    try{
      const ds=ensureDesertStormState(),members=activeAllianceRosterMembers(),selection=desertStormPlanSelection(members);
      if(!selection.registeredKeys.length){if(st){st.className="notice warn";st.textContent=t("ds_no_registered");st.classList.remove("hidden")}return}
@@ -5076,7 +5063,7 @@ $("#desertStormTime")?.addEventListener("change",e=>{if(!hasDeclaredAllianceComm
      const saved=saveState({renderUi:false});
       const rendered=renderDesertStormPlan(plan,{scrollIntoView:true});
       if(!rendered.ok)throw Object.assign(new Error(rendered.error||"desert_storm_plan_render_failed"),{code:rendered.error||"desert_storm_plan_render_failed"});
-     if(st){st.className=`notice${saved?"":" warn"}`;st.textContent=saved?t("ds_plan_ready"):(lang.startsWith("fr")?"Plan affiché, mais sa sauvegarde locale a échoué.":"Plan displayed, but local saving failed.");if(saved&&st.dataset)st.dataset.desertStormPlanSuccess="true";st.classList.remove("hidden")}
+     if(st){st.className=`notice${saved?"":" warn"}`;st.textContent=saved?t("ds_plan_ready"):publicUiCopy(lang,"public.planSaveFailed");if(saved&&st.dataset)st.dataset.desertStormPlanSuccess="true";st.classList.remove("hidden")}
     }catch(error){desertStormPlanGenerationError(error)}
  }
  $("#desertStormGenerateBtn")?.addEventListener("click",generateDesertStormPlan);
@@ -5094,8 +5081,8 @@ $("#seasonAdviceBtn").addEventListener("click",async()=>{if(!requirePro())return
 document.addEventListener("click",async event=>{
   const button=event.target.closest?.("[data-event-strategy-copy]");if(!button)return;
   const text=button.closest(".eventStrategy")?.querySelector("pre")?.textContent||"";
-  try{await navigator.clipboard.writeText(text);button.textContent=lang==="fr"?"Copié":"Copied"}
-  catch{button.textContent=lang==="fr"?"Sélectionne le texte pour copier":"Select the text to copy"}
+  try{await navigator.clipboard.writeText(text);button.textContent=publicUiCopy(lang,"public.copied")}
+  catch{button.textContent=publicUiCopy(lang,"public.selectCopy")}
 });
 async function getAdvice(scope){const j=await requestAdvice(scope);return structuredAdviceText(scope,j)}
 

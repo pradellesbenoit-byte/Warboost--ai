@@ -13,7 +13,7 @@ Dictionary presence is not proof that every screen or AI message is localized.
 
 **Why:** Browser checks found untagged public navigation labels, and an older translation table could override newer localized values with English.
 
-**How to apply:** Verify the actual translator resolves each supplied locale entry, inspect real screens, and distinguish machine-assisted copy from native-speaker review. Record authenticated/mobile/provider coverage separately from isolated tests.
+**How to apply:** Verify the actual translator resolves each supplied locale entry and inspect every visible paragraph, heading and fallback. A single Japanese substring does not prove the rest of a screen is Japanese. Distinguish machine-assisted copy from native-speaker review. Record authenticated/mobile/provider coverage separately from isolated tests.
 
 Treat player-advice language support as an end-to-end contract, not a list of languages understood by the core engine.
 
@@ -27,8 +27,20 @@ Validate generated translation matrices exhaustively before using them.
 
 **How to apply:** Require every expected locale/key exactly once, compare placeholders and facts, and explicitly review unchanged English. Preserve legitimate native cognates and standard units, but do not whitelist generic untranslated labels as game brands. Per-message provenance is a technical check, not a certificate of idiomatic language.
 
+Distinguish closed machine metadata from advice prose when checking response language.
+
+**Why:** An event assignment's reason can be a non-rendered machine identifier. Treating it as prose rejects valid analyses, but broadly exempting reason fields would let untranslated recommendations through.
+
+**How to apply:** Exempt only enumerated values at exact schema paths, and test that those same values remain rejected in human advice fields. Preserve the identifiers and their native presentation mappings.
+
 Do not add a server endpoint solely for translation.
 
 **Why:** The user reports that the existing Vercel project has reached its function limit and that unpublished dashboard changes must remain unpublished.
 
 **How to apply:** Reuse existing routes and shared dictionaries. Keep server-only translation utilities outside routing directories, and do not push or deploy in a way that could publish the held-back dashboard.
+
+A push to the commercial branch needs a confirmed automatic-deployment safeguard when publication is forbidden.
+
+**Why:** Git-linked Vercel deployments can start on a push; a commit-message skip tag alone is not a documented default safeguard.
+
+**How to apply:** Preserve both Git histories, but obtain confirmation that automatic deployment is disabled or permission for a branch-specific repository configuration guard before pushing. Do not change Vercel settings or rely on a function-limit failure as protection.

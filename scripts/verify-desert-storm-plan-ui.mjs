@@ -6,6 +6,7 @@ import {fileURLToPath} from "node:url";
 import {buildDesertStormPlan,DESERT_STORM_RULESET} from "../lib/desert-storm-plan.js";
 import {renderDesertStormPlanInto} from "../lib/desert-storm-plan-ui.js";
 import {renderEventStrategy} from "../lib/event-strategy-ui.js";
+import {publicUiCopy} from "../lib/public-ui-copy.js";
 import {buildEventStrategy} from "../lib/event-strategy.js";
 import {desertStormMemberKeys,normalizeDesertStormSelections,normalizeDesertStormSubstituteSelections} from "../lib/desert-storm-selection.js";
 import {desertStormMissionLabel} from "../lib/desert-storm-labels.js";
@@ -107,7 +108,7 @@ function runHandler({throwDuringBuild=false}={}){
     buildDesertStormPlan:throwDuringBuild?()=>{throw new Error("moteur de plan indisponible")}:buildDesertStormPlan,
     renderDesertStormPlanInto,renderEventStrategy,buildEventStrategy,DESERT_STORM_RULESET,
     allianceEventMemberKey:member=>member.canonical_member_key,
-    hasDeclaredAllianceCommandRole:()=>true,managerOnlyMessage:()=>"Accès réservé R4/R5.",
+    hasDeclaredAllianceCommandRole:()=>true,managerOnlyMessage:()=>"Accès réservé R4/R5.",publicUiCopy,
     desertStormFeatureAccess:()=>true,serverNow:new Date("2026-09-24T12:00:00.000Z"),
     desertStormSelectionSignature,desertStormSearchTerm:"",
     runtimeAccessState:()=>({privateVisible:true}),desertStormSelectionAccess:()=>({allowed:true,syncing:false,canResync:false}),
@@ -195,7 +196,8 @@ assert.equal(planBox.classList.contains("hidden"),true,"a changed team never rec
 assert.equal(status.classList.contains("hidden"),true,"the ready message is cleared when the selection no longer matches");
 
 const broken=runHandler({throwDuringBuild:true});
-assert.match(broken.status.textContent,/moteur de plan indisponible/,"the real generation error is shown");
+assert.equal(broken.status.textContent,publicUiCopy("fr","public.planFailed"),"unknown engine failures get a localized actionable fallback");
+assert.doesNotMatch(broken.status.textContent,/moteur de plan indisponible/,"arbitrary provider text is not exposed as native advice");
 assert.doesNotMatch(broken.status.textContent,/Plan tactique prêt/);
 assert.equal(broken.planBox.classList.contains("hidden"),true);
 
