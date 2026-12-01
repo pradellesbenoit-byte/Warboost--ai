@@ -2,7 +2,7 @@
 
 ## Limites
 Branche commerciale existante : warboost-ai-preview-a2353d90-20261125. Push seulement après contrôles et autorisation ; aucun déploiement automatique. Ne jamais modifier demo-lastwar-presentation.
-Le code refuse LIVE, les clés live et les événements livemode=true. Aucun secret n'est envoyé au navigateur.
+Le checkout LIVE reste bloqué par le verrou pays ; le canal TEST refuse les clés LIVE et événements `livemode=true`. Les fonctions LIVE de portail et de webhook déjà préparées gardent leurs contrôles distincts : elles ne prouvent pas l'ouverture des ventes. Aucun secret n'est envoyé au navigateur.
 Le mode par défaut reste OFF : les modifications ne configurent aucun secret, aucune variable ni aucun compte Stripe.
 
 ## Migrations — application MANUELLE seulement
@@ -67,6 +67,12 @@ Voir [préparation fiscale et commerciale](COMMERCIAL_FISCAL_READINESS_FR.md) et
 
 Le portail de résiliation ne remplace pas la fonctionnalité gratuite de rétractation en ligne obligatoire depuis le 19 juin 2026. Aucun parcours complet de rétractation avec accusé durable horodaté et remboursement n'est implémenté/attesté ici : blocage LIVE. Le verrou serveur `precharge_country_guard=false` est volontaire et reste inchangé.
 
-Tous les champs de la section À COMPLÉTER de legal.html ; notamment vendeur/adresse/immatriculation, support/hébergeur, CGV/preuve d'acceptation, renouvellement/résiliation/rétractation/remboursement/litiges, TVA/HT/TTC/factures, médiation, privacy/conservation.
+Les champs encore manquants de la section À COMPLÉTER de legal.html : identité/immatriculation, support/hébergeur, CGV/preuve d'acceptation, renouvellement/résiliation/rétractation/remboursement/litiges, TVA/factures et privacy/conservation. L'adresse autorisée est déjà renseignée ; l'adhésion CM2C est désormais confirmée active jusqu'au 19/08/2029 et son texte fourni est intégré. Ne pas réinscrire le marchand.
+
+## Mise à jour LIVE et limites de preuve
+
+Inspection LIVE transmise : compte FR individuel, charges/virements autorisés, produit actif et prix existant 499 centimes EUR/mois inclusif, code `txcd_10105001`, Stripe Tax actif, défaut global exclusif, aucune inscription de collecte active, webhook existant huit événements, zéro facture LIVE et `default_account_tax_ids` non configuré dans les paramètres consultés. Ne rien recréer/changer dans Stripe LIVE. La mention 293 B sur une vraie facture n'est pas vérifiée.
+
+La préparation hors réseau `lib/test-invoice-preparation.js` renvoie des paramètres candidats TEST, pas une facture ou une autorisation d'encaisser. Aucune preview/brouillon Stripe réel n'a été créé ici : les identifiants TEST manquent dans le Replit consulté. Rétractation, accusé durable, remboursement et pays avant débit/renouvellement restent bloquants selon le dossier de readiness ; ne pas remplacer leur preuve par un spécimen ou un pays déclaré.
 Les attributs legal_ready indiquent la présence de configuration, pas une validation juridique.
 Rapprochement des factures, surveillance/alertes webhook, gestion refunds/disputes, réconciliation périodique et tests live contrôlés devront faire l'objet d'une phase séparée expressément autorisée.

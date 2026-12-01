@@ -89,7 +89,7 @@ test("fiscal qualification and missing operational rights remain explicit blocke
   assert.match(report,/aucune tolérance présumée/i);
   assert.match(report,/pas simplement déclarée/);
   assert.match(report,/aucun handler dédié/i);
-  assert.match(read("docs/commercial-drafts/MENTIONS_LEGALES_FR.md"),/médiateur.*à renseigner/i);
+  assert.match(read("docs/commercial-drafts/MENTIONS_LEGALES_FR.md"),/CM2C, 49 rue de Ponthieu, 75008 Paris/);
 });
 test("payment, security, PRO AI, scans, QG35 and owner statistics implementation are untouched",()=>{
   const paths=["api","lib/stripe-test.js","lib/commercial-pro.js","lib/billing-store.js","lib/pro-access.js",

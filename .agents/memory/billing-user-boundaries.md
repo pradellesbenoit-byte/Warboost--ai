@@ -26,3 +26,9 @@ Le propriétaire a explicitement confirmé la franchise française RFB pour l'ac
 **Why:** Le régime est déclaré à partir du mémento fiscal par le propriétaire, pas déduit du statut micro. Le propriétaire a ensuite expressément autorisé la publication de l'adresse de son activité dans les documents légaux uniquement ; cette autorisation remplace son précédent refus pour cette seule adresse.
 
 **How to apply:** Conserver les pièces, identifiants et autres coordonnées personnelles hors dépôt. L'adresse autorisée se lit dans les mentions légales : ne pas la recopier en mémoire, dans les profils, les analyses IA ou les statistiques. Garder le verrou pays avant encaissement fermé tant que les preuves et le parcours réel ne sont pas démontrés ; une nouvelle doctrine fiscale ne vaut pas autorisation LIVE. La résiliation n'est pas la rétractation et aucun simple bouton ne prouve la réception sur support durable.
+
+CM2C est le médiateur confirmé par le propriétaire depuis son espace adhérent ; ne plus présenter l'adhésion comme inexistante ni réinscrire/payer à nouveau. L'état et la validité transmis sont consignés dans le dossier fiscal, sans attestation ni identifiant.
+
+**Why:** Le propriétaire a fourni une confirmation d'adhésion et le texte public à reproduire, mais pas une autorisation de publier ses pièces contractuelles.
+
+**How to apply:** Conserver le libellé français fourni et ses coordonnées publiques, traduire les informations sans inventer de conditions. L'adhésion seule n'autorise ni vente LIVE ni affirmation que rétractation, facture et remise durable fonctionnent.

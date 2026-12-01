@@ -88,7 +88,11 @@ Les offres du jeu et recommandations ne garantissent pas de rendement. Ne pas co
 
 ## 11. Support, réclamations et litiges
 
-Support : **[contact professionnel public, gratuité hors coût normal de communication, accès hors connexion et délais annoncés réalistes]**. Médiateur : **[organisme effectivement conventionné et coordonnées prouvées]**, après réclamation préalable selon ses règles de recevabilité. Aucun organisme n'est réputé désigné par ce document.
+Support : **[contact professionnel public, gratuité hors coût normal de communication, accès hors connexion et délais annoncés réalistes]**.
+
+Conformément aux dispositions du Code de la consommation concernant le processus de médiation des litiges de la consommation, après nous avoir sollicités et à défaut de réponse vous satisfaisant, vous avez la possibilité de recourir gratuitement à une procédure de médiation de la consommation auprès de : CM2C, 49 rue de Ponthieu, 75008 Paris, tél. 01 89 47 00 14, https://www.cm2c.net/declarer-un-litige.php
+
+Adhésion active confirmée par le propriétaire depuis son espace adhérent, validité indiquée au 19/08/2029. Ni attestation, ni convention, ni identifiant d'adhésion ne sont publiés. Cette information connue ne rend pas les autres clauses et fonctionnalités manquantes définitives.
 
 Droit français proposé, **sans priver le consommateur des dispositions impératives de protection applicables dans son pays de résidence ni de ses droits de juridiction**. Pas de clause imposant exclusivement un tribunal au consommateur.
 

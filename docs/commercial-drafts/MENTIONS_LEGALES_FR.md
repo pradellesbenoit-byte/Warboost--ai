@@ -31,9 +31,9 @@ Stripe traite les paiements dans le périmètre qui sera autorisé séparément.
 
 ## Réclamations et médiation
 
-Adresser d'abord une réclamation écrite au contact professionnel ci-dessus. Le consommateur peut ensuite saisir gratuitement le médiateur de la consommation effectivement conventionné, selon ses conditions de recevabilité.
+Conformément aux dispositions du Code de la consommation concernant le processus de médiation des litiges de la consommation, après nous avoir sollicités et à défaut de réponse vous satisfaisant, vous avez la possibilité de recourir gratuitement à une procédure de médiation de la consommation auprès de : CM2C, 49 rue de Ponthieu, 75008 Paris, tél. 01 89 47 00 14, https://www.cm2c.net/declarer-un-litige.php
 
-**[Dénomination exacte, convention active, adresse postale, site de saisine et coordonnées du médiateur à renseigner après preuve.]** Aucun médiateur n'est choisi, inventé ou présenté comme désigné dans cette préparation. Ne pas publier cette clause comme un dispositif opérationnel avant conventionnement.
+Adhésion active confirmée par le propriétaire depuis son espace professionnel, validité au 19/08/2029. Les pièces d'adhésion et identifiants ne sont pas publiés ; aucune nouvelle inscription ni dépense n'est nécessaire ici. Le contact professionnel du vendeur et les autres champs manquants restent à compléter.
 
 ## Propriété intellectuelle et indépendance
 

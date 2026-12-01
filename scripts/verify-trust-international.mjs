@@ -10,6 +10,7 @@ import {supportReviewCopy} from "../lib/support-review-copy.js";
 import {renderTrustPage} from "../trust-pages.js";
 import {BETA_FISCAL_COPY} from "../lib/beta-fiscal-copy.js";
 import {legalOperatorAddressCopy} from "../lib/legal-operator-address.js";
+import {mediationCopy} from "../lib/consumer-mediation.js";
 import {mountAccountDeletion,renderAccountDeletionCopy} from "../lib/account-deletion-ui.js";
 import {createPublicStaticFiles} from "../lib/public-static-files.mjs";
 const locales=LANGUAGES.map(([code])=>code).filter(code=>code!=="auto");
@@ -91,7 +92,7 @@ for(const locale of locales){
     }finally{globalThis.fetch=originalFetch;}
   });
 }
-test("French official text and links stay intact except the approved fiscal notice and operator address",async()=>{
+test("French official text and links stay intact except the approved fiscal notice, operator address and CM2C clause",async()=>{
   assert.deepEqual(TRUST_PAGE_SOURCE,sources.messages);
   const strip=html=>html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,"");
   for(const page of Object.keys(TRUST_PAGE_KEYS)){
@@ -100,7 +101,9 @@ test("French official text and links stay intact except the approved fiscal noti
     if(page==="legal")assert.equal(original.split(previousFiscal).length,2,"only the known fiscal paragraph is allowed to change");
     const previousIdentity="Identité légale du vendeur, forme juridique, adresse, immatriculation/SIREN/SIRET et responsable de publication.";
     if(page==="legal")assert.equal(original.split(previousIdentity).length,2,"only the known legal identity entry may receive the authorized address");
-    const expected=page==="legal"?original.replace(previousFiscal,BETA_FISCAL_COPY.fr).replace(previousIdentity,previousIdentity+" "+legalOperatorAddressCopy("fr")):original;
+    const previousMediation="Médiation, droit applicable et règlement des différends à valider.";
+    if(page==="legal")assert.equal(original.split(previousMediation).length,2);
+    const expected=page==="legal"?original.replace(previousFiscal,BETA_FISCAL_COPY.fr).replace(previousIdentity,previousIdentity+" "+legalOperatorAddressCopy("fr")).replace(previousMediation,mediationCopy("fr")):original;
     assert.equal(strip(await readFile(page+".html","utf8")),strip(expected));
     const dom=pageDom(page);
     assert.equal(renderTrustPage({doc:dom,locale:"fr",page,official:true}),true);
