@@ -4,7 +4,7 @@ import {buildTechnologyAdvice} from "../lib/technology-advisor.js";
 import {technologyBranchDisplayName} from "../lib/technology-display.js";
 import {roleAwareGearAdvice} from "../lib/ai-advice-reliability.js";
 import {loadKnowledge} from "./_knowledge.js";
-import {scopedDiagnosticState,buildKnowledgeGuidance} from "../lib/knowledge-guidance.js";
+import {scopedDiagnosticState,buildKnowledgeGuidance,presentKnowledgeGuidance} from "../lib/knowledge-guidance.js";
 import {requireProductUser} from "../lib/pro-access.js";
 import {configured,getProfile,getAllianceMembership,getAllianceRoster} from "../lib/supabase.js";
 import {canonicalAllianceAuthorization} from "../lib/alliance-authorization.js";
@@ -1796,6 +1796,15 @@ export async function resolveAuthorizedAllianceAdviceContext(userId,services=all
     return denyAllianceAdvice(503,"alliance_authorization_unavailable");
   }
 }
+function ruleMetadataForAdvice(value,path=""){
+  if(Array.isArray(value))return value.map(row=>ruleMetadataForAdvice(row,path+"[]"));
+  if(!value||typeof value!=="object")return value;
+  const reference=/^\.rules\.[a-z_]+\.(?:provenance|facts\.supporting_source)$/.test(path)&&
+    typeof value.id==="string"&&typeof value.source_kind==="string"&&Object.hasOwn(value,"url");
+  return Object.fromEntries(Object.entries(value).map(([key,item])=>[
+    key==="title"&&reference?"source_title":key,ruleMetadataForAdvice(item,path+"."+key)
+  ]));
+}
 export function createAdviceHandler({authenticate=requireProductUser,allianceServices=allianceAdviceAuthServices}={}){
 return async function handler(req,res){
   if(req.method!=="POST")return res.status(405).json({error:"method_not_allowed"});
@@ -1824,7 +1833,9 @@ return async function handler(req,res){
   if(scope==="player"){
     const analysis=buildPlayerAnalysis(s,loc,playerReviewContext);
      analysis.shop=buildShopAdvice(s,loc,analysis);
-     analysis.last_war_rules=lastWarRuleContext();
+     analysis.last_war_rules=ruleMetadataForAdvice(lastWarRuleContext());
+    // Reference labels are original source metadata, not localized advice.
+    // Preserve them under an explicit metadata key; no validator exemption.
     analysis.seven_day_plan=buildSevenDayPlan(s,analysis);
     analysis.cross_context=buildCrossDomain(s,loc,analysis);
     analysis.technology_advice=buildTechnologyAdvice(s,{mainType:analysis.composition?.main_type||null,locale:loc});
@@ -1832,6 +1843,7 @@ return async function handler(req,res){
      analysis.global_diagnostic=buildGlobalDiagnostic(s,analysis,loc,{messages:copyScope.messages});
     try{analysis.knowledge_guidance=buildKnowledgeGuidance(rawState,await loadKnowledge(),req.body?.squad_id)}
     catch{analysis.knowledge_guidance=buildKnowledgeGuidance(rawState,{},req.body?.squad_id)}
+    analysis.knowledge_guidance=presentKnowledgeGuidance(analysis.knowledge_guidance,copyScope.messages);
     analysis.engine=`warboost-ai-core-v${ENGINE_VERSION}`;
     analysis.locale=adviceLanguage(loc);
     Object.assign(analysis,copyScope.messages.annotate(analysis));

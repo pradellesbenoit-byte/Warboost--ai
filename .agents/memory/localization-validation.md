@@ -56,3 +56,9 @@ A push to the commercial branch needs a confirmed automatic-deployment safeguard
 **Why:** Git-linked Vercel deployments can start on a push; a commit-message skip tag alone is not a documented default safeguard.
 
 **How to apply:** Preserve both Git histories, but obtain confirmation that automatic deployment is disabled or permission for a branch-specific repository configuration guard before pushing. Do not change Vercel settings or rely on a function-limit failure as protection.
+
+Exercise the complete advice handler and retain provenance through rendering, not just through generation.
+
+**Why:** Tests with empty knowledge/rules stubs passed while real reference metadata and machine identifiers caused every production locale to be rejected. A separate renderer discarded the manifest before validating it, hiding otherwise valid non-French/non-English results.
+
+**How to apply:** Keep closed machine codes and original reference labels explicitly distinct from translated prose; reject unexpected code values instead of exempting arbitrary text. Replay the complete serialized analysis manifest, including shop/HQ/knowledge, and test the actual renderer with that same proof. Use synthetic authentication and real local reference modules, not customer profiles or live paid calls. Report transport/auth/quota failures separately from language failures.

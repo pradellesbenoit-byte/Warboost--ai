@@ -4,7 +4,7 @@ import vm from "node:vm";
 import {renderAccountDeletionCopy} from "../lib/account-deletion-ui.js";
 import {adviceLanguage,adviceLanguageCopy,adviceTextLanguageMatches,adviceResponseLanguageMatches,hqPrerequisiteLabel} from "../lib/advice-language.js";
 import {resolveLanguage,localeFor,dirFor,translator,LANGUAGES} from "../i18n.js";
-import {buildPlayerAnalysis,buildShopAdvice,buildScopedPlayerAdviceState,buildSevenDayPlan,buildCrossDomain} from "../api/advice.js";
+import {createAdviceHandler,buildPlayerAnalysis,buildShopAdvice,buildScopedPlayerAdviceState,buildSevenDayPlan,buildCrossDomain} from "../api/advice.js";
 import {buildGlobalDiagnostic} from "../lib/player-global-diagnostic.js";
 import {renderGlobalDiagnostic} from "../lib/player-global-diagnostic-ui.js";
 import {renderDiagnosticShop} from "../lib/diagnostic-shop-ui.js";
@@ -17,6 +17,12 @@ import {makePlayerUpgradePlan,writePlayerUpgradePlan,readPlayerUpgradePlan,playe
   playerUpgradePlanContextSignature,confirmedUpgradePlanComposition,hasCurrentUpgradePlanConflict} from "../lib/player-upgrade-plan.js";
 import {playerAdviceInputSignature} from "../lib/player-advice-signature.js";
 import {withAdviceCopyScope} from "../server/advice-copy-context.js";
+import {adviceRequestFailure,adviceRequestFailureMessage} from "../lib/advice-request.js";
+import {lastWarRuleContext} from "../lib/last-war-rules.js";
+import {verifyLocalizedManifest} from "../lib/localized-message.js";
+import {renderKnowledgeGuidance} from "../lib/knowledge-guidance-ui.js";
+import {buildKnowledgeGuidance,presentKnowledgeGuidance} from "../lib/knowledge-guidance.js";
+import {createLocalizedMessages} from "../lib/localized-message.js";
 
 const app=fs.readFileSync("app.js","utf8"),api=fs.readFileSync("api/advice.js","utf8"),now=new Date().toISOString();
 const names=["Carlie","Lucius","Morrison","DVA","Skyler"];
@@ -75,20 +81,44 @@ await check("FR and EN diagnostics/shop output remain monolingual without changi
   assert.match(ja,/[ぁ-んァ-ン]/);assert.doesNotMatch(ja,/English offer|Your priorities|PLAYER GUIDE/);
   assert.equal(JSON.stringify(state),before);
 });
-await check("the actual API player branch tags and validates every offered locale without changing data",async()=>{
-  const branch=api.slice(api.indexOf('  const scope=String(req.body?.scope'),api.indexOf('  if(scope==="alliance"){',api.indexOf('  const scope=String(req.body?.scope')))+"\n});";
+const apiReplies=new Map();
+await check("metadata accepts only closed engine codes, never arbitrary advice disguised as missing fields or prerequisites",()=>{
+  const state=stateFor(),messages=createLocalizedMessages("ja");
+  const data=buildKnowledgeGuidance(state,{});
+  assert.ok(presentKnowledgeGuidance(data,messages).missing_fields.length);
+  for(const missing of [["UNTRANSLATED ADVICE"],["gear:Unknown Hero"],["gear:"],["level:wrong"]])
+    assert.throws(()=>presentKnowledgeGuidance({...data,missing},messages),/untyped_message_text/);
+  assert.throws(()=>presentKnowledgeGuidance({...data,recommendations:[
+    {prerequisite:"UNTRANSLATED ENGLISH ADVICE"}
+  ]},messages),/untyped_message_text/);
+});
+await check("the complete authenticated API handler, real rules/knowledge and serialized manifest work in all 23 locales",async()=>{
   for(const locale of LANGUAGES.map(([code])=>code).filter(code=>code!=="auto")){
-    const state=stateFor(),before=JSON.stringify(state);let result,status=0,builds=0;
+    const state=stateFor(),before=JSON.stringify(state);let result,status=0,authCalls=0;
     const res={status:n=>{status=n;return res;},json:value=>{result=value;return value;}};
-    const ctx={req:{body:{scope:"player",state,locale,squad_id:1}},res,betaUser:{id:state.player_id},ENGINE_VERSION:"fixture",
-      adviceLanguage,adviceResponseLanguageMatches,buildScopedPlayerAdviceState,withAdviceCopyScope,
-      buildPlayerAnalysis:(...args)=>{builds++;return buildPlayerAnalysis(...args);},
-      buildShopAdvice,buildSevenDayPlan,buildCrossDomain,buildTechnologyAdvice,buildHqProgressionIntel,buildGlobalDiagnostic,
-      lastWarRuleContext:()=>({}),loadKnowledge:async()=>({}),buildKnowledgeGuidance:()=>({})};
-    await vm.runInNewContext(`(async()=>{${branch}})()`,ctx);
-    assert.equal(status,200);
-    assert.equal(builds,1);
+    const handler=createAdviceHandler({authenticate:async(_req,options)=>{
+      authCalls++;assert.deepEqual(options,{consent:true,pro:true});return {user:{id:state.player_id}};
+    }});
+    await handler({method:"POST",body:{scope:"player",state,locale,squad_id:1}},res);
+    assert.equal(status,200,`${locale}: ${JSON.stringify(result)}`);
+    assert.equal(authCalls,1);
+    result=JSON.parse(JSON.stringify(result)); // Match the actual HTTP boundary.
     assert.equal(adviceResponseLanguageMatches(result,locale,state),true);
+    assert.equal(verifyLocalizedManifest(result.analysis,locale),true);
+    assert.ok(result.analysis.knowledge_guidance.missing_fields.length);
+    assert.ok(result.analysis.knowledge_guidance.discoveries.length);
+    assert.ok(result.analysis.last_war_rules.rules.ammo_bonanza.facts.supporting_source.source_title);
+    assert.equal(result.analysis.last_war_rules.rules.crystal_shop.provenance.source_title,
+      lastWarRuleContext().rules.crystal_shop.provenance.title);
+    const guidanceHtml=renderKnowledgeGuidance(result.analysis.knowledge_guidance,{locale});
+    for(const row of result.analysis.knowledge_guidance.discoveries)
+      assert.ok(!guidanceHtml.includes(row.original_title)||row.original_title===row.title);
+    for(const field of ["shop","seven_day_plan","hq_progression_reference","knowledge_guidance"]){
+      const tampered=structuredClone(result);
+      tampered.analysis[field]={...tampered.analysis[field],action:"UNTRANSLATED ENGLISH ADVICE"};
+      assert.equal(adviceResponseLanguageMatches(tampered,locale,state),false,field);
+    }
+    apiReplies.set(locale,result);
     assert.equal(JSON.stringify(state),before);
   }
 });
@@ -172,6 +202,7 @@ function uiFixture(selected=1,activeLocale="fr"){
     localStorage:storage,structuredClone,requirePro:()=>true,confirmedUpgradePlanComposition,hasCurrentUpgradePlanConflict,
     playerAdvicePendingSignature:"",playerAdviceRenderedSignature:"",playerAdviceGeneration:0,playerAdviceHasRun:false,
     playerAdviceInputSignature,playerUpgradePlanContextSignature,adviceLanguage,adviceLanguageCopy,adviceResponseLanguageMatches,
+    adviceRequestFailure,adviceRequestFailureMessage,
     currentPlayerAdviceAnalysis:null,currentAcquisitionViews:[],activeAcquisitionShopView:null,
     beginActiveLoadingOperation:()=>()=>{},authHeaders:()=>({}),
     fetchJsonBounded:async(url,options)=>{assert.equal(url,"/api/advice");assert.equal(JSON.parse(options.body).locale,activeLocale);assert.equal(JSON.parse(options.body).squad_id,selected);requests++;return deferred;},
@@ -182,16 +213,98 @@ function uiFixture(selected=1,activeLocale="fr"){
     renderScanTypeOptions(){},renderClock(){},render(){},renderAuth(){},renderBeta(){},renderPro(){},renderVoiceSettings(){},renderSupportAccess(){},renderSupportTickets(){}
   };
   vm.createContext(ctx);vm.runInContext(["requestAdvice","resetPlayerAdviceButtons","invalidatePlayerAdvice","runPlayerAdvice","applyLanguage"].map(source).join("\n"),ctx);
-  return {ctx,state,storage,resolve,get requests(){return requests;},get writes(){return writes;},get renders(){return renders;}};
+  return {ctx,state,storage,nodes,resolve,get requests(){return requests;},get writes(){return writes;},get renders(){return renders;}};
 }
+await check("button pipeline saves real API responses once in every locale, preserves historic plans/scans and selected squads",async()=>{
+  for(const [locale,reply]of apiReplies){
+    const f=uiFixture(1,locale),old=makePlayerUpgradePlan({analysis:analysisFor(f.state,"fr"),
+      state:f.state,ownerId:f.state.player_id,locale:"fr"});
+    old.saved_at="2026-10-20T18:00:00.000Z";delete old.locale; // Historical, unverified provenance.
+    assert.ok(writePlayerUpgradePlan(f.storage,f.state.player_id,1,old));
+    const original=[...f.storage.values.values()][0],before=JSON.stringify(f.state);
+    const one=f.ctx.runPlayerAdvice(),two=f.ctx.runPlayerAdvice();
+    assert.equal(f.nodes.get("playerAdviceBtn").disabled,true);
+    assert.equal(f.nodes.get("playerSyncInfo").textContent,translator(locale)("pro_analyzing"));
+    f.resolve({response:{ok:true,status:200},json:reply});await Promise.all([one,two]);
+    assert.equal(f.requests,1);assert.equal(f.writes,1);assert.equal(f.renders,1);
+    assert.equal(f.nodes.get("playerAdviceBtn").disabled,false);
+    assert.equal(readPlayerUpgradePlan(f.storage,f.state.player_id,1).locale,locale);
+    assert.ok([...f.storage.values.values()].includes(original));
+    assert.equal(JSON.stringify(f.state),before);
+  }
+});
+await check("the real diagnostic renderer accepts full provenance in every locale, including Japanese and Chinese",()=>{
+  for(const [locale,reply]of apiReplies){
+    const f=uiFixture(1,locale);
+    for(const id of ["knowledgeAdvicePanel","proDiagnosticShop","proPrioritySummary","proPriorityList"]){
+      f.nodes.set(id,{innerHTML:"",textContent:"",classList:{add(){},remove(){},toggle(){}},querySelector(){return null}});
+    }
+    const panel=f.nodes.get("proPriorityPanel");let hidden=true;
+    panel.classList={add(){hidden=true},remove(){hidden=false}};
+    Object.assign(f.ctx,{
+      aiUsesNativeCopy:()=>true,aiUiText:()=>({}),proFeatureAllowed:()=>true,
+      renderKnowledgeGuidance,renderSeason7Guidance:()=>"",buildDiagnosticShop,renderDiagnosticShop,
+      renderGlobalDiagnostic,publicUiCopy,renderTechnologyAdvicePanel(){},renderHqProgressionReference(){},
+      diagnosticDisclosures:{capture(){},restore(){}}
+    });
+    vm.runInContext(source("renderProPriority"),f.ctx);
+    f.ctx.renderProPriority(reply.analysis);
+    assert.equal(hidden,false,locale);
+    assert.match(f.nodes.get("proPriorityList").innerHTML,/class="globalDiagnosticPriority"/);
+    assert.ok(f.nodes.get("proDiagnosticShop").innerHTML.length);
+  }
+});
+await check("HTTP/auth/consent/quota/server/network/timeout/JSON/language failures stay distinct in all 23 locales with no writes or retries",async()=>{
+  const failures=[
+    [401,"AUTH_REQUIRED","auth"],[403,"PRO_REQUIRED","pro"],[403,"DENIED","forbidden"],
+    [428,"BETA_CONSENT_REQUIRED","consent"],[429,"rate_limited","quota"],
+    [503,"upstream_failed","server"],[503,"advice_language_unverified","language"],
+    [503,"advice_language_mismatch","language"],[400,"invalid_diagnostic_squad","invalid"],
+    [200,"invalid_json","invalid"],[0,"network","network"],[0,"timeout","timeout"]
+  ];
+  for(const locale of apiReplies.keys())for(const [status,code,kind]of failures){
+    const f=uiFixture(1,locale),before=JSON.stringify(f.state);
+    f.storage.setItem("historic-plan","DO NOT CHANGE");
+    if(!status)f.ctx.fetchJsonBounded=async()=>{
+      throw code==="timeout"?Object.assign(new Error("PRIVATE PROVIDER MESSAGE"),{name:"AbortError"}):
+        new TypeError("PRIVATE PROVIDER MESSAGE");
+    };
+    const running=f.ctx.runPlayerAdvice();
+    if(status)f.resolve({response:{ok:status===200,status},json:{error:code,message:"PRIVATE PROVIDER MESSAGE"}});
+    await running;
+    const expected=adviceRequestFailure({status:status===200?0:status,code,
+      error:status?null:code==="timeout"?{name:"AbortError"}:new TypeError()});
+    assert.equal(expected.kind,kind);
+    const text=f.nodes.get("playerSyncInfo").textContent;
+    assert.equal(text,adviceRequestFailureMessage(expected,locale));
+    assert.ok(text?.length>0);assert.ok(!text.includes("PRIVATE PROVIDER MESSAGE"));
+    if(!["language"].includes(kind))assert.notEqual(text,adviceLanguageCopy(locale).failed);
+    assert.equal(f.writes,0);assert.equal(f.renders,0);assert.equal(f.ctx.playerAdvicePendingSignature,"");
+    assert.equal(f.nodes.get("playerAdviceBtn").disabled,false);
+    assert.equal(f.storage.values.size,1);assert.equal(f.storage.getItem("historic-plan"),"DO NOT CHANGE");
+    assert.equal(JSON.stringify(f.state),before);
+  }
+});
+await check("the real API still enforces authentication, PRO, consent and quota refusals without reading private profiles",async()=>{
+  for(const [status,code]of [[401,"AUTH_REQUIRED"],[403,"PRO_REQUIRED"],[428,"BETA_CONSENT_REQUIRED"],[429,"RATE_LIMITED"]]){
+    const state=stateFor(),before=JSON.stringify(state);let result,actual;
+    const handler=createAdviceHandler({authenticate:async()=>{throw Object.assign(new Error("DO NOT DISPLAY"),{status,code})}});
+    const res={status(n){actual=n;return this},json(body){result=body}};
+    await handler({method:"POST",body:{scope:"player",state,locale:"fr",squad_id:1}},res);
+    assert.equal(actual,status);assert.equal(result.error,code);assert.ok(!result.analysis);
+    assert.equal(JSON.stringify(state),before);
+  }
+});
 await check("actual language switch during a pending FR analysis discards it, with no automatic second call or save",async()=>{
   for(const target of ["en-GB","ja","fr-again"]){
     const f=uiFixture(),before=JSON.stringify(f.state),running=f.ctx.runPlayerAdvice();
     f.ctx.languageChoice=target==="fr-again"?"en-GB":target;f.ctx.applyLanguage();
     if(target==="fr-again"){f.ctx.languageChoice="fr";f.ctx.applyLanguage();}
     assert.equal(f.ctx.lang,target==="fr-again"?"fr":target);
+    assert.equal(f.nodes.get("playerSyncInfo").textContent,adviceLanguageCopy(f.ctx.lang).refresh);
     f.resolve({response:{ok:true},json:responseFor(f.state,"fr")});await running;
     assert.equal(f.requests,1);assert.equal(f.writes,0);assert.equal(f.renders,0);
+    assert.equal(f.nodes.get("playerSyncInfo").textContent,adviceLanguageCopy(f.ctx.lang).refresh);
     assert.equal(JSON.stringify(f.state),before);
   }
 });
@@ -231,3 +344,15 @@ await check("actual HQ31–35 panel localizes reference-only building labels in 
   }
 });
 console.log(`PASS ${checks} advice-language groups; synthetic API/UI/storage, no scans, billing, cloud writes or live accounts.`);
+if(process.argv.includes("--browser-fixtures")){
+  fs.mkdirSync("generated-artifacts/advice-language",{recursive:true});
+  for(const locale of ["fr","en-GB","ja","zh"]){
+    fs.writeFileSync(`generated-artifacts/advice-language/${locale}.json`,JSON.stringify({
+      state:stateFor(),reply:apiReplies.get(locale)
+    }));
+  }
+  fs.writeFileSync("generated-artifacts/advice-language/client-functions.js",
+    ["requestAdvice","resetPlayerAdviceButtons","invalidatePlayerAdvice","runPlayerAdvice","renderProPriority","applyLanguage"]
+      .map(source).join("\n"));
+  console.log("Wrote ignored synthetic browser fixtures (four locales); no production account or storage.");
+}

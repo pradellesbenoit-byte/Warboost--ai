@@ -1,5 +1,6 @@
 import {LANGUAGES,resolveLanguage,localeFor,dirFor,translator} from "./i18n.js";
 import {adviceLanguage,adviceLanguageCopy,adviceResponseLanguageMatches,adviceTextLanguageMatches,hqPrerequisiteLabel} from "./lib/advice-language.js";
+import {adviceRequestFailure,adviceRequestFailureMessage} from "./lib/advice-request.js";
 import {createAnalysisIndicator,analysisFailureMessage,beginLoadingButton} from "./lib/analysis-indicator.js";
 import {loadingTargetIds,requestLoadingTargetIds} from "./lib/loading-targets.js";
 import {accountSyncErrorKind,accountSyncView,publicAccountSyncKind,verifiedAccountStateReply,verifiedAccountWriteReply,createCloudOperations,transientCloudFailure,deviceCloudSaveMetadata,confirmedWriteReceipt,mergeDeviceCloudSaveMetadata,staleProfileRestore} from "./lib/account-sync-feedback.js";
@@ -1482,7 +1483,39 @@ function updateScanCaptureMode(){
     ?t("scan_formation_help"):t("scan_same_type_help")}
   updateScanSquadTarget();updateTechnologyScanPreview();
 }
-function applyLanguage(){const previous=lang;lang=resolveLanguage(languageChoice);locale=localeFor(lang);t=translator(lang);if(previous!==lang){invalidatePlayerAdvice({autoRefresh:false});for(const id of ["#playerAdviceBtn","#shopAdviceBtn"]){const button=$(id);if(button)delete button.dataset.playerAdviceIdleText;}}document.documentElement.lang=lang;document.documentElement.dir=dirFor(lang);renderAccountDeletionCopy(document,lang);$$('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});$$('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));$$('[data-i18n-alt]').forEach(el=>el.setAttribute('alt',t(el.dataset.i18nAlt)));$$('[data-i18n-placeholder]').forEach(el=>{const text=t(el.dataset.i18nPlaceholder);el.setAttribute('placeholder',text);if(el.isContentEditable)el.setAttribute('data-placeholder',text)});const sel=$("#languageSelect");if(sel){sel.innerHTML=LANGUAGES.map(([v,label])=>`<option value="${v}">${label}</option>`).join("");sel.value=languageChoice}renderScanTypeOptions();renderClock();render();renderAuth();renderBeta();renderPro();renderVoiceSettings();renderSupportAccess();renderSupportTickets();$("#proPriorityPanel")?.classList.add("hidden");$("#playerSyncInfo")?.classList.remove("hidden")}
+function applyLanguage(){
+  const previous=lang;lang=resolveLanguage(languageChoice);locale=localeFor(lang);t=translator(lang);
+  if(previous!==lang){
+    invalidatePlayerAdvice({autoRefresh:false});
+    for(const id of ["#playerAdviceBtn","#shopAdviceBtn"]){
+      const button=$(id);if(button)delete button.dataset.playerAdviceIdleText;
+    }
+  }
+  document.documentElement.lang=lang;document.documentElement.dir=dirFor(lang);
+  renderAccountDeletionCopy(document,lang);
+  $$('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});
+  $$('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));
+  $$('[data-i18n-alt]').forEach(el=>el.setAttribute('alt',t(el.dataset.i18nAlt)));
+  $$('[data-i18n-placeholder]').forEach(el=>{
+    const text=t(el.dataset.i18nPlaceholder);el.setAttribute('placeholder',text);
+    if(el.isContentEditable)el.setAttribute('data-placeholder',text);
+  });
+  const sel=$("#languageSelect");
+  if(sel){
+    sel.innerHTML=LANGUAGES.map(([v,label])=>`<option value="${v}">${label}</option>`).join("");
+    sel.value=languageChoice;
+  }
+  renderScanTypeOptions();renderClock();render();renderAuth();renderBeta();renderPro();
+  renderVoiceSettings();renderSupportAccess();renderSupportTickets();
+  $("#proPriorityPanel")?.classList.add("hidden");
+  const note=$("#playerSyncInfo");
+  if(note&&previous!==lang){
+    // The obsolete response is ignored; never leave its old-language pending
+    // text visible or start a second request. Regeneration stays voluntary.
+    note.className="notice";note.textContent=adviceLanguageCopy(lang).refresh;
+  }
+  note?.classList.remove("hidden");
+}
 function saveState(options={}){const renderUi=options?.renderUi!==false,signedInUserId=String(cloudSession?.user?.id||""),ownerId=String(state?.player_id||"");if(signedInUserId&&ownerId&&ownerId!==signedInUserId){if(hasMeaningfulCore(state))rememberAccountState(ownerId,state);const own=readAccountState(signedInUserId);state=hasMeaningfulCore(own)?hydrateCloudState(own,initialState(),signedInUserId):initialState();state.player_id=signedInUserId;state.sync={...state.sync,status:"waiting",last_error:"account_owner_mismatch",pending_cloud_save:false};if(renderUi)render();return false}if(signedInUserId&&!ownerId)state.player_id=signedInUserId;state=repairLegacySquadIdentity(state).state;state=backfillConfirmedHeroPowers(state).state;state.updated_at=new Date().toISOString();state.version=APP_VERSION;localStateRevision++;const localOk=safeLocalSet(STORE_KEY,JSON.stringify(state));if(!localOk)state.sync={...state.sync,status:"waiting",last_error:"local_storage_unavailable",pending_cloud_save:true};rememberLastGoodState(state,"save");if(signedInUserId&&String(state.player_id||"")===signedInUserId)rememberAccountState(signedInUserId,state);if(renderUi)render();if(options.cloudSave!==false&&!suppressPush&&hasMeaningfulCore(state))scheduleServerSave(localOk?350:0);return localOk}
 function scheduleServerSave(delay=350){cloudDirty=true;clearTimeout(pushTimer);pushTimer=setTimeout(()=>pushServerState(),Math.max(0,Number(delay)||0))}
 function scheduleCloudRetry(delay=8000){
@@ -2927,7 +2960,7 @@ function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
 
 function renderProPriority(analysis){
   if(!adviceLanguage(lang)||analysis?.locale&&adviceLanguage(analysis.locale)!==adviceLanguage(lang)||
-    !adviceTextLanguageMatches({priorities:analysis?.global_diagnostic?.priorities},lang)){
+    !adviceResponseLanguageMatches({locale:analysis?.locale,analysis},lang,state)){
     $("#proPriorityPanel")?.classList.add("hidden");
     renderPlayerUpgradePlan();return;
   }
@@ -4832,7 +4865,11 @@ async function requestAdvice(scope,stateForRequest=state,requestLocale=lang){
   try{
     const {response:r,json:j}=await fetchJsonBounded("/api/advice",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify({scope,state:stateForRequest,locale:requestLocale,squad_id:scope==="player"?(stateForRequest.diagnostic_squad_id||1):undefined})},25000);
     if(r.ok&&(scope!=="player"||requestLocale===lang&&adviceResponseLanguageMatches(j,requestLocale,stateForRequest)))return j;
-  }catch{}
+    if(scope==="player")return {ok:false,failure:r.ok?
+      {kind:j?.analysis?"language":"invalid",status:0}:adviceRequestFailure({status:r.status,code:j?.error})};
+  }catch(error){
+    if(scope==="player")return {ok:false,failure:adviceRequestFailure({error})};
+  }
   finally{finishAnalysis()}
   return null;
 }
@@ -4900,7 +4937,7 @@ async function runPlayerAdvice(scrollShop=false){
       String(cloudSession?.user?.id||"")!==owner||String(state?.player_id||"")!==owner)return;
     if(signature!==playerAdviceInputSignature(state)){
       playerAdvicePendingSignature="";
-      invalidatePlayerAdvice({autoRefresh:true});
+      invalidatePlayerAdvice({autoRefresh:false});
       return;
     }
     if(response?.analysis){
@@ -4919,10 +4956,10 @@ async function runPlayerAdvice(scrollShop=false){
         if(writePlayerUpgradePlan(localStorage,owner,selected,plan))playerUpgradeDisclosure.openResult();
         else if(note)note.textContent=adviceLanguageCopy(requestLocale).saveFailed;
       }
-      else if(note)note.textContent=adviceLanguageCopy(requestLocale).failed;
+      else if(note)note.textContent=adviceRequestFailureMessage({kind:"invalid"},requestLocale);
       renderPlayerUpgradePlan();
       if(scrollShop)setTimeout(()=>$("#proShopList")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
-    }else if(note)note.textContent=adviceLanguageCopy(requestLocale).failed;
+    }else if(note){note.className="notice warn";note.textContent=adviceRequestFailureMessage(response?.failure,requestLocale)}
   }finally{
     if(generation===playerAdviceGeneration){
       playerAdvicePendingSignature="";
