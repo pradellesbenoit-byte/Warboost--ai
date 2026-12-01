@@ -4158,7 +4158,7 @@ function openDrawer(name){
   if(betaPrivateDataVisible()&&name==="qg35Coach")safeRenderStep("QG35_COACH_OPEN",renderEndgameCoachDrawer);
   if(name==="player"||name==="alliance")setTimeout(()=>speakGreeting(name),80)
 }
-function closeDrawers({preserveReturn=false}={}){unmountAuthControls();closeAlliancePlayerProfile();closeAllianceEventDetail();$("#backdrop").classList.remove("open");$$('.drawer').forEach(d=>{d.classList.remove("open");d.setAttribute("aria-hidden","true")});analysisIndicator.refresh();idleHome?.acknowledgeClosed();if(!preserveReturn)returnViewController?.remember(null)}
+function closeDrawers({preserveReturn=false}={}){ownerStatisticsMenu?.closePanel();unmountAuthControls();closeAlliancePlayerProfile();closeAllianceEventDetail();$("#backdrop").classList.remove("open");$$('.drawer').forEach(d=>{d.classList.remove("open");d.setAttribute("aria-hidden","true")});analysisIndicator.refresh();idleHome?.acknowledgeClosed();if(!preserveReturn)returnViewController?.remember(null)}
 
 $$('[data-open]').forEach(b=>b.addEventListener("click",()=>{if(!requireBetaAccess()||!requireBetaConsent())return;openDrawer(b.dataset.open)}));$("#homeProBtn")?.addEventListener("click",()=>{openDrawer("account");setTimeout(()=>$("#proSection")?.scrollIntoView({behavior:"smooth",block:"start"}),140)});$$('[data-close]').forEach(b=>b.addEventListener("click",closeDrawers));$("#backdrop").addEventListener("click",closeDrawers);$("#accountBtn").addEventListener("click",()=>openDrawer("account"));$("#adviceAction").addEventListener("click",()=>{if(state.player.name&&(!requireBetaAccess()||!requireBetaConsent()))return;if(playerNeedsOnboarding()&&betaPrivateDataVisible()){const next=playerOnboardingStatus().next_type||"profile";return openQuickScan(next)}openDrawer(state.player.name?"player":"account")});$("#languageSelect").addEventListener("change",e=>{languageChoice=e.target.value;safeLocalSet(LANG_KEY,languageChoice);applyLanguage()});
 $("#qg35CoachCard")?.addEventListener("click",event=>{const card=event.currentTarget;if(card?.disabled||!betaPrivateDataVisible())return;if(!requireBetaAccess()||!requireBetaConsent())return;openDrawer("qg35Coach")});
@@ -5816,7 +5816,7 @@ idleLifecycle=createIdleLifecycle({
   isOperationPending:()=>Boolean(activeLoadingOperations||accountSaveBusy||proActionBusy||
     playerAdvicePendingSignature||supportBusy||squadReviewPending||rosterImportInFlight),
   isDraftPending:()=>Boolean(idleHome?.hasDraft()),
-  onSuspend:()=>{stopForegroundRefreshes();loadingScreen?.show("resume","cloud")},
+  onSuspend:()=>{ownerStatisticsMenu?.closePanel();stopForegroundRefreshes();loadingScreen?.show("resume","cloud")},
   onBackground:()=>stopForegroundRefreshes(),
   onResume:({reason})=>performIdleResume(reason),
   onRecentReturn:({reason})=>{if(idleHome?.hasDraft())return;startForegroundRefreshes();queueCriticalUiRepaint();void reconcileAuthenticatedRuntime(reason)}

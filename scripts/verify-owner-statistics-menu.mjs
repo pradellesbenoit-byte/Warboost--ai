@@ -43,7 +43,9 @@ await test('owner: no flash before server proof, same-origin mobile link and all
   const before = JSON.stringify(f.state);
   const pending = f.controller.update(); assert.equal(f.host.children.length, 0);
   resolve(response(200, {ok:true,owner_verified:true})); await pending;
-  assert.equal(f.host.children[0].href, '/admin-analytics.html');
+  assert.equal(f.host.children[0].href, undefined);
+  assert.equal(f.host.children[0].type, 'button');
+  assert.equal(f.host.children[0].attrs['aria-haspopup'], 'dialog');
   assert.match(f.host.children[0].style.cssText, /min-height:44px/);
   const locales = LANGUAGES.map(([code]) => code).filter(code => code !== 'auto');
   assert.equal(locales.length, 23);

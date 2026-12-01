@@ -414,7 +414,7 @@ for(const mode of ["valid","draft","offline","expired"]){
   if(mode==="offline"){assert.equal(result.ok,false);assert.equal(reconciles,0);assert.equal(stage,"offline");assert.equal(hidden,0)}
   if(mode==="expired"){assert.equal(result.reauthRequired,true);assert.equal(reconciles,0);assert.equal(stage,"expired");assert.equal(applied,1)}
 }
-assert.match(app,/onSuspend:\(\)=>\{stopForegroundRefreshes\(\);loadingScreen\?\.show\("resume","cloud"\)\}/);
+assert.match(app,/onSuspend:\(\)=>\{[^\n]*stopForegroundRefreshes\(\);loadingScreen\?\.show\("resume","cloud"\)\}/);
 assert.match(app,/onResume:\(\{reason\}\)=>performIdleResume\(reason\)/);
 assert.match(app,/runAuthenticatedIdleResume\(\{[\s\S]*reconcileAuthenticatedRuntime\(\.\.\.args\)/);
 assert.match(app,/event==="TOKEN_REFRESHED"&&session/);

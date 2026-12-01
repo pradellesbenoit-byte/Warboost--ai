@@ -87,7 +87,7 @@ function fixture(){
   const context=vm.createContext({
     lang:"fr",state:structuredClone(profile),cloudSession:{user:{id:owner},access_token:"fixture-only"},
     betaState:{allowed:true},proState:{active:true},
-    activeLoadingOperations:0,idleLifecycle:null,idleHome:null,analysisIndicator:{begin:()=>()=>{},cancel(){},refresh(){}},
+    activeLoadingOperations:0,idleLifecycle:null,idleHome:null,ownerStatisticsMenu:null,analysisIndicator:{begin:()=>()=>{},cancel(){},refresh(){}},
     scanInputRevision:5,scanFileSelectionRevision:9,pendingScanReview:{patch:{unconfirmed:true}},
     pendingScanRestoreInFlight:Promise.resolve(),pendingScanRestoreOwner:owner,
     scanImageData:image,scanImageDataList:[image],scanImageName:"1000024350.png",
