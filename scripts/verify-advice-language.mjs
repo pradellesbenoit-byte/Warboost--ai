@@ -23,6 +23,7 @@ import {verifyLocalizedManifest} from "../lib/localized-message.js";
 import {renderKnowledgeGuidance} from "../lib/knowledge-guidance-ui.js";
 import {buildKnowledgeGuidance,presentKnowledgeGuidance} from "../lib/knowledge-guidance.js";
 import {createLocalizedMessages} from "../lib/localized-message.js";
+import {adviceVariants} from "./fixtures/advice-variants.mjs";
 
 const app=fs.readFileSync("app.js","utf8"),api=fs.readFileSync("api/advice.js","utf8"),now=new Date().toISOString();
 const names=["Carlie","Lucius","Morrison","DVA","Skyler"];
@@ -190,8 +191,8 @@ await check("actual plan DOM renderer offers a localized AI-only refresh, never 
   }
   assert.deepEqual([...storage.values.entries()],original);assert.equal(JSON.stringify(state),before);
 });
-function uiFixture(selected=1,activeLocale="fr"){
-  const state=stateFor(),storage=memory();state.diagnostic_squad_id=selected;let resolve,requests=0,writes=0,renders=0;
+function uiFixture(selected=1,activeLocale="fr",inputState=null){
+  const state=inputState?structuredClone(inputState):stateFor(),storage=memory();state.diagnostic_squad_id=selected;let resolve,requests=0,writes=0,renders=0;
   const deferred=new Promise(r=>{resolve=r;}),nodes=new Map();
   const node=(text="")=>({textContent:text,dataset:{},disabled:false,innerHTML:"",
     classList:{add(){},remove(){},contains(){return false;}},setAttribute(){}});
@@ -215,6 +216,35 @@ function uiFixture(selected=1,activeLocale="fr"){
   vm.createContext(ctx);vm.runInContext(["requestAdvice","resetPlayerAdviceButtons","invalidatePlayerAdvice","runPlayerAdvice","applyLanguage"].map(source).join("\n"),ctx);
   return {ctx,state,storage,nodes,resolve,get requests(){return requests;},get writes(){return writes;},get renders(){return renders;}};
 }
+await check("varied VS, season, Drone, gear and shop responses pass the actual client request/save pipeline without rescanning",async()=>{
+  let passed=0;
+  for(const locale of ["fr","ja","zh","es","de","ar","en-GB"]){
+    for(const {id,state}of adviceVariants().filter(row=>[
+      "vs-trend","season7-active","drone-top","gear-top","shop-observed","season-ended"
+    ].includes(row.id))){
+      let result,status;
+      const res={status:n=>{status=n;return res;},json:value=>{result=JSON.parse(JSON.stringify(value));}};
+      await createAdviceHandler({authenticate:async()=>({user:{id:state.player_id}})})
+        ({method:"POST",body:{scope:"player",state,locale,squad_id:1}},res);
+      assert.equal(status,200,`${locale}:${id}`);
+      const f=uiFixture(1,locale,state),before=JSON.stringify(f.state);
+      const old=makePlayerUpgradePlan({analysis:analysisFor(f.state,"fr"),state:f.state,
+        ownerId:f.state.player_id,locale:"fr"});
+      assert.ok(old);writePlayerUpgradePlan(f.storage,f.state.player_id,1,old);
+      const running=f.ctx.runPlayerAdvice();
+      assert.equal(f.nodes.get("playerAdviceBtn").disabled,true);
+      f.resolve({response:{ok:true,status:200},json:result});await running;
+      assert.equal(f.requests,1);assert.equal(f.writes,1);
+      const saved=readPlayerUpgradePlan(f.storage,f.state.player_id,1);
+      assert.equal(saved.locale,locale);
+      assert.equal(f.nodes.get("playerAdviceBtn").disabled,false);
+      assert.equal(JSON.stringify(f.state),before);
+      assert.ok([...f.storage.values.keys()].some(key=>key.includes(":language-archive:")));
+      passed++;
+    }
+  }
+  assert.equal(passed,42);
+});
 await check("button pipeline saves real API responses once in every locale, preserves historic plans/scans and selected squads",async()=>{
   for(const [locale,reply]of apiReplies){
     const f=uiFixture(1,locale),old=makePlayerUpgradePlan({analysis:analysisFor(f.state,"fr"),

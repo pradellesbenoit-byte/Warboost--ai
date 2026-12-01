@@ -144,7 +144,8 @@ test("Siege to Seize is a display-only French label and remains English for Engl
   assert.equal(technologyBranchDisplayName(advice.main.key,advice.main.name,"fr"),"Siège et conquête");
   assert.equal(technologyBranchDisplayName(advice.main.key,advice.main.name,"en-US"),"Siege to Seize");
   assert.equal(technologyBranchDisplayName(advice.main.key,"Assiéger pour Saisir","en-GB"),"Siege to Seize");
-  assert.equal(technologyBranchDisplayName(advice.main.key,"Assiéger pour Saisir","es"),"Assiéger pour Saisir","other supported language output is preserved");
+  assert.equal(technologyBranchDisplayName(advice.main.key,"Assiéger pour Saisir","es"),"Asedio para capturar",
+    "a historical French source label uses the existing Spanish translation");
   assert.equal(localizeTechnologyAdviceText("Avancer Siege to Seize","fr"),"Avancer Siège et conquête");
   assert.equal(localizeTechnologyAdviceText("Advance Siège et conquête","en-US"),"Advance Siege to Seize");
   assert.equal(localizeTechnologyAdviceText("Siege to Seize","es"),"Siege to Seize");
@@ -155,7 +156,7 @@ test("Siege to Seize is a display-only French label and remains English for Engl
   const opportunity=locale=>technologyOpportunity(state,buildAdaptiveContext(state,{locale}));
   assert.equal(opportunity("fr").label,"Siège et conquête","server-generated recommendation copy receives the French display label");
   assert.equal(opportunity("en-US").label,"Siege to Seize");
-  assert.equal(opportunity("es").label,"Siege to Seize","other locales keep their existing label");
+  assert.equal(opportunity("es").label,"Asedio para capturar","Spanish opportunities use the existing native display label");
 });
 
 test("season progression and Oil Era availability change the ranked branch",()=>{

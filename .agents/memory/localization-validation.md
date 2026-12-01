@@ -62,3 +62,9 @@ Exercise the complete advice handler and retain provenance through rendering, no
 **Why:** Tests with empty knowledge/rules stubs passed while real reference metadata and machine identifiers caused every production locale to be rejected. A separate renderer discarded the manifest before validating it, hiding otherwise valid non-French/non-English results.
 
 **How to apply:** Keep closed machine codes and original reference labels explicitly distinct from translated prose; reject unexpected code values instead of exempting arbitrary text. Replay the complete serialized analysis manifest, including shop/HQ/knowledge, and test the actual renderer with that same proof. Use synthetic authentication and real local reference modules, not customer profiles or live paid calls. Report transport/auth/quota failures separately from language failures.
+
+Vary the gameplay context, not only the requested locale, when validating PRO advice.
+
+**Why:** A uniform aircraft fixture passed every locale while a VS duration built with a literal `h` passed French but failed Japanese/Chinese. Old freshness labels, partial shop fields, top-ranked Drone/equipment and seasonal identities exposed other input-dependent rejections.
+
+**How to apply:** Pair the same varied synthetic inputs across locales through the full handler, rendering and plan storage. Numeric units need replayable localized formatting; original OCR labels stay evidence, not trusted translated prose. Register localized joins explicitly and never rely on a request-local name whitelist that the client cannot replay. A synthetic reproduction is not proof of the exact private account's trigger.

@@ -4,6 +4,7 @@ import ADVICE_POLICY_COPY from "./lib/advice-policy-copy.js";
 import {PLAYER_ADVICE_CORE_TRANSLATIONS,PLAYER_ADVICE_CORE_INVARIANTS} from "./lib/player-advice-core-translations.js";
 import {API_COPY_TRANSLATIONS,API_COPY_INVARIANTS} from "./lib/api-copy.js";
 import {FRESHNESS_COPY} from "./lib/freshness-copy.js";
+import {GEAR_ROLE_TRANSLATIONS} from "./lib/ai-advice-reliability.js";
 import {PUBLIC_UI_COPY_DATA} from "./lib/public-ui-copy-data.js";
 const PUBLIC_RULE_COPY=Object.fromEntries(Object.entries(PUBLIC_UI_COPY_DATA).map(([code,copy])=>
   [code,{...Object.fromEntries(Object.entries(copy).filter(([key])=>key.startsWith("rules."))
@@ -516,7 +517,7 @@ export function translationCatalogue(code){
   if(!Object.hasOwn(packs,code))return null;
   return {...EN,...BETA_INVITATION_COPY["en-GB"],...packs[code],
     ...BETA_INVITATION_COPY[code],...COMPLETED_LOCALES[code],...INTERNATIONAL_COPY[code],
-    ...PLAYER_ADVICE_CORE_TRANSLATIONS[code],...API_COPY_TRANSLATIONS[code],...FRESHNESS_COPY[code],...SEASON7_DOMAIN_COPY[code],...PUBLIC_RULE_COPY[code]};
+    ...PLAYER_ADVICE_CORE_TRANSLATIONS[code],...API_COPY_TRANSLATIONS[code],...FRESHNESS_COPY[code],...SEASON7_DOMAIN_COPY[code],...PUBLIC_RULE_COPY[code],...GEAR_ROLE_TRANSLATIONS[code]};
 }
 export function canonicalLanguage(value){
   const normalized=String(value||"").trim().replaceAll("_","-").toLowerCase();
@@ -529,10 +530,10 @@ export function canonicalLanguage(value){
 export function translationEntry(locale,key){
   const code=canonicalLanguage(locale);
   if(!code)return {locale:null,key,status:"missing",text:null};
-  const selected=PUBLIC_RULE_COPY[code]?.[key]??SEASON7_DOMAIN_COPY[code]?.[key]??FRESHNESS_COPY[code]?.[key]??API_COPY_TRANSLATIONS[code]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS[code]?.[key]??INTERNATIONAL_COPY[code]?.[key]??COMPLETED_LOCALES[code]?.[key]??
+  const selected=GEAR_ROLE_TRANSLATIONS[code]?.[key]??PUBLIC_RULE_COPY[code]?.[key]??SEASON7_DOMAIN_COPY[code]?.[key]??FRESHNESS_COPY[code]?.[key]??API_COPY_TRANSLATIONS[code]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS[code]?.[key]??INTERNATIONAL_COPY[code]?.[key]??COMPLETED_LOCALES[code]?.[key]??
     BETA_INVITATION_COPY[code]?.[key]??packs[code]?.[key]??(code.startsWith("en")?EN[key]:undefined);
   if(typeof selected!=="string")return {locale:code,key,status:"missing",text:null};
-  const baseline=PUBLIC_RULE_COPY["en-GB"]?.[key]??SEASON7_DOMAIN_COPY["en-GB"]?.[key]??FRESHNESS_COPY["en-GB"]?.[key]??API_COPY_TRANSLATIONS["en-GB"]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS["en-GB"]?.[key]??COMPLETED_LOCALES["en-GB"]?.[key]??BETA_INVITATION_COPY["en-GB"]?.[key]??packs["en-GB"]?.[key]??EN[key];
+  const baseline=GEAR_ROLE_TRANSLATIONS["en-GB"]?.[key]??PUBLIC_RULE_COPY["en-GB"]?.[key]??SEASON7_DOMAIN_COPY["en-GB"]?.[key]??FRESHNESS_COPY["en-GB"]?.[key]??API_COPY_TRANSLATIONS["en-GB"]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS["en-GB"]?.[key]??COMPLETED_LOCALES["en-GB"]?.[key]??BETA_INVITATION_COPY["en-GB"]?.[key]??packs["en-GB"]?.[key]??EN[key];
   const invariant=INTERNATIONAL_INVARIANTS[code]?.includes(key)===true||PLAYER_ADVICE_CORE_INVARIANTS[code]?.includes(key)===true||
     API_COPY_INVARIANTS[code]?.includes(key)===true||SEASON7_DOMAIN_INVARIANTS[code]?.includes(key)===true;
   const unverified=!code.startsWith("en")&&selected===baseline&&!invariant;

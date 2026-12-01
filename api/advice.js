@@ -1,4 +1,5 @@
 import {buildHqProgressionIntel} from "../lib/hq-progression-reference.js";
+import {translationCatalogue} from "../i18n.js";
 import {adviceLanguage,adviceLanguageCopy,adviceResponseLanguageMatches,SUPPORTED_ADVICE_LOCALES} from "../lib/advice-language.js";
 import {buildTechnologyAdvice} from "../lib/technology-advisor.js";
 import {technologyBranchDisplayName} from "../lib/technology-display.js";
@@ -221,7 +222,11 @@ export function buildScopedPlayerAdviceState(input={},requested=1,ownerId=null){
 }
 function squadReviewCopy(lang){
   const fr=lang==="fr";
-  return apiSupplement("site_0");
+  const copy=apiSupplement("site_0");
+  // Review context is built before the request's copy scope exists. Rebuild
+  // its freshness label from numeric evidence, never reuse its English prose.
+  return {...copy,stale:f=>copy.stale(f?{...f,label:adviceCopyScope().messages.text("freshness_copy_stale",
+    {count:f.age_days})}:f)};
 }
 function squadDetailsForNotice(heroes,state,lang){
   const copy=squadReviewCopy(lang),missing=[],aged=[],undated=[];
@@ -715,15 +720,31 @@ function buildPlayerAnalysis(state,locale,reviewOverride=null){
       const lv=num(h.level);if(lv!==null&&levelTarget!==null&&levelTarget-lv>=3){const gap=levelTarget-lv,impact=Math.min(92,(67+gap*2.2)*importance),cost=.72+gap/18;candidates.push(candidate("level",p.titles.level,p.level(hn,gap,levelTarget),p.actionLevel(hn),p.freeLevel,p.paidLevel,hn,impact,cost,state,lang,{hero:hn,current:lv,current_label:`Lv.${lv}`,next_target:`Lv.${levelTarget}`,source_updated_at:fieldUpdatedAt(h,"level")}));}
       const st=num(h.stars);if(st!==null&&st<5){const gap=Math.max(.1,Math.round((5-st)*10)/10),gate=awEligible?8:0,impact=Math.min(99,(82+gap*5+gate)*importance),cost=.9+gap*.42,reason=p.stars(hn,gap)+(awEligible?` ${awTx.gateStars(hn)}`:"");candidates.push(candidate("stars",p.titles.stars,reason,p.actionStars(hn),p.freeHero,p.paidHero,hn,impact,cost,state,lang,{hero:hn,current:st,current_label:`${st}★`,next_target:`${Math.min(5,Math.ceil((st+.1)*2)/2)}★`,awakening_gate:awEligible,source_updated_at:fieldUpdatedAt(h,"stars")}));}
       const ex=metric(h.exclusive),exTarget=nextKnownExBreakpoint(ex);if(ex!==null&&exTarget!==null){const raw=exPriorityScore(hn,squadType,ex,exTarget),gap=exTarget-ex,gate=awEligible&&ex<20&&exTarget===20?11:0,impact=Math.min(99,(64+raw*.28+gate)*importance),cost=.75+gap/12,reason=exReason(locale,hn,ex,exTarget)+(gate?` ${awTx.gateEx(hn)}`:"");candidates.push(candidate("exclusive",p.titles.exclusive,reason,p.actionExclusive(hn),p.freeExclusive,p.paidExclusive,hn,impact,cost,state,lang,{hero:hn,current:ex,current_label:`EX${ex}`,next_target:`EX${exTarget}`,breakpoint:exTarget,awakening_gate:gate>0,source_updated_at:exclusiveFieldUpdatedAt(state,hn,h)}));}
-      if(awEligible&&st!==null&&st>=5&&ex!==null&&ex>=20){const awScore=awakeningDecisionScore({hero:h,weapons:weaponList,season:state?.season||{},mainType:squadType,formationBonus,importance}),shards=awReady?.awakening?.named_shards,reason=(shards===null?awTx.unknown(hn):shards>=50||awReady?.unlock_confirmed?awTx.ready(hn):awTx.shards(hn,shards))+` ${formationBonus>=20?awTx.mono(formationBonus):(!measuredHybrid&&formationBonus<20?awTx.hybrid:"")}`,cost=awReady?.unlock_confirmed?.82:shards===null?1.20:shards>=50?1.0:1.35;candidates.push(candidate("awakening",awTx.title,reason,awTx.action(hn),awTx.free,awTx.paid,hn,Math.max(58,awScore||58),cost,state,lang,{hero:hn,current:awReady?.awakening?.stars,current_label:awReady?.unlock_confirmed?(awReady?.awakening?.stars!==null?`Awakening ${awReady.awakening.stars}★`:awTx.title):"Awakening locked/unknown",next_target:awReady?.unlock_confirmed?"Next Awakening step":"Awakening unlock",named_shards:shards,fragment_cost_known:shards!==null,source_updated_at:latestIso(progressionByHero(hn)?.updated_at,weaponByHero(hn)?.updated_at,main.s.updated_at)}));}
+      if(awEligible&&st!==null&&st>=5&&ex!==null&&ex>=20){
+        const awScore=awakeningDecisionScore({hero:h,weapons:weaponList,season:state?.season||{},mainType:squadType,formationBonus,importance}),
+          shards=awReady?.awakening?.named_shards,
+          reason=(shards===null?awTx.unknown(hn):shards>=50||awReady?.unlock_confirmed?awTx.ready(hn):awTx.shards(hn,shards))+
+            ` ${formationBonus>=20?awTx.mono(formationBonus):(!measuredHybrid&&formationBonus<20?awTx.hybrid:"")}`,
+          cost=awReady?.unlock_confirmed?.82:shards===null?1.20:shards>=50?1.0:1.35,
+          messages=copyScope.messages,
+          currentLabel=awReady?.unlock_confirmed
+            ?messages.join([awTx.title,...(awReady?.awakening?.stars!=null?[`${awReady.awakening.stars}★`]:[])])
+            :messages.join([awTx.title,messages.text("scan_review_label_unknown")]," · "),
+          nextTarget=awReady?.unlock_confirmed?awTx.title:
+            messages.join([awTx.title,messages.text("scan_review_label_unlocked")]," · ");
+        candidates.push(candidate("awakening",awTx.title,reason,awTx.action(hn),awTx.free,awTx.paid,hn,
+          Math.max(58,awScore||58),cost,state,lang,{hero:hn,current:awReady?.awakening?.stars,
+            current_label:currentLabel,next_target:nextTarget,named_shards:shards,
+            fragment_cost_known:shards!==null,source_updated_at:latestIso(progressionByHero(hn)?.updated_at,weaponByHero(hn)?.updated_at,main.s.updated_at)}));
+      }
       const gr=gearMetric(h.gear);if(gr!==null&&gearTarget!==null&&gearTarget-gr>=3){
-        const gap=gearTarget-gr,roleGear=roleAwareGearAdvice(h,lang);
+        const gap=gearTarget-gr,roleGear=roleAwareGearAdvice(h,lang,{messages:copyScope.messages});
         // A relative numeric gap is not an exact item-level ROI or proof that every gear should be equal.
         // Role-dependent next action remains conditional on the equipment screen and real resource cost.
         const impact=Math.min(94,(65+gap*1.7)*importance)*(roleGear.role?1:0.9),cost=.68+gap/16;
         candidates.push(candidate("gear",p.titles.gear,`${p.gear(hn,Math.round(gap*10)/10,gearTarget)} ${roleGear.reason}`,
           roleGear.action,p.freeGear,p.paidGear,hn,impact,cost,state,lang,
-          {hero:hn,current:gr,current_label:`Nv.${gr}`,next_target:`Nv.${gearTarget}`,
+          {hero:hn,current:gr,current_label:`Lv.${gr}`,next_target:`Lv.${gearTarget}`,
            combat_role:roleGear.role,role_focus:roleGear.focus,gain_confirmed:false,cost_confirmed:false,
            source_updated_at:fieldUpdatedAt(h,"gear")}));
       }
@@ -1212,9 +1233,10 @@ function observedOfferDecision(offer,{source,fresh,budget,paidGuard,score,locale
   if(fresh?.status!=="fresh")return {key:"refresh",label:refreshBeforePaidText(locale),reason:fresh?.label||""};
   if(paidGuard?.real_money&&!paidGuard.strong_recommendation_allowed)return {key:"verify_paid",label:verify,reason:paidGuard.label};
   const missing=[];
-  if(num(offer?._price??offer?.price)===null)missing.push(fr?"prix":"price");
+  if(num(offer?._price??offer?.price)===null)missing.push(adviceCopyScope().messages.text("scan_review_label_price"));
   if(!cleanName(offer?._currency||offer?.currency)||offer?._currency_normalized===true||
-    num(offer?._currency_confidence)!==null&&num(offer?._currency_confidence)<.65)missing.push(fr?"monnaie":"currency");
+    num(offer?._currency_confidence)!==null&&num(offer?._currency_confidence)<.65)
+    missing.push(adviceCopyScope().messages.text("scan_review_label_currency"));
   if(!offerQuantityKnown(offer))missing.push(apiInline("site_19"));
   if(offerStockState(offer)==="unknown")missing.push(apiInline("site_20"));
   const type=purchaseType(offer?._currency||offer?.currency||budget?.currency);
@@ -1592,12 +1614,13 @@ const VS_DAILY_PLAN={
 };
 function vsDailyPlan(locale,day,pack){const base=apiCopy("VS_DAILY_PLAN",locale);return base?.[day]||{today:pack.days[day]||pack.hold,keep:pack.hold,avoid:apiInline("site_38")}}
 function vsFmtScore(v,locale){const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat(locale||"en",{maximumFractionDigits:0}).format(n):"—"}
-function vsFmtCompact(v,locale){const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat(locale||"en",{notation:"compact",maximumFractionDigits:1}).format(n):"—"}
+function vsFmtCompact(v,locale){const n=Number(v);return Number.isFinite(n)?
+  {type:"number",value:n,options:{notation:"compact",maximumFractionDigits:1}}:"—"}
 function vsLiveCopy(locale){
   const lang=localePack(locale),fr=lang==="fr";
   return apiSupplement("site_9");
 }
-function vsFmtDuration(seconds){const n=Number(seconds);if(!Number.isFinite(n)||n<0)return "—";const h=Math.floor(n/3600),m=Math.floor((n%3600)/60);return `${h}h ${String(m).padStart(2,"0")}`}
+function vsFmtDuration(seconds){const n=Number(seconds);return Number.isFinite(n)&&n>=0?{type:"duration",seconds:n}:"—"}
 
 function buildVsAdviceCore(state,locale,opts={}){
   const v=state?.vs||{},pack=contextPack(locale).vs,day=Number(v.day),freshness=freshnessInfo(v.updated_at||null,"vs",locale),liveCopy=vsLiveCopy(locale);
@@ -1611,15 +1634,22 @@ function buildVsAdviceCore(state,locale,opts={}){
   let situationText=decisionEngine.stale?(apiInline("site_39")):liveCopy.situation.unknown();
   if(liveKnown){const gap=vsFmtScore(Math.abs(sit.gap),locale),share=Math.round(sit.our_share??0);situationText=(liveCopy.situation[sit.status]||liveCopy.situation.unknown)(gap,share)}
   let decisionText=decisionEngine.stale?(apiInline("site_40")):(liveCopy.action[decisionEngine.decision]||liveCopy.action.scan);
-  const remain=num(v.time_remaining_seconds),activeTrend=(decisionEngine.ended||decisionEngine.stale)?null:trend;if(!decisionEngine.ended&&!decisionEngine.stale&&remain!==null&&remain>0&&remain<=7200)decisionText=`${decisionText} ${liveCopy.late}`;
+  const remain=num(v.time_remaining_seconds),activeTrend=(decisionEngine.ended||decisionEngine.stale)?null:trend;if(!decisionEngine.ended&&!decisionEngine.stale&&remain!==null&&remain>0&&remain<=7200)decisionText=apiJoin([decisionText,liveCopy.late]);
   let trendText="";if(activeTrend){const mins=Math.max(1,Math.round(activeTrend.elapsed_seconds/60)),a=vsFmtCompact(activeTrend.our_gain,locale),b=vsFmtCompact(activeTrend.their_gain,locale);trendText=activeTrend.momentum==="theirs"?liveCopy.trendO(a,b,mins):liveCopy.trendU(a,b,mins)}else if(liveKnown&&!decisionEngine.ended)trendText=liveCopy.needSecond;
-  let riskText="";if(Number.isFinite(Number(decisionEngine.eta_seconds))){const eta=vsFmtDuration(decisionEngine.eta_seconds),before=remain!==null&&decisionEngine.eta_seconds<=remain;riskText=decisionEngine.eta_kind==="opponent_catchup"?liveCopy.etaOpponent(eta,before):liveCopy.etaUs(eta,before)}
+  let riskText="";if(decisionEngine.eta_seconds!==null&&Number.isFinite(Number(decisionEngine.eta_seconds))){const eta=vsFmtDuration(decisionEngine.eta_seconds),before=remain!==null&&decisionEngine.eta_seconds<=remain;riskText=decisionEngine.eta_kind==="opponent_catchup"?liveCopy.etaOpponent(eta,before):liveCopy.etaUs(eta,before)}
   const personalText=personal.score!==null?liveCopy.visibleContribution(vsFmtScore(personal.score,locale)):"",todayText=decisionEngine.stale?(apiInline("site_41")):(decisionEngine.ended?(apiInline("site_42")):daily.today),keepText=decisionEngine.stale?(apiInline("site_43")):(decisionEngine.ended?(apiInline("site_44")):daily.keep),avoidText=decisionEngine.stale?(apiInline("site_45")):(decisionEngine.ended?(apiInline("site_46")):daily.avoid);
-  const lines=[`${apiInline("site_47")} : ${liveCopy.decision[decisionEngine.decision]||liveCopy.decision.scan}`,`${apiInline("site_48")} : ${liveCopy.urgency[decisionEngine.urgency]||liveCopy.urgency.unknown}`,`${apiInline("site_49")} : ${situationText}`,v.theme?`${apiInline("site_50")} : ${v.theme}`:"",`${apiInline("site_51")} : ${todayText}`,`${apiInline("site_52")} : ${decisionText}`,trendText?`${apiInline("site_53")} : ${trendText}`:"",riskText?`${apiInline("site_54")} : ${riskText}`:"",`${apiInline("site_55")} : ${keepText}`,`${apiInline("site_56")} : ${avoidText}`,personalText?`${apiInline("site_57")} : ${personalText}`:"",Array.isArray(v.leaderboard)&&v.leaderboard.length?liveCopy.rankingGuard:""].filter(Boolean);
+  const line=(site,value)=>apiJoin([apiInline(site),value]," : ");
+  const lines=[line("site_47",liveCopy.decision[decisionEngine.decision]||liveCopy.decision.scan),
+    line("site_48",liveCopy.urgency[decisionEngine.urgency]||liveCopy.urgency.unknown),
+    line("site_49",situationText),v.theme?line("site_50",pack.days[day]):"",
+    line("site_51",todayText),line("site_52",decisionText),
+    trendText?line("site_53",trendText):"",riskText?line("site_54",riskText):"",
+    line("site_55",keepText),line("site_56",avoidText),personalText?line("site_57",personalText):"",
+    Array.isArray(v.leaderboard)&&v.leaderboard.length?liveCopy.rankingGuard:""].filter(Boolean);
   let confidence=45+(v.opponent?10:0)+(liveKnown?18:0)+(v.theme?6:0)+(activeTrend?8:0)+(state?.updated_at||state?.sync?.last_sync?7:0);confidence=Math.max(25,Math.min(decisionEngine.stale?49:94,confidence-(freshness?.confidence_penalty||0)));
   const priorities=[{rank:1,kind:"today",label:apiInline("site_58"),text:todayText},{rank:2,kind:"keep",label:apiInline("site_59"),text:keepText},{rank:3,kind:"avoid",label:apiInline("site_60"),text:avoidText}];
   const decision_priority={rank:1,kind:"decision",label:apiInline("site_61"),text:decisionText,rescan_minutes:decisionEngine.rescan_minutes};
-  return {advice:lines.join("\n"),confidence,priorities,decision_priority,live_decision:{situation:situationText,decision:liveCopy.decision[decisionEngine.decision]||liveCopy.decision.scan,decision_key:decisionEngine.decision,urgency:decisionEngine.urgency,rescan_minutes:decisionEngine.rescan_minutes,risk:decisionEngine.risk,eta_seconds:decisionEngine.eta_seconds,eta_kind:decisionEngine.eta_kind,stale:decisionEngine.stale===true},day,week:v.week||null,theme:v.theme||null,opponent:v.opponent||null,score_gap:liveKnown?sit.gap:null,situation:decisionEngine.stale?"stale":sit.status,our_share:liveKnown?sit.our_share:null,their_share:liveKnown?sit.their_share:null,time_remaining_seconds:decisionEngine.stale?null:remain,personal:{rank:personal.rank,score:personal.score,gap_to_next:personal.gap_to_next,next_player:personal.next_player},trend:activeTrend,data_quality:confidence>=75?"high":confidence>=55?"medium":"low",data_freshness:freshness,engine:`warboost-vs-decision-ai-v${ENGINE_VERSION}`,compat_engine:`warboost-vs-live-ai-v${ENGINE_VERSION}`};
+  return {advice:apiJoin(lines,"\n"),confidence,priorities,decision_priority,live_decision:{situation:situationText,decision:liveCopy.decision[decisionEngine.decision]||liveCopy.decision.scan,decision_key:decisionEngine.decision,urgency:decisionEngine.urgency,rescan_minutes:decisionEngine.rescan_minutes,risk:decisionEngine.risk,eta_seconds:decisionEngine.eta_seconds,eta_kind:decisionEngine.eta_kind,stale:decisionEngine.stale===true},day,week:v.week||null,theme:v.theme||null,opponent:v.opponent||null,score_gap:liveKnown?sit.gap:null,situation:decisionEngine.stale?"stale":sit.status,our_share:liveKnown?sit.our_share:null,their_share:liveKnown?sit.their_share:null,time_remaining_seconds:decisionEngine.stale?null:remain,personal:{rank:personal.rank,score:personal.score,gap_to_next:personal.gap_to_next,next_player:personal.next_player},trend:activeTrend,data_quality:confidence>=75?"high":confidence>=55?"medium":"low",data_freshness:freshness,engine:`warboost-vs-decision-ai-v${ENGINE_VERSION}`,compat_engine:`warboost-vs-live-ai-v${ENGINE_VERSION}`};
 }
 
 function season6AwakeningContext(state,locale,player){
@@ -1635,38 +1665,38 @@ function season6AwakeningContext(state,locale,player){
   else if(formation<20&&!measuredHybrid)text=`${text} ${tx.hybrid}`.trim();
   return {active:true,title:tx.title,target:best?.hero||null,decision_value_index:best?.decision_value_index??null,text,formation_bonus_pct:formation,main_type:player?.composition?.main_type||null,tech_priority:tech?{key:tech.key,label:technologyBranchDisplayName(tech.key,tech.label,locale),pct:tech.pct,score:tech.score}:null,awakening_swap:s6.awakening_swap||null,exact_power_projection:false,model:"relative-decision-value-only"};
 }
-function staleSeasonRefreshText(lang,name){
-  // This is an existing saved season label, not generated advice or a scan
-  // attestation. Keep it intact, as with other account-supplied display names.
-  adviceCopyScope().messages.allowDataNames([name]);
-  const title=name?`${name}: `:"";
-  ;
-  ;
-  ;
-  ;
-  ;
-  ;
+function staleSeasonRefreshText(lang,number){
+  // Retain the original label in last_known_season, not inside advice prose.
+  const title=Number.isInteger(Number(number))&&Number(number)>0
+    ?adviceCopyScope().messages.join([{type:"season",number:Number(number)},": "],""):"";
   return apiInline("site_62",title);
 }
 function buildSeasonAdviceCore(state,locale){
   const s=state?.season||{},pack=contextPack(locale).season,lifecycle=seasonLifecycle(s),day=seasonIsActive(s)?num(s.day):null,total=seasonIsActive(s)?num(s.total_days):null,progress=activeSeasonProgress(s),resistance=seasonIsActive(s)?num(s.resistance):null,freshness=freshnessInfo(s.updated_at||null,"season",locale);
   const player=buildPlayerAnalysis(state,locale),pp=player?.priorities?.[0],pt=pp?`${pp.title}: ${pp.target||pp.reason||""}`.trim():"";
+  const seasonIdentity=Number.isInteger(Number(s.number))&&Number(s.number)>0
+    ?{type:"season",number:Number(s.number)}:"";
+  const professionKey=String(s.profession||"").trim().toLowerCase().replace(/[\s-]+/g,"_");
+  const professionLabel=professionKey==="engineer"
+    ?adviceCopyScope().messages.text("season7_domain_profession_engineer"):
+    ["war_leader","warlord"].includes(professionKey)
+      ?adviceCopyScope().messages.text("season7_domain_profession_warlord"):null;
   if(lifecycle==="ended"||lifecycle==="interseason"){
     const historicalProfession=s.profession||null,confidence=Math.max(55,Math.min(92,(s.lifecycle_source?82:68)-(freshness?.confidence_penalty||0)/2));
     const inter=lifecycle==="interseason";
-    const text=inter?pack.interseason(s.name||(s.number?`S${s.number}`:""),historicalProfession):pack.ended(s.name||(s.number?`S${s.number}`:""),historicalProfession);
+    const text=inter?pack.interseason(seasonIdentity,professionLabel):pack.ended(seasonIdentity,professionLabel);
     const priorities=[{rank:1,kind:"refresh",text:pack.wait_next},{rank:2,kind:"hold",text:pack.no_old_season}];
     if(pt)priorities.push({rank:3,kind:"player",text:pack.player(pt)});
     return {advice:[text,pack.wait_next,pack.no_old_season,pt?pack.player(pt):"",pack.confidence(Math.round(confidence))].filter(Boolean).join(" "),confidence:Math.round(confidence),priorities,day:null,total_days:null,progress_pct:null,progress_applicable:false,profession:historicalProfession,last_known_profession:historicalProfession,resistance:null,lifecycle,season_active:false,season6_awakening:null,data_quality:confidence>=75?"high":"medium",data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
   }
   if(lifecycle!=="active"){
     const hasIdentity=Boolean(s.name||s.number||s.profession),confidence=Math.max(20,Math.min(48,30+(hasIdentity?8:0)-(freshness?.confidence_penalty||0)));
-    const advice=hasIdentity?pack.unknown_state(s.name||(s.number?`S${s.number}`:""),s.profession||null):pack.missing;
+    const advice=hasIdentity?pack.unknown_state(seasonIdentity,professionLabel):pack.missing;
     return {advice,confidence,priorities:[{rank:1,kind:"refresh",text:pack.confirm_state}],day:null,total_days:null,progress_pct:null,progress_applicable:false,profession:s.profession||null,last_known_profession:s.profession||null,resistance:null,lifecycle:"unknown",season_active:false,season6_awakening:null,data_quality:"low",data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
   }
   if(freshness.status==="stale"||freshness.status==="unknown"){
     const lastKnownSeason={name:s.name||null,number:num(s.number),profession:s.profession||null},identity=s.name||(s.number?`S${s.number}`:"");
-    const text=staleSeasonRefreshText(localePack(locale),identity),confidence=24;
+    const text=staleSeasonRefreshText(localePack(locale),s.number),confidence=24;
     return {advice:text,confidence,priorities:[{rank:1,kind:"refresh",text}],day:null,total_days:null,progress_pct:null,progress_applicable:false,profession:null,last_known_profession:lastKnownSeason.profession,last_known_season:lastKnownSeason,resistance:null,lifecycle:"unknown",season_active:false,season6_awakening:null,data_quality:"low",data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
   }
   if(Number(s.number)===7&&buildSeason7Guidance(state,locale).status!=="active_confirmed"){
@@ -1681,11 +1711,6 @@ function buildSeasonAdviceCore(state,locale){
   confidence=Math.max(25,Math.min(92,confidence-(freshness?.confidence_penalty||0)));
   // Localize only known display enums; the saved profession and its evidence
   // stay unchanged. Unrecognized source wording is retained as data, not advice.
-  const professionKey=String(s.profession||"").trim().toLowerCase().replace(/[\s-]+/g,"_");
-  const professionLabel=professionKey==="engineer"
-    ?adviceCopyScope().messages.text("season7_domain_profession_engineer"):
-    ["war_leader","warlord"].includes(professionKey)
-      ?adviceCopyScope().messages.text("season7_domain_profession_warlord"):null;
   const advice=[pack.head(day,total),progress!==null?pack.progress(progress):pack.progress_unknown,professionLabel?pack.profession(professionLabel):"",resistance!==null?pack.resistance(resistance):"",s6ctx?.target?`${s6ctx.title} · ${s6ctx.target}: ${s6ctx.text}`:"",s6ctx?.tech_priority?`${s6ctx.tech_priority.label}: ${s6ctx.tech_priority.pct}%`:"",late?pack.late:"",pt?pack.player(pt):"",pack.confidence(confidence)].filter(Boolean).join(" ");
   return {advice,confidence,priorities:priorities.slice(0,4),day,total_days:total,progress_pct:progress,progress_applicable:progress!==null,profession:s.profession||null,resistance,lifecycle:"active",season_active:true,season6_awakening:s6ctx,data_quality:confidence>=75?"high":confidence>=55?"medium":"low",data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
 }
@@ -1805,7 +1830,28 @@ function ruleMetadataForAdvice(value,path=""){
     key==="title"&&reference?"source_title":key,ruleMetadataForAdvice(item,path+"."+key)
   ]));
 }
-export function createAdviceHandler({authenticate=requireProductUser,allianceServices=allianceAdviceAuthServices}={}){
+function adviceLanguageDiagnostic(error,locale,family){
+  const familyPaths={player:".analysis",shop:".shop",seven_day_plan:".seven_day_plan",
+    cross_context:".cross_context",technology:".technology_advice",hq:".hq_progression_reference",
+    global_diagnostic:".global_diagnostic",knowledge:".knowledge_guidance",
+    manifest:".analysis",manifest_validation:".analysis"};
+  const fields=new Set(["analysis","global_diagnostic","shop","seven_day_plan","hq_progression_reference",
+    "knowledge_guidance","priorities","decision_trace","resource_plan","resources","recommendations",
+    "title","action","why","reason","impact","summary","note","message","label","description","advice",
+    "current_label","next_target","prerequisite","today","seven_days","purchases","missing","notices",
+    "keep","spend","steps","squads","data_freshness","options","composition","technology_advice",
+    "cross_context","season7_guidance","hero_value_model","season6_awakening","avoid_now"]);
+  return {code:error?.code==="translation_unavailable"?"translation_unavailable":
+    ["untyped_message_text","invalid_message_composition"].includes(error?.message)?error.message:"manifest_mismatch",
+    family,
+    key:Object.hasOwn(translationCatalogue(locale),error?.key||"")?error.key:null,
+    path:typeof error?.presentationPath==="string"?error.presentationPath.split(".").map(part=>{
+      const name=part.replaceAll("[]","");
+      return !part?"":fields.has(name)?part:"*";
+    }).join("."):familyPaths[family]||null};
+}
+export function createAdviceHandler({authenticate=requireProductUser,allianceServices=allianceAdviceAuthServices,
+  reportLanguageFailure=diagnostic=>console.warn("advice_language_diagnostic",JSON.stringify(diagnostic))}={}){
 return async function handler(req,res){
   if(req.method!=="POST")return res.status(405).json({error:"method_not_allowed"});
   let betaUser=null;try{({user:betaUser}=await authenticate(req,{consent:true,pro:true}));}catch(e){return res.status(e?.status||500).json({ok:false,error:e?.code||"beta_access_failed",message:e?.message||"Access failed"});}
@@ -1829,27 +1875,31 @@ return async function handler(req,res){
     try{({state:s,reviewContext:playerReviewContext}=buildScopedPlayerAdviceState(rawState,req.body?.squad_id,betaUser?.id))}
     catch{return res.status(400).json({ok:false,error:"invalid_diagnostic_squad"})}
   }
+  let languageFamily="player";
   return withAdviceCopyScope(loc,async copyScope=>{
   if(scope==="player"){
     const analysis=buildPlayerAnalysis(s,loc,playerReviewContext);
-     analysis.shop=buildShopAdvice(s,loc,analysis);
+     languageFamily="shop";analysis.shop=buildShopAdvice(s,loc,analysis);
      analysis.last_war_rules=ruleMetadataForAdvice(lastWarRuleContext());
     // Reference labels are original source metadata, not localized advice.
     // Preserve them under an explicit metadata key; no validator exemption.
-    analysis.seven_day_plan=buildSevenDayPlan(s,analysis);
-    analysis.cross_context=buildCrossDomain(s,loc,analysis);
-    analysis.technology_advice=buildTechnologyAdvice(s,{mainType:analysis.composition?.main_type||null,locale:loc});
-    analysis.hq_progression_reference=buildHqProgressionIntel(s);
-     analysis.global_diagnostic=buildGlobalDiagnostic(s,analysis,loc,{messages:copyScope.messages});
+    languageFamily="seven_day_plan";analysis.seven_day_plan=buildSevenDayPlan(s,analysis);
+    languageFamily="cross_context";analysis.cross_context=buildCrossDomain(s,loc,analysis);
+    languageFamily="technology";analysis.technology_advice=buildTechnologyAdvice(s,{mainType:analysis.composition?.main_type||null,locale:loc});
+    languageFamily="hq";analysis.hq_progression_reference=buildHqProgressionIntel(s);
+    languageFamily="global_diagnostic";analysis.global_diagnostic=buildGlobalDiagnostic(s,analysis,loc,{messages:copyScope.messages});
+    languageFamily="knowledge";
     try{analysis.knowledge_guidance=buildKnowledgeGuidance(rawState,await loadKnowledge(),req.body?.squad_id)}
     catch{analysis.knowledge_guidance=buildKnowledgeGuidance(rawState,{},req.body?.squad_id)}
     analysis.knowledge_guidance=presentKnowledgeGuidance(analysis.knowledge_guidance,copyScope.messages);
     analysis.engine=`warboost-ai-core-v${ENGINE_VERSION}`;
     analysis.locale=adviceLanguage(loc);
-    Object.assign(analysis,copyScope.messages.annotate(analysis));
+    languageFamily="manifest";Object.assign(analysis,copyScope.messages.annotate(analysis));
     const reply={ok:true,locale:analysis.locale,engine:analysis.engine,advice:analysis.summary,analysis};
-    if(!adviceResponseLanguageMatches(reply,loc,s))
+    if(!adviceResponseLanguageMatches(reply,loc,s)){
+      try{reportLanguageFailure(adviceLanguageDiagnostic(null,loc,"manifest_validation"));}catch{}
       return res.status(503).json({ok:false,error:"advice_language_mismatch"});
+    }
     return res.status(200).json(reply);
   }
   if(scope==="alliance"){
@@ -1871,6 +1921,7 @@ return async function handler(req,res){
   },{names:(s?.squads||[]).flatMap(squad=>(squad?.heroes||[]).map(hero=>hero?.name).filter(Boolean))}).catch(error=>{
     if(error?.code==="translation_unavailable"||error?.message==="untyped_message_text"||
       error?.message==="invalid_message_composition"){
+      try{reportLanguageFailure(adviceLanguageDiagnostic(error,loc,languageFamily));}catch{}
       return res.status(503).json({error:"advice_language_unverified",locale:loc,
         message:adviceLanguageCopy(loc).failed});
     }
