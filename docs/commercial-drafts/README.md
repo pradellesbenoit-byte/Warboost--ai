@@ -1,0 +1,14 @@
+# BROUILLONS NON PUBLIÉS — préparation commerciale WarBoost
+
+État au 1er décembre 2026. Modèles de travail, pas un avis juridique ou fiscal ; validation professionnelle requise. **Ne pas utiliser comme documents contractuels opposables ni comme autorisation LIVE.**
+
+Ces fichiers ne sont ni routés, ni liés dans l'interface, ni inclus dans le build web, le cache PWA ou les fichiers publics du serveur de développement. Ils restent lisibles par toute personne ayant accès au dépôt : **non publiés sur le site ne signifie pas confidentiels vis-à-vis des lecteurs GitHub**. Aucun mémento fiscal, adresse personnelle, courriel personnel, numéro fiscal ou autre pièce identifiante n'est reproduit.
+
+- [CGV](CGV_FR.md) : abonnement et droits des consommateurs, clauses conditionnelles et formulaire de rétractation.
+- [Mentions légales](MENTIONS_LEGALES_FR.md) : identité et coordonnées professionnelles à compléter.
+- [Confidentialité](CONFIDENTIALITE_FR.md) : traitements actuels, compléments commerciaux et registre à finaliser.
+- [Audit, fiscalité et étapes bloquantes](../COMMERCIAL_FISCAL_READINESS_FR.md).
+
+Les textes entre crochets sont des champs manquants, jamais des valeurs réelles. Tant qu'ils subsistent, pas de publication de ces brouillons, pas de vente. La notice bêta existante reste la seule page légale publiée dans le build.
+
+L'objectif « avant le 8 décembre 2026 » est une échéance de préparation, **pas une promesse d'ouverture**. Aucun changement de régime, activation Stripe ou mise en production n'est automatique à cette date.

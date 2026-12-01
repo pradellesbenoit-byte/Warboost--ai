@@ -20,3 +20,9 @@ Ne jamais déduire le régime fiscal ni l’autorisation de vendre de la seule f
 **Why:** L’utilisateur a explicitement interdit toute déduction fiscale à partir du statut de micro-entreprise et exige une fermeture par défaut.
 
 **How to apply:** Exiger des paramètres fiscaux explicites et une vérification serveur en lecture seule avant toute écriture de consentement ou réservation d’abonnement LIVE.
+
+Le propriétaire a explicitement confirmé la franchise française RFB pour l'activité EI micro-BIC d'édition de logiciels (APE 5829C). Pour la France éligible, 4,99 EUR/mois est le prix total consommateur sans TVA facturée, pas un taux zéro ; ne pas généraliser ce régime aux ventes étrangères.
+
+**Why:** Le régime est maintenant déclaré à partir du mémento fiscal par le propriétaire, pas déduit du statut micro. Il refuse la publication de son adresse personnelle et demande une domiciliation professionnelle.
+
+**How to apply:** Conserver les pièces, identifiants et coordonnées personnelles hors dépôt. Garder le verrou pays avant encaissement fermé tant que les preuves et le parcours réel ne sont pas démontrés ; une nouvelle doctrine fiscale ne vaut pas autorisation LIVE. La résiliation n'est pas la rétractation et aucun simple bouton ne prouve la réception sur support durable.

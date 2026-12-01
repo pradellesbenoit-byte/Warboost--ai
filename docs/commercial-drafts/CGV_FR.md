@@ -1,0 +1,99 @@
+# BROUILLON NON PUBLIÉ — CGV WarBoost PRO
+
+Modèle informatif à faire valider par un professionnel du droit. Version préparatoire du 1er décembre 2026, **sans date d'entrée en vigueur**. Les mentions entre crochets et fonctions bloquantes doivent être complétées avant publication et toute vente LIVE.
+
+## 1. Vendeur, objet et clientèle
+
+Le vendeur est **[identité EI, SIREN/SIRET, adresse professionnelle, contact professionnel et responsable de publication à confirmer]**, exploitant WarBoost. Les présentes conditions sont préparées pour des abonnements à distance de consommateurs dans les territoires expressément validés ; aucune commercialisation mondiale n'en résulte.
+
+WarBoost est un service numérique compagnon indépendant de Last War: Survival/FUNFLY. Il ne donne pas accès au compte du jeu, n'automatise pas le gameplay et ne garantit ni résultat en jeu, ni gain de puissance, ni rentabilité d'un achat dans Last War.
+
+## 2. FREE, PRO et conditions techniques
+
+L'accès FREE au compte/profil personnel et les fonctions gratuites effectivement disponibles restent distincts des diagnostics et scans nécessitant un droit PRO vérifié par le serveur. PRO couvre les fonctions que l'écran d'offre et le contrôle serveur rendent effectivement accessibles ; les éventuelles limites d'usage doivent être **[décrites précisément avant commande : fonctionnalités, quotas et dépendances]**, sans promettre un usage illimité inexistant.
+
+Les anciens droits PRO gratuits de bêta restent séparés des abonnements. Un paiement n'accorde ni rang R4/R5 ni autorisation d'alliance. Une invitation n'est pas un abonnement. L'abonnement WarBoost n'inclut aucun achat de monnaie, héros ou offre dans Last War.
+
+Prérequis : connexion internet, navigateur compatible et compte WarBoost ; **[versions/support matériel, compatibilité, interopérabilité, restrictions et durée des mises à jour à préciser]**. OCR et IA peuvent se tromper : les données doivent être confirmées et les coûts/offres dans le jeu vérifiés. Ces avertissements ne suppriment pas les garanties légales.
+
+## 3. Prix et facturation
+
+France éligible : **4,99 EUR par mois**, prix total payé par le consommateur, sans TVA facturée au titre de la franchise en base. La mention de facture en décembre 2026 est « TVA non applicable, article 293 B du CGI ». Il ne s'agit ni d'un taux zéro ni de TVA déductible. Aucune TVA n'est ajoutée silencieusement à ce prix.
+
+Les ventes hors France restent bloquées tant que territorialité, traitement fiscal, preuves et prix total n'ont pas été validés avant paiement. Une facture étrangère taxable ne reprend pas automatiquement la mention française. Tout tarif applicable doit être affiché avant l'engagement, avec devise, périodicité et montant total ; aucun surcoût non accepté. Toute évolution future du prix exige information et faculté de résiliation applicables, pas une modification rétroactive d'une période payée.
+
+Factures : **[identité professionnelle complète, séquence, date, période, mentions territoriales, accès et archivage à finaliser]**. Les factures TEST actuelles ne sont pas des factures commerciales LIVE.
+
+## 4. Commande, acceptation et support durable
+
+Avant toute commande payante, le consommateur reçoit l'offre complète et les CGV versionnées téléchargeables/imprimables. La case d'acceptation spécifique ne doit pas être précochée. Le bouton final doit exprimer sans ambiguïté l'obligation de paiement.
+
+L'activation dépend du serveur et d'événements de paiement vérifiés, jamais du simple retour depuis Checkout. Une tentative échouée ne justifie ni facturation multiple ni création de plusieurs abonnements.
+
+**À mettre en œuvre et prouver avant LIVE :** confirmation contractuelle sans retard injustifié sur support durable, avec identité du vendeur, prix total, périodicité, version et copie non modifiable des CGV acceptées, offre, droits de rétractation et formulaire, date/heure, référence du contrat et modalités de résiliation. Une URL vers une page modifiable et un booléen « accepté » ne suffisent pas à prouver cette livraison. Conservation de la preuve et accès aux documents à définir sans données excessives.
+
+## 5. Durée, renouvellement et incidents
+
+Abonnement mensuel à renouvellement automatique, à compter de **[règle exacte d'activation/date anniversaire à préciser]**. Les dates de période font foi côté serveur. Une résiliation demandée pour la fin de période conserve l'accès payé jusqu'à l'échéance tant que le statut reste actif ; les droits gratuits bêta indépendants ne sont pas supprimés par cette résiliation.
+
+Une échéance impayée ou un statut non éligible peut retirer le droit lié à l'abonnement conformément au fonctionnement existant ; aucune destruction automatique des scans ou des plans n'est autorisée par ce seul incident. Les notifications et modalités de régularisation sont **[à préciser et tester]**.
+
+Un changement de résidence ou de situation fiscale impose une réévaluation avant la prochaine perception : voir le dossier fiscal. Pas de renouvellement dans un territoire non validé sous couvert d'un ancien pays enregistré.
+
+## 6. Résiliation électronique
+
+Le consommateur pourra accéder facilement à **[fonction de résiliation en ligne vérifiée]**, consulter le contrat et ses conséquences, confirmer la résiliation et recevoir un accusé sur support durable précisant la date de prise en compte et la date d'effet.
+
+Le portail Stripe existant est une base technique de gestion, **sous réserve de sa configuration réellement testée** ; sa simple création d'URL n'atteste pas le respect de toutes ces obligations. Résiliation à échéance, suppression du compte et rétractation légale sont trois démarches différentes. Les règles impératives de résiliation d'abonnements reconduits et leurs informations préalables restent applicables selon la qualification retenue ; validation juridique nécessaire.
+
+## 7. Rétractation et exécution anticipée
+
+Pour la souscription à distance d'un service numérique, le consommateur dispose en principe de **14 jours à compter de la conclusion** pour se rétracter sans motif. Les conséquences légales d'un défaut d'information demeurent applicables. Aucune clause ne réduit ce délai ou les autres droits impératifs.
+
+Depuis le 19 juin 2026, pour les contrats conclus via une interface en ligne concernés par L221-21 et D221-5, une fonctionnalité gratuite **« Renoncer au contrat ici »**, visible et directement accessible pendant le délai, doit permettre d'identifier le contrat et de confirmer par **« Confirmer la rétractation »**. Après envoi, le consommateur reçoit sur support durable le contenu de sa déclaration et la date et l'heure d'envoi.
+
+**Cette fonction n'est pas livrée ni déclarée opérationnelle par ce brouillon : blocage avant LIVE.** Ni le portail de résiliation, ni un ticket support, ni un bouton sans réception durable ne valent à eux seuls ce parcours.
+
+Un démarrage avant la fin des 14 jours doit reposer sur une demande expresse distincte et prouvée. Un éventuel montant proportionnel au service effectivement fourni avant rétractation n'est exigible que si toutes les conditions légales et informations préalables sont réunies. À défaut, ne pas le retenir automatiquement.
+
+**Aucune renonciation automatique** au seul motif que PRO a été activé, qu'une analyse a été utilisée, ou qu'un abonnement de service numérique serait assimilé à un téléchargement de contenu. La perte du droit pour un service pleinement exécuté ne se déduit pas d'une utilisation partielle ; sa qualification et ses conditions doivent être validées.
+
+### Formulaire type à compléter avant remise
+
+À l'attention de **[vendeur EI, adresse professionnelle, adresse électronique professionnelle]** :
+
+« Je vous notifie par la présente ma rétractation du contrat portant sur la prestation de services suivante : [abonnement/contrat WarBoost PRO]. Commandé le : [date]. Nom du consommateur : [nom]. Adresse du consommateur : [adresse]. Signature du consommateur, uniquement en cas de notification sur papier : [signature]. Date : [date]. »
+
+Le consommateur peut aussi employer toute déclaration dénuée d'ambiguïté exprimant sa volonté. La fonctionnalité en ligne ne doit pas rendre impossibles les autres modalités légales.
+
+## 8. Remboursement
+
+Après rétractation, remboursement dans le délai légal, en principe **14 jours après information de la décision**, par le même moyen de paiement sauf accord exprès sans frais pour un autre moyen. Pas d'avoir imposé. L'éventuelle rémunération proportionnelle d'un commencement de service ne peut être appliquée qu'après vérification des conditions précédentes, sans pénalité de rétractation.
+
+Définir une procédure fiable et traçable, idempotente, de réception, remboursement, rapprochement et notification ; traitement des erreurs et délais, des remboursements déjà effectués et des litiges. Aucune opération réelle ni autorisation automatique de remboursement n'est créée ici.
+
+## 9. Garanties légales numériques et continuité
+
+Le consommateur bénéficie de la garantie légale de conformité des contenus et services numériques (articles L224-25-12 et suivants du Code de la consommation, champ et encadré réglementaire à valider), ainsi que des autres garanties impératives applicables. Pour une fourniture continue, le professionnel répond des défauts apparaissant pendant la période de fourniture prévue au contrat.
+
+La mise en conformité intervient sans frais et sans retard injustifié, sans inconvénient majeur ; les conditions légales de réduction du prix ou résolution et remboursement demeurent applicables. Les mises à jour nécessaires à la conformité, dont la sécurité, et leur information doivent être assurées pendant la durée requise. Aucun avertissement IA ou changement de fonction ne supprime ces droits.
+
+**[Insérer avant publication l'encadré réglementaire exact pour la catégorie du service, validé juridiquement ; ne pas publier cet emplacement comme encadré rempli.]**
+
+## 10. Données, usage et responsabilité
+
+Le joueur conserve ses données et confirme ses captures. Une licence limitée à la fourniture du service permet les traitements décrits dans la confidentialité. Interdiction des usages illicites, atteintes aux comptes d'autrui et contournements des droits ; toute suspension doit être proportionnée et respecter les droits impératifs.
+
+Les offres du jeu et recommandations ne garantissent pas de rendement. Ne pas communiquer d'identifiants Last War. Les aléas techniques ne constituent pas une exonération générale des responsabilités et garanties du professionnel ; aucune limitation ne doit priver le consommateur de ses droits légaux.
+
+## 11. Support, réclamations et litiges
+
+Support : **[contact professionnel public, gratuité hors coût normal de communication, accès hors connexion et délais annoncés réalistes]**. Médiateur : **[organisme effectivement conventionné et coordonnées prouvées]**, après réclamation préalable selon ses règles de recevabilité. Aucun organisme n'est réputé désigné par ce document.
+
+Droit français proposé, **sans priver le consommateur des dispositions impératives de protection applicables dans son pays de résidence ni de ses droits de juridiction**. Pas de clause imposant exclusivement un tribunal au consommateur.
+
+## 12. Évolutions et fin du service
+
+Toute modification substantielle respecte l'information préalable, le support durable et les droits de résiliation/remboursement applicables. Pas d'acceptation rétroactive ni de modification silencieuse d'une version déjà remise. Prévoir export, accès aux documents contractuels et sort des données selon la confidentialité et les conservations obligatoires.
+
+**État actuel : bêta/TEST ; aucune vente LIVE.** La mise en ligne d'un texte ou l'ajout de coordonnées ne vaut pas levée du verrou fiscal/pays, validation juridique ou autorisation de publier.

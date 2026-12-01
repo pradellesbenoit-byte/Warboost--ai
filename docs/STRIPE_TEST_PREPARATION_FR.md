@@ -1,7 +1,7 @@
 # Stripe TEST uniquement — préparation WarBoost
 
 ## Limites
-Branche : public-beta-safe-launch. Aucun push/déploiement automatique. Ne jamais modifier demo-lastwar-presentation.
+Branche commerciale existante : warboost-ai-preview-a2353d90-20261125. Push seulement après contrôles et autorisation ; aucun déploiement automatique. Ne jamais modifier demo-lastwar-presentation.
 Le code refuse LIVE, les clés live et les événements livemode=true. Aucun secret n'est envoyé au navigateur.
 Le mode par défaut reste OFF : les modifications ne configurent aucun secret, aucune variable ni aucun compte Stripe.
 
@@ -21,7 +21,7 @@ L'absence des migrations préserve la bêta actuelle en OFF (raison beta_migrati
 
 ## Dashboard Stripe TEST — à faire manuellement
 - Sélectionner le mode TEST / sandbox Stripe ; ne fournir/configurer aucune clé live.
-- Créer un produit WarBoost PRO actif et son prix récurrent : EUR, 499 centimes, tous les 1 mois, prix fixe per_unit/licensed.
+- Ne pas recréer de produit/prix : l'inspection TEST transmise par le propriétaire signale déjà Warboost pro, prix actif récurrent de 499 centimes EUR/mois, tax_behavior inclusive et tax_code renseigné. Compte TEST FR, Tax settings actif mais zéro inscription TEST. Ces éléments sont déclarés comme inspection externe fournie, non revérifiés par cette intervention ; ils ne prouvent aucune inscription réelle ni conformité LIVE.
 - Configurer le portail TEST : résiliation en fin de période, reprise avant échéance, modification du moyen de paiement, affichage des factures test. Ne pas autoriser de changement vers un prix non prévu.
 - Configurer une destination TEST HTTPS `/api/pro?action=webhook` sur le bon environnement bêta.
 - Événements : checkout.session.completed, checkout.session.async_payment_succeeded, customer.subscription.created/updated/deleted, invoice.paid, invoice.payment_succeeded, invoice.payment_failed.
@@ -63,6 +63,10 @@ Ce PASS ne prouve pas l'acceptation d'une carte ni 3DS chez Stripe.
 Utiliser exclusivement les moyens de paiement documentés par Stripe pour TEST ; aucune vraie carte ni paiement live.
 
 ## Avant LIVE — non prêt
+Voir [préparation fiscale et commerciale](COMMERCIAL_FISCAL_READINESS_FR.md) et les [brouillons non publiés](commercial-drafts/README.md). France éligible : 4,99 EUR/mois est le prix total consommateur, sans TVA facturée sous franchise en base ; ce n'est pas un taux zéro. Mention de décembre 2026 : « TVA non applicable, article 293 B du CGI ». Ne jamais généraliser cette mention aux opérations étrangères taxables.
+
+Le portail de résiliation ne remplace pas la fonctionnalité gratuite de rétractation en ligne obligatoire depuis le 19 juin 2026. Aucun parcours complet de rétractation avec accusé durable horodaté et remboursement n'est implémenté/attesté ici : blocage LIVE. Le verrou serveur `precharge_country_guard=false` est volontaire et reste inchangé.
+
 Tous les champs de la section À COMPLÉTER de legal.html ; notamment vendeur/adresse/immatriculation, support/hébergeur, CGV/preuve d'acceptation, renouvellement/résiliation/rétractation/remboursement/litiges, TVA/HT/TTC/factures, médiation, privacy/conservation.
 Les attributs legal_ready indiquent la présence de configuration, pas une validation juridique.
 Rapprochement des factures, surveillance/alertes webhook, gestion refunds/disputes, réconciliation périodique et tests live contrôlés devront faire l'objet d'une phase séparée expressément autorisée.
