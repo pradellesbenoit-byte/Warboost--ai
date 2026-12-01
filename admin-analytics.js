@@ -1,6 +1,12 @@
 import { createWarBoostSupabaseAuthClient } from './lib/browser-auth.js';
+import { ownerStatisticsCopy } from './lib/owner-statistics-menu.js';
+import { resolveLanguage } from './i18n.js';
 
 const get = selector => document.querySelector(selector);
+let languageChoice = 'auto';
+try { languageChoice = localStorage.getItem('warboost_v12_language') || 'auto'; } catch {}
+const activeLocale = resolveLanguage(languageChoice);
+get('#statsBack').textContent = ownerStatisticsCopy(activeLocale)[2];
 let accessToken = null;
 let client = null;
 let requestId = 0;
@@ -49,6 +55,7 @@ function show(data) {
 }
 async function load() {
   const id = ++requestId;
+  get('#statsContent').hidden = true;
   const button = get('#statsRefresh');button.disabled = true;
   status('Chargement des statistiques privées…');
   try {
@@ -64,6 +71,7 @@ async function load() {
     } finally {clearTimeout(timer);}
     if (id !== requestId) return;
     const body = await response.json().catch(() => ({}));
+    if (id !== requestId) return;
     if (response.status === 403) throw new Error('Accès réservé au propriétaire WarBoost.');
     if (response.status === 401) throw new Error('Session expirée : reconnectez-vous à WarBoost.');
     if (!response.ok || !body.ok) throw new Error('Statistiques indisponibles pour le moment. Aucun chiffre estimé ne sera affiché.');

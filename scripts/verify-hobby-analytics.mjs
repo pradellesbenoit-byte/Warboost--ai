@@ -4,7 +4,8 @@ import vm from "node:vm";
 import {execFileSync} from "node:child_process";
 const read=file=>readFile(file,"utf8");
 const moved=await read("server/admin-analytics.js");
-assert.equal(moved,execFileSync("git",["--no-optional-locks","show","bd0399c268df06c770890411d53c4fd884a1fd6e:api/admin-analytics.js"],{encoding:"utf8"}),"keep the original analytics implementation byte-for-byte");
+const accessProbe="    if (req.query?.access_only === '1') return res.status(200).json({ ok: true, owner_verified: true });\n";
+assert.equal(moved.replace(accessProbe,""),execFileSync("git",["--no-optional-locks","show","bd0399c268df06c770890411d53c4fd884a1fd6e:api/admin-analytics.js"],{encoding:"utf8"}),"keep the original analytics implementation except the owner-only access probe");
 const routes=(await readdir("api")).filter(name=>name.endsWith(".js")&&!name.startsWith("_"));
 assert.equal(routes.length,12);assert.ok(!routes.includes("admin-analytics.js"));
 const config=JSON.parse(await read("vercel.json"));
@@ -36,9 +37,9 @@ vm.createContext(context);
 vm.runInContext(moved.replace(/^import .*;\n/gm,"").replaceAll("export default ","").replaceAll("export function ","function ")+"\nglobalThis.handler=handler;",context);
 const dispatch={adminAnalyticsHandler:context.handler};vm.createContext(dispatch);
 vm.runInContext((await read("api/support.js")).replace(/^import .*;\n/gm,"").replace("export default async function","async function")+"\nglobalThis.support=handler;",dispatch);
-async function call({method="GET",auth=true,days="7"}={}){
+async function call({method="GET",auth=true,days="7",access_only}={}){
   const res={headers:{},setHeader(k,v){this.headers[k]=v;},status(n){this.code=n;return this;},json(v){this.value=v;return this;}};
-  calls=[];await dispatch.support({method,query:{action:"admin_analytics",days},body:{},headers:auth?{authorization:"Bearer synthetic"}:{}},res);
+  calls=[];await dispatch.support({method,query:{action:"admin_analytics",days,access_only},body:{},headers:auth?{authorization:"Bearer synthetic"}:{}},res);
   assert.match(res.headers["Cache-Control"],/private.*no-store/);
   return res;
 }
@@ -55,4 +56,15 @@ role="owner";for(const days of ["7","30"]){
 userId=bob;role="";assert.equal((await call()).code,403);assert.equal(calls.length,1);userId=alice;role="owner";
 broken=true;assert.equal((await call()).code,503);broken=false;
 assert.equal((await call({method:"POST"})).code,405);assert.equal(calls.length,0);
+assert.equal((await call({access_only:"1",auth:false})).code,401);assert.equal(calls.length,0);
+for(const denied of ["admin","support","R1","R2","R3","R4","R5",""]){
+  role=denied;assert.equal((await call({access_only:"1"})).code,403);assert.equal(calls.length,1);
+}
+role="owner";
+const probe=await call({access_only:"1"});
+assert.equal(probe.code,200);assert.equal(JSON.stringify(probe.value),'{"ok":true,"owner_verified":true}');
+assert.equal(calls.length,1,"lightweight probe reads owner role only, no player/analytics rows");
+broken=true;assert.equal((await call({access_only:"1"})).code,503);broken=false;
+authError=401;assert.equal((await call({access_only:"1"})).code,401);assert.equal(calls.length,0);authError=0;
 console.log("PASS Hobby analytics: exactly 12 functions; unchanged aggregate implementation; owner-only server dispatch; 7/30 days; expired/no session; non-owner, R5 and other-account refusal; safe failures; GET-only; legacy rewrite; automatic deployment disabled.");
+console.log("PASS owner menu probe: authenticated owner only; R1–R5/support/admin denied; 401/403/503 fail closed; one role read, no aggregates or writes.");

@@ -107,6 +107,7 @@ export default async function handler(req, res) {
   try {
     const user = await requireUser(req);
     await requireOwner(user); // Server-side owner privilege, never a UI/email flag.
+    if (req.query?.access_only === '1') return res.status(200).json({ ok: true, owner_verified: true });
     const days = String(req.query?.days) === '30' ? 30 : 7;
     const start = dateStart(days);
     const timestamp = `${start}T00:00:00Z`;

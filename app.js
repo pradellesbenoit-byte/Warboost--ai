@@ -62,6 +62,7 @@ import {renderDesertStormPlanInto} from "./lib/desert-storm-plan-ui.js?v=hf8630-
 import {desertStormMemberKeys,normalizeDesertStormSelections,normalizeDesertStormSubstituteSelections,toggleDesertStormSelection} from "./lib/desert-storm-selection.js";
 import {createIdleLifecycle} from "./lib/idle-lifecycle.js?v=warboost-startup-screen-r1";
 import {createIdleHomeController} from "./lib/idle-home.js";
+import {createOwnerStatisticsMenu} from "./lib/owner-statistics-menu.js";
 import {runAuthenticatedIdleResume} from "./lib/session-resume.js?v=hf8630-idle-resume-r1";
 import {createLoadingScreenController,revealExactLoadingArtwork} from "./lib/loading-screen.js?v=warboost-startup-screen-r2";
 import {createReturnViewController} from "./lib/return-view.js?v=warboost-startup-screen-r1";
@@ -498,7 +499,7 @@ let state=loadState(),serverNow=new Date(),pushTimer=null,cloudRetryTimer=null,c
 let currentPlayerAdviceAnalysis=null,currentAcquisitionViews=[],activeAcquisitionShopView=null;
 let playerAdviceGeneration=0,playerAdvicePendingSignature="",playerAdviceRenderedSignature="",playerAdviceHasRun=false;
 let foregroundClockInterval=null,foregroundServerTimeInterval=null,foregroundPausedAt=null,idleResumeInFlight=null,idleLifecycle=null;
-let loadingScreen=null,returnViewController=null,idleHome=null,activeLoadingOperations=0,serviceWorkerReloadListenerInstalled=false;
+let loadingScreen=null,returnViewController=null,idleHome=null,ownerStatisticsMenu=null,activeLoadingOperations=0,serviceWorkerReloadListenerInstalled=false;
 let runtimeReconcileInFlightForce=false;
 let bootstrapDiagnostics={run_id:"",started_at:null,finished_at:null,status:"idle",stages:[]};
 function bootstrapNow(){return typeof performance!=="undefined"&&performance.now?performance.now():Date.now()}
@@ -1792,6 +1793,18 @@ function unmountAuthControls(){
   root.classList.add("hidden");
 }
 function renderAuth(){
+  if(!ownerStatisticsMenu&&$("#authLoggedIn")){
+    const host=document.createElement("div");host.id="ownerStatisticsMenu";$("#authLoggedIn").append(host);
+    ownerStatisticsMenu=createOwnerStatisticsMenu({host,getSession:()=>cloudSession,getLocale:()=>lang});
+    // Never restore an old grant from a retained PWA/BFCache document.
+    window.addEventListener("pagehide",()=>ownerStatisticsMenu.reset());
+    document.addEventListener("visibilitychange",()=>{
+      if(document.visibilityState==="hidden")ownerStatisticsMenu.reset();
+      else void ownerStatisticsMenu.update();
+    });
+    window.addEventListener("pageshow",()=>{void ownerStatisticsMenu.update()});
+  }
+  void ownerStatisticsMenu?.update();
   const logged=Boolean(cloudSession?.user);
   const accountOpen=Boolean($("#accountDrawer")?.classList.contains("open"));
   if(logged||!accountOpen)unmountAuthControls();
