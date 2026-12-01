@@ -61,6 +61,7 @@ import {renderGlobalDiagnostic} from "./lib/player-global-diagnostic-ui.js";
 import {renderDesertStormPlanInto} from "./lib/desert-storm-plan-ui.js?v=hf8630-desert-storm-plan-r2";
 import {desertStormMemberKeys,normalizeDesertStormSelections,normalizeDesertStormSubstituteSelections,toggleDesertStormSelection} from "./lib/desert-storm-selection.js";
 import {createIdleLifecycle} from "./lib/idle-lifecycle.js?v=warboost-startup-screen-r1";
+import {createIdleHomeController} from "./lib/idle-home.js";
 import {runAuthenticatedIdleResume} from "./lib/session-resume.js?v=hf8630-idle-resume-r1";
 import {createLoadingScreenController,revealExactLoadingArtwork} from "./lib/loading-screen.js?v=warboost-startup-screen-r2";
 import {createReturnViewController} from "./lib/return-view.js?v=warboost-startup-screen-r1";
@@ -497,7 +498,7 @@ let state=loadState(),serverNow=new Date(),pushTimer=null,cloudRetryTimer=null,c
 let currentPlayerAdviceAnalysis=null,currentAcquisitionViews=[],activeAcquisitionShopView=null;
 let playerAdviceGeneration=0,playerAdvicePendingSignature="",playerAdviceRenderedSignature="",playerAdviceHasRun=false;
 let foregroundClockInterval=null,foregroundServerTimeInterval=null,foregroundPausedAt=null,idleResumeInFlight=null,idleLifecycle=null;
-let loadingScreen=null,returnViewController=null,activeLoadingOperations=0,serviceWorkerReloadListenerInstalled=false;
+let loadingScreen=null,returnViewController=null,idleHome=null,activeLoadingOperations=0,serviceWorkerReloadListenerInstalled=false;
 let runtimeReconcileInFlightForce=false;
 let bootstrapDiagnostics={run_id:"",started_at:null,finished_at:null,status:"idle",stages:[]};
 function bootstrapNow(){return typeof performance!=="undefined"&&performance.now?performance.now():Date.now()}
@@ -2206,14 +2207,23 @@ async function performIdleResume(reason="idle-return"){
   if(idleResumeInFlight)return idleResumeInFlight;
   const task=(async()=>{
     loadingScreen?.show("resume","cloud");
+    // Do not reset scan/form state. Unsafe temporary work defers navigation and
+    // profile repaint; authentication still uses the existing verified path.
+    if(!idleHome?.hasDraft())idleHome?.home();
     try{
       const result=await runAuthenticatedIdleResume({
         auth:cloud?.auth,currentSession:cloudSession,
-        setSession:session=>{cloudSession=session;renderAuth()},
-        applySession,reconcile:reconcileAuthenticatedRuntime
+        setSession:session=>{cloudSession=session;if(!idleHome?.hasDraft())renderAuth()},
+        applySession:async session=>{idleHome?.home();return applySession(session)},
+        reconcile:async(...args)=>idleHome?.hasDraft()
+          ?{ok:false,deferred:true}:reconcileAuthenticatedRuntime(...args)
       });
-      startForegroundRefreshes({refreshTime:!result?.skipped&&!result?.reauthRequired});
+      if(result?.deferred){
+        idleHome?.showDeferred();await loadingScreen?.hide();
+        return result;
+      }
       if(result?.reauthRequired){
+        idleHome?.home();
         loadingScreen?.setStage("expired");loadingScreen?.setRetryVisible(true);
         return result;
       }
@@ -2221,10 +2231,10 @@ async function performIdleResume(reason="idle-return"){
         loadingScreen?.setStage("offline");loadingScreen?.setRetryVisible(true);
         return result;
       }
+      startForegroundRefreshes({refreshTime:!result?.skipped});
       await loadingScreen?.hide();
       return result;
     }catch(error){
-      startForegroundRefreshes();
       loadingScreen?.setStage("offline");loadingScreen?.setRetryVisible(true);
       return {ok:false,error:error?.name||"idle_resume_failed"};
     }
@@ -4135,7 +4145,7 @@ function openDrawer(name){
   if(betaPrivateDataVisible()&&name==="qg35Coach")safeRenderStep("QG35_COACH_OPEN",renderEndgameCoachDrawer);
   if(name==="player"||name==="alliance")setTimeout(()=>speakGreeting(name),80)
 }
-function closeDrawers({preserveReturn=false}={}){unmountAuthControls();closeAlliancePlayerProfile();closeAllianceEventDetail();$("#backdrop").classList.remove("open");$$('.drawer').forEach(d=>{d.classList.remove("open");d.setAttribute("aria-hidden","true")});analysisIndicator.refresh();if(!preserveReturn)returnViewController?.remember(null)}
+function closeDrawers({preserveReturn=false}={}){unmountAuthControls();closeAlliancePlayerProfile();closeAllianceEventDetail();$("#backdrop").classList.remove("open");$$('.drawer').forEach(d=>{d.classList.remove("open");d.setAttribute("aria-hidden","true")});analysisIndicator.refresh();idleHome?.acknowledgeClosed();if(!preserveReturn)returnViewController?.remember(null)}
 
 $$('[data-open]').forEach(b=>b.addEventListener("click",()=>{if(!requireBetaAccess()||!requireBetaConsent())return;openDrawer(b.dataset.open)}));$("#homeProBtn")?.addEventListener("click",()=>{openDrawer("account");setTimeout(()=>$("#proSection")?.scrollIntoView({behavior:"smooth",block:"start"}),140)});$$('[data-close]').forEach(b=>b.addEventListener("click",closeDrawers));$("#backdrop").addEventListener("click",closeDrawers);$("#accountBtn").addEventListener("click",()=>openDrawer("account"));$("#adviceAction").addEventListener("click",()=>{if(state.player.name&&(!requireBetaAccess()||!requireBetaConsent()))return;if(playerNeedsOnboarding()&&betaPrivateDataVisible()){const next=playerOnboardingStatus().next_type||"profile";return openQuickScan(next)}openDrawer(state.player.name?"player":"account")});$("#languageSelect").addEventListener("change",e=>{languageChoice=e.target.value;safeLocalSet(LANG_KEY,languageChoice);applyLanguage()});
 $("#qg35CoachCard")?.addEventListener("click",event=>{const card=event.currentTarget;if(card?.disabled||!betaPrivateDataVisible())return;if(!requireBetaAccess()||!requireBetaConsent())return;openDrawer("qg35Coach")});
@@ -4308,7 +4318,6 @@ function beginActiveLoadingOperation(kind="scan"){
   return ()=>{
     if(finished)return;
     finished=true;finishIndicator();activeLoadingOperations=Math.max(0,activeLoadingOperations-1);
-    idleLifecycle?.noteActivity({type:"operation-complete"});
     idleLifecycle?.setBusy(activeLoadingOperations>0);
   };
 }
@@ -5783,14 +5792,25 @@ if(new URLSearchParams(location.search).has("account")||new URLSearchParams(loca
 document.addEventListener("click",e=>{const btn=e.target.closest?.("[data-inline-hero-save]");if(!btn)return;e.preventDefault();e.stopPropagation();const container=btn.closest?.("[data-inline-confirm]");saveInlineHeroNames(btn.dataset.inlineHeroSave,container,btn)});
 document.addEventListener("click",e=>{const btn=e.target.closest?.(".heroConfirmAction[data-hero-confirm]");if(!btn)return;e.preventDefault();e.stopPropagation();startHeroConfirmation(btn.dataset.heroConfirm)});
 $("#saveHeroNamesBtn")?.addEventListener("click",saveHeroConfirmation);$("#skipHeroNamesBtn")?.addEventListener("click",skipHeroConfirmation);
+idleHome=createIdleHomeController({
+  closeDrawers:()=>closeDrawers(),
+  clearReturnView:()=>returnViewController?.clear(),
+  getLocale:()=>lang,
+  hasCapture:()=>Boolean(scanImageData||scanImageDataList.length||rosterScanFiles.length||
+    rosterScanDraft.length||pendingScanReview||pendingHeroSuggestions.length||pendingExclusiveScan.length)
+});
 idleLifecycle=createIdleLifecycle({
+  isOperationPending:()=>Boolean(activeLoadingOperations||accountSaveBusy||proActionBusy||
+    playerAdvicePendingSignature||supportBusy||squadReviewPending||rosterImportInFlight),
+  isDraftPending:()=>Boolean(idleHome?.hasDraft()),
   onSuspend:()=>{stopForegroundRefreshes();loadingScreen?.show("resume","cloud")},
   onBackground:()=>stopForegroundRefreshes(),
   onResume:({reason})=>performIdleResume(reason),
-  onRecentReturn:({reason})=>{startForegroundRefreshes();queueCriticalUiRepaint();void reconcileAuthenticatedRuntime(reason)}
+  onRecentReturn:({reason})=>{if(idleHome?.hasDraft())return;startForegroundRefreshes();queueCriticalUiRepaint();void reconcileAuthenticatedRuntime(reason)}
 });
 window.addEventListener("online",()=>{
-  queueCriticalUiRepaint();
+  if(idleHome?.hasDraft()&&!idleLifecycle?.isIdleDue())return;
+  if(!idleHome?.hasDraft())queueCriticalUiRepaint();
   if(idleLifecycle?.isIdleDue())void idleLifecycle.returnFrom("online",{bypassRetryThrottle:true});
   else void reconcileAuthenticatedRuntime("online",{force:true});
 });
@@ -5800,7 +5820,10 @@ const freshLaunch=createFreshLaunchController({
   resetTemporary:()=>{resetPendingScanUi();const type=$("#scanType");if(type)type.value="profile";updateScanCaptureMode()},
   closeTemporary:()=>closeDrawers(),
   clearReturnView:()=>returnViewController?.clear(),
-  clearCaptures:clearPendingScanSession,clearLegacyCaptures:clearLegacyPendingScans
+  clearCaptures:clearPendingScanSession,clearLegacyCaptures:clearLegacyPendingScans,
+  // BFCache/pagehide is not a fresh document: idle lifecycle owns the deadline,
+  // including an open gallery, active request or unconfirmed form.
+  resetOnPageTransition:false
 });
 const STARTUP_MODE_STORAGE_KEY="warboost-startup-mode";
 const STARTUP_SCAN_RESTORE_WAIT_MS=5000;
@@ -5842,6 +5865,10 @@ $("#loadingRetry")?.addEventListener("click",async()=>{
   if(stage==="expired"){
     await loadingScreen?.hide();
     openDrawer("account");
+    return;
+  }
+  if(idleLifecycle?.isIdleDue()){
+    await idleLifecycle.returnFrom("manual-retry",{bypassRetryThrottle:true});
     return;
   }
   idleLifecycle?.continueOffline();
