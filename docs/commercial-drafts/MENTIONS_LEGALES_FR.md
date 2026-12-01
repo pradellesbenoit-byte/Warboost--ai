@@ -1,6 +1,6 @@
 # BROUILLON NON PUBLIÉ — Mentions légales commerciales WarBoost
 
-Modèle informatif, sans valeur de validation juridique. Version de travail du 1er décembre 2026 ; ne pas publier avec champs manquants. Aucun justificatif ni coordonnée personnelle n'est joint.
+Modèle informatif, sans valeur de validation juridique. Version de travail du 1er décembre 2026 ; ne pas publier avec champs manquants. Seule l'adresse de l'activité ci-dessous a été expressément autorisée à la publication ; aucun mémento ni autre renseignement privé n'est joint.
 
 ## Éditeur et publication
 
@@ -10,10 +10,10 @@ Activité déclarée par le propriétaire : micro-entreprise BIC, édition de lo
 
 - SIREN : **[à confirmer avec preuve et autorisation de publication]**.
 - SIRET de l'établissement : **[à confirmer]** ; registre et immatriculation pertinents : **[à vérifier]**.
-- Adresse professionnelle officielle de domiciliation : **[à confirmer avant publication ; aucune adresse personnelle par défaut]**.
+- Adresse de l'éditeur / exploitant EI, expressément autorisée par le propriétaire : **7, chemin du 19 mars 1962, 81600 Fénols, France**.
 - Responsable de publication : **[identité et qualité exactes à confirmer]**.
 - Contact professionnel public, accessible sans connexion : **[courriel professionnel autorisé]** ; téléphone professionnel et horaires/modalités : **[à confirmer]**.
-- Réclamations et notifications contractuelles : **[adresse professionnelle et canal professionnel durable]**.
+- Adresse postale pour les réclamations et notifications contractuelles : **7, chemin du 19 mars 1962, 81600 Fénols, France** ; canal professionnel durable électronique : **[à confirmer]**.
 
 ## Fiscalité et prix
 

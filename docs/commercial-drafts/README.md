@@ -2,7 +2,7 @@
 
 État au 1er décembre 2026. Modèles de travail, pas un avis juridique ou fiscal ; validation professionnelle requise. **Ne pas utiliser comme documents contractuels opposables ni comme autorisation LIVE.**
 
-Ces fichiers ne sont ni routés, ni liés dans l'interface, ni inclus dans le build web, le cache PWA ou les fichiers publics du serveur de développement. Ils restent lisibles par toute personne ayant accès au dépôt : **non publiés sur le site ne signifie pas confidentiels vis-à-vis des lecteurs GitHub**. Aucun mémento fiscal, adresse personnelle, courriel personnel, numéro fiscal ou autre pièce identifiante n'est reproduit.
+Ces fichiers ne sont ni routés, ni liés dans l'interface, ni inclus dans le build web, le cache PWA ou les fichiers publics du serveur de développement. Ils restent lisibles par toute personne ayant accès au dépôt : **non publiés sur le site ne signifie pas confidentiels vis-à-vis des lecteurs GitHub**. Seule l'adresse de l'activité expressément autorisée est renseignée ici et dans les mentions légales publiques. Aucun mémento fiscal, courriel personnel, numéro fiscal ou autre renseignement privé non autorisé n'est reproduit.
 
 - [CGV](CGV_FR.md) : abonnement et droits des consommateurs, clauses conditionnelles et formulaire de rétractation.
 - [Mentions légales](MENTIONS_LEGALES_FR.md) : identité et coordonnées professionnelles à compléter.

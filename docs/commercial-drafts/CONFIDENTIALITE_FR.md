@@ -4,7 +4,7 @@ Modèle informatif du 1er décembre 2026 à valider juridiquement et techniqueme
 
 ## 1. Responsable et périmètre
 
-Responsable de traitement : **[identité EI exacte, adresse professionnelle officielle, contact professionnel pour les droits]**. **[DPO si effectivement désigné ; ne pas en inventer]**. Cette politique préparatoire concerne le compte WarBoost, ses données de jeu, le support et la future facturation autorisée ; pas le compte Last War.
+Responsable de traitement : **[identité EI exacte, contact professionnel pour les droits à confirmer]**. Adresse de l'éditeur / exploitant EI autorisée à la publication : **7, chemin du 19 mars 1962, 81600 Fénols, France**. **[DPO si effectivement désigné ; ne pas en inventer]**. Cette politique préparatoire concerne le compte WarBoost, ses données de jeu, le support et la future facturation autorisée ; pas le compte Last War.
 
 Avant ouverture commerciale, préciser le public, l'âge minimal retenu et la procédure pour les personnes mineures ; aucune vérification d'âge non implémentée n'est prétendue. Ne pas déduire le pays, la nationalité ou l'âge d'un pseudo.
 
@@ -50,13 +50,13 @@ Le stockage nécessaire au compte, à la langue, à la session et aux données l
 
 Identifier pour chaque fournisseur les lieux de traitement et les garanties effectives des éventuels transferts hors EEE, notamment décision d'adéquation ou clauses contractuelles et mesures complémentaires lorsque requises. Les simples noms des prestataires ne prouvent ni localisation européenne ni absence de transfert.
 
-Authentification, restrictions serveur et isolation des comptes restent en place. Ne jamais promettre une sécurité absolue. Les pièces légales, secrets et adresses personnelles ne doivent pas entrer dans le dépôt ni les journaux techniques.
+Authentification, restrictions serveur et isolation des comptes restent en place. Ne jamais promettre une sécurité absolue. Seule l'adresse de l'activité expressément autorisée figure dans les documents légaux ; aucun mémento, secret ou autre renseignement privé ne doit entrer dans le dépôt ni les journaux techniques. Cette adresse ne doit alimenter ni profils, ni analyses IA, ni statistiques.
 
 ## 7. Droits, contact et réclamation
 
 Droits d'accès, rectification, effacement, limitation, opposition et portabilité selon les conditions légales. Retrait du consentement lorsqu'il est la base applicable, sans effet rétroactif sur les traitements licites et sans effacer les obligations légales indépendantes. La demande d'identification doit rester proportionnée.
 
-Canal public hors connexion et adresse professionnelle : **[à confirmer]**. Les fonctions compte/export et le support existants restent disponibles selon leurs contrôles ; **[compléter une voie de recours si perte d'accès au compte]**. Réponse dans les délais RGPD, en principe un mois avec prolongation légale motivée si nécessaire. Réclamation possible auprès de la CNIL : https://www.cnil.fr/fr/plaintes.
+Adresse postale : **7, chemin du 19 mars 1962, 81600 Fénols, France**. Canal professionnel électronique public hors connexion : **[à confirmer]**. Les fonctions compte/export et le support existants restent disponibles selon leurs contrôles ; **[compléter une voie de recours si perte d'accès au compte]**. Réponse dans les délais RGPD, en principe un mois avec prolongation légale motivée si nécessaire. Réclamation possible auprès de la CNIL : https://www.cnil.fr/fr/plaintes.
 
 ## 8. Versions et livraison
 

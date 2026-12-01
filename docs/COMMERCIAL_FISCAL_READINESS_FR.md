@@ -68,7 +68,7 @@ Demander avant janvier : texte consolidé et date d'effet, libellé exact de fac
 ### Données légales manquantes
 
 - Identité officielle de l'EI (nom/prénom + EI), SIREN/SIRET et registre pertinent, responsable de publication.
-- Adresse professionnelle officielle/domiciliation validée et autorisée ; **aucune adresse personnelle par défaut**.
+- Adresse de l'éditeur / exploitant EI : renseignée dans les mentions et les brouillons sur autorisation explicite du propriétaire. Cette autorisation limitée à l'adresse de l'activité ne vaut pas autorisation de publier d'autres coordonnées privées.
 - Courriel et téléphone professionnels autorisés, canal support/réclamation et exercice des droits accessible hors connexion.
 - Entité contractante et coordonnées légales complètes de l'hébergeur, contrats, régions et transferts des prestataires.
 - Médiateur effectivement conventionné : preuve, nom, adresse, coordonnées, site de saisine ; ne pas en inventer.

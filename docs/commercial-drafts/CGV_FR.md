@@ -4,7 +4,7 @@ Modèle informatif à faire valider par un professionnel du droit. Version prép
 
 ## 1. Vendeur, objet et clientèle
 
-Le vendeur est **[identité EI, SIREN/SIRET, adresse professionnelle, contact professionnel et responsable de publication à confirmer]**, exploitant WarBoost. Les présentes conditions sont préparées pour des abonnements à distance de consommateurs dans les territoires expressément validés ; aucune commercialisation mondiale n'en résulte.
+Le vendeur est **[identité EI, SIREN/SIRET, contact professionnel et responsable de publication à confirmer]**, exploitant WarBoost. Adresse de l'éditeur / exploitant EI autorisée à la publication : **7, chemin du 19 mars 1962, 81600 Fénols, France**. Les présentes conditions sont préparées pour des abonnements à distance de consommateurs dans les territoires expressément validés ; aucune commercialisation mondiale n'en résulte.
 
 WarBoost est un service numérique compagnon indépendant de Last War: Survival/FUNFLY. Il ne donne pas accès au compte du jeu, n'automatise pas le gameplay et ne garantit ni résultat en jeu, ni gain de puissance, ni rentabilité d'un achat dans Last War.
 
@@ -60,7 +60,7 @@ Un démarrage avant la fin des 14 jours doit reposer sur une demande expresse di
 
 ### Formulaire type à compléter avant remise
 
-À l'attention de **[vendeur EI, adresse professionnelle, adresse électronique professionnelle]** :
+À l'attention de **[vendeur EI à confirmer]**, **7, chemin du 19 mars 1962, 81600 Fénols, France**, adresse électronique professionnelle : **[à confirmer]** :
 
 « Je vous notifie par la présente ma rétractation du contrat portant sur la prestation de services suivante : [abonnement/contrat WarBoost PRO]. Commandé le : [date]. Nom du consommateur : [nom]. Adresse du consommateur : [adresse]. Signature du consommateur, uniquement en cas de notification sur papier : [signature]. Date : [date]. »
 

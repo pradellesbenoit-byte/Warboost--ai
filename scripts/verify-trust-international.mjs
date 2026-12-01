@@ -9,6 +9,7 @@ import SUPPORT_COPY from "../lib/support-review-copy-data.js";
 import {supportReviewCopy} from "../lib/support-review-copy.js";
 import {renderTrustPage} from "../trust-pages.js";
 import {BETA_FISCAL_COPY} from "../lib/beta-fiscal-copy.js";
+import {legalOperatorAddressCopy} from "../lib/legal-operator-address.js";
 import {mountAccountDeletion,renderAccountDeletionCopy} from "../lib/account-deletion-ui.js";
 import {createPublicStaticFiles} from "../lib/public-static-files.mjs";
 const locales=LANGUAGES.map(([code])=>code).filter(code=>code!=="auto");
@@ -90,14 +91,16 @@ for(const locale of locales){
     }finally{globalThis.fetch=originalFetch;}
   });
 }
-test("French official text and links stay intact except the explicitly approved beta fiscal notice",async()=>{
+test("French official text and links stay intact except the approved fiscal notice and operator address",async()=>{
   assert.deepEqual(TRUST_PAGE_SOURCE,sources.messages);
   const strip=html=>html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,"");
   for(const page of Object.keys(TRUST_PAGE_KEYS)){
     const original=execFileSync("git",["--no-optional-locks","show",`678a33d:${page}.html`],{encoding:"utf8"});
     const previousFiscal="<strong>TVA, montant TTC final et factures : non finalisés pour une vente réelle.</strong> Les factures test ne sont pas présentées comme des factures commerciales définitives.";
     if(page==="legal")assert.equal(original.split(previousFiscal).length,2,"only the known fiscal paragraph is allowed to change");
-    const expected=page==="legal"?original.replace(previousFiscal,BETA_FISCAL_COPY.fr):original;
+    const previousIdentity="Identité légale du vendeur, forme juridique, adresse, immatriculation/SIREN/SIRET et responsable de publication.";
+    if(page==="legal")assert.equal(original.split(previousIdentity).length,2,"only the known legal identity entry may receive the authorized address");
+    const expected=page==="legal"?original.replace(previousFiscal,BETA_FISCAL_COPY.fr).replace(previousIdentity,previousIdentity+" "+legalOperatorAddressCopy("fr")):original;
     assert.equal(strip(await readFile(page+".html","utf8")),strip(expected));
     const dom=pageDom(page);
     assert.equal(renderTrustPage({doc:dom,locale:"fr",page,official:true}),true);
