@@ -56,3 +56,4 @@
 - [Knowledge guidance policy](knowledge-guidance-policy.md) — discovery is not confirmed gameplay; advice uses exact squad evidence, with no paid monitoring or automatic production changes.
 - [Code-free FREE access](code-free-access-policy.md) — personal access needs no beta code or alliance; keep PRO and manager authority independent and verified.
 - [SQL fixture provenance](sql-fixture-provenance.md) — native PostgreSQL passes do not prove Supabase compatibility unless fixtures reflect audited types and keys.
+- [Endgame coach evidence](endgame-coach-policy.md) — separate scan coverage from optional optimization facts; the local coach must not trigger paid AI or unnecessary rescans.

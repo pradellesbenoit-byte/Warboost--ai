@@ -20,6 +20,7 @@ import {createProfileAvatarCropper} from "./lib/profile-avatar-cropper.js";
 import {mergeProfileAvatar,normalizeProfileAvatarDataUrl,removeProfileAvatar,validateProfileAvatarSelection} from "./lib/profile-avatar.js";
 import {HERO_CATALOG,canonicalHeroName,canonicalExclusiveWeaponHeroName,isGenericHeroName,heroPresentation,heroDisplayName} from "./lib/heroes.js";
 import {createEndgameCoachReport,deriveEndgameCoachHomeState,hasEndgameCoachProAccess} from "./lib/endgame-coach.js?v=shop-observations-v2-5-32-hf8-6-34-r1";
+import {endgameCoachCopy,endgameCoachBranchName} from "./lib/endgame-coach-copy.js";
 import {classifyAllianceMember,summarizeAllianceActivity,normalizeAllianceRole} from "./lib/alliance-activity.js";
 import {canonicalShopStore} from "./lib/shop-catalog.js?v=shop-observations-v2-5-32-hf8-6-34-r2";
 import {resourceAcquisitionForPriority,formatAcquisitionCost} from "./lib/resource-acquisition.js?v=shop-observations-v2-5-32-hf8-6-34-r2";
@@ -2307,8 +2308,9 @@ function openQuickScan(type){if(!requireBetaAccess()||!requireBetaConsent())retu
 
 function qg35Text(key,params={}){
   const translated={...params};
-  for(const [name,value] of Object.entries(translated))if(name.endsWith("_key")&&typeof value==="string")translated[name]=t(value);
-  return esc(t(key,translated));
+  if(params.branch_name)translated.branch_name=endgameCoachBranchName(params.branch_key,params.branch_name,lang);
+  for(const [name,value] of Object.entries(translated))if(name!=="branch_key"&&name.endsWith("_key")&&typeof value==="string")translated[name]=t(value);
+  return esc(endgameCoachCopy(lang,key,translated)??t(key,translated));
 }
 function qg35Value(value){
   if(value===null||value===undefined||value==="")return qg35Text("qg35_unknown_value");
@@ -2359,7 +2361,8 @@ function qg35ScanType(actionKey){
     qg35_action_review_composition:"squad1",
     qg35_action_scan_drone:"drone",
     qg35_action_scan_exclusive:"exclusive",
-    qg35_action_scan_gear:"squad1"
+    qg35_action_scan_gear:"squad1",
+    qg35_action_scan_technology:"technology"
   })[actionKey]||null;
 }
 function renderEndgameCoachDrawer(){
@@ -2367,7 +2370,6 @@ function renderEndgameCoachDrawer(){
   if(!betaPrivateDataVisible()){content.innerHTML=`<div class="notice">${esc(betaAccessMessage())}</div>`;return}
   const report=createEndgameCoachReport(state);
   if(!report.eligibility.eligible){content.innerHTML=`<div class="notice">${qg35Text("qg35_not_eligible")}</div>`;return}
-  const confidenceLabel=t(`qg35_confidence_${report.confidence.band}`);
   const priorities=report.top_priorities.map((item,index)=>{
     return `<article class="qg35Priority">
       <div class="qg35PriorityHead"><span>${qg35Text(`qg35_priority_${index+1}`)}</span><span>${qg35Text(item.system_key,item.params)}</span></div>
@@ -2382,12 +2384,15 @@ function renderEndgameCoachDrawer(){
       <p>${qg35Text(report.next_capture.action_key)}</p>
       <button class="secondaryBtn" type="button" data-qg35-scan-type="${esc(report.next_capture.scan_type)}">${qg35Text("qg35_scan_now")}</button>
     </section>`:"";
-  const missing=report.missing_data.length
-    ?`<ul class="qg35MissingList">${report.missing_data.map(item=>`<li>${qg35Text(item.message_key)}</li>`).join("")}</ul>`
+  const renderMissing=items=>`<ul class="qg35MissingList">${items.map(item=>`<li>${qg35Text(item.message_key)}${item.hero_names?.length?` — ${esc(item.hero_names.join(", "))}`:""}</li>`).join("")}</ul>`;
+  const missing=report.scan_missing?.length
+    ?renderMissing(report.scan_missing)
     :`<p>${qg35Text("qg35_no_missing_data")}</p>`;
+  const optional=report.optional_missing?.length?`${qg35Text("qg35_optional_title")}${renderMissing(report.optional_missing)}`:"";
   const summary=`<section class="qg35Intro"><strong>${qg35Text("qg35_summary_title")}</strong>
     <p>${qg35Text("qg35_summary_intro")}</p>
-    <div class="qg35Confidence">${qg35Text("qg35_confidence_label")}: <b>${esc(confidenceLabel)}</b> · ${qg35Text("qg35_confidence_detail",{score:report.confidence.score})}</div>
+    <p>${qg35Text("qg35_local_notice")}</p>
+    <div class="qg35Confidence">${qg35Text("qg35_scan_coverage",{score:report.confidence.score,known:report.confidence.known_fields,total:report.confidence.expected_fields})}</div>
   </section>${priorities?`<div class="qg35Priorities">${priorities}</div>`:`<p class="notice">${qg35Text("qg35_no_safe_action")}</p>`}${nextCapture}`;
   const bottleneck=report.bottleneck?qg35DetailSection("qg35_section_bottleneck",
     `<p><b>${qg35Text(report.bottleneck.system_key,report.bottleneck.params)}</b></p><p>${qg35Text(report.bottleneck.diagnosis_key,report.bottleneck.params)}</p>
@@ -2420,9 +2425,11 @@ function renderEndgameCoachDrawer(){
     ${report.technology_route.next_research
       ?`<p>${qg35Text("qg35_next_technology")}: <b>${esc(technologyBranchDisplayName(null,report.technology_route.next_research.name,lang))}</b> · ${qg35Text("qg35_source_label")}: ${esc(report.technology_route.next_research.source)}</p>`
       :`<p>${qg35Text("qg35_next_tech_unknown")}</p>`}
-    ${report.technology_route.known_fields.length?`<ul class="qg35FactList">${report.technology_route.known_fields.map(item=>`<li>${qg35Text(`qg35_tech_${item.key}`)}: ${qg35Value(item.value)}%</li>`).join("")}</ul>`:`<p class="qg35NoData">${qg35Text("qg35_missing_technology")}</p>`}`;
+    ${(report.technology_route.branches||[]).length?`<ul class="qg35FactList">${report.technology_route.branches.map(item=>`<li>${esc(endgameCoachBranchName(item.key,item.name,lang))}: ${item.state==="percent"?`${qg35Value(item.percent)}%`:esc(t(`scan_technology_state_${item.state}`))}</li>`).join("")}</ul>`:""}
+    ${report.technology_route.known_fields.length?`<ul class="qg35FactList">${report.technology_route.known_fields.map(item=>`<li>${qg35Text(`qg35_tech_${item.key}`)}: ${qg35Value(item.value)}%</li>`).join("")}</ul>`:report.squad1.technology==="unknown"?`<p class="qg35NoData">${qg35Text("qg35_missing_technology")}</p>`:""}`;
   const heroWeaponDetail=`${heroRows}<p>${qg35Text(report.heroes_weapons.status_key)}</p>`;
   const droneDetail=`<p>${qg35Text("qg35_drone_level_label")}: ${qg35Value(report.drone.level)} · ${qg35Text("qg35_drone_power_label")}: ${report.drone.power_m===null?qg35Text("qg35_unknown_value"):esc(fmtPower(report.drone.power_m))}</p>
+    ${report.drone.boost_combat_level!==null?`<p>${esc(t("scan_review_group_boostCombat"))}: ${qg35Value(report.drone.boost_combat_level)}</p>`:""}
     <div><b>${qg35Text("qg35_drone_components")}</b>${qg35Facts(report.drone.components)}</div>
     ${renderQG35ResourceAcquisition("drone_components","qg35_drone_components")}
     <div><b>${qg35Text("qg35_drone_chips")}</b>${qg35Facts(report.drone.chips)}</div>
@@ -2450,7 +2457,7 @@ function renderEndgameCoachDrawer(){
     ${qg35DetailSection("qg35_section_bonuses",bonusDetail)}
     ${qg35DetailSection("qg35_section_anti_waste",antiWaste)}
     ${qg35DetailSection("qg35_section_before_after",beforeAfter)}
-    ${qg35DetailSection("qg35_missing_title",missing)}
+    ${qg35DetailSection("qg35_missing_title",missing+optional)}
   </div>`;
   const advancedPanel=qg35AdvancedAccess()?advanced:`<section class="qg35LockedPanel">
     <strong>${qg35Text("qg35_pro_locked_title")}</strong><p>${qg35Text("qg35_pro_locked_text")}</p>

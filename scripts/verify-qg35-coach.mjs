@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {createEndgameCoachReport,deriveEndgameCoachHomeState,hasEndgameCoachProAccess} from "../lib/endgame-coach.js";
 import {LANGUAGES,translator} from "../i18n.js";
+import {stampConfirmedRecord} from "../lib/field-freshness.js";
+import {endgameCoachCopy} from "../lib/endgame-coach-copy.js";
 
 const namesByType={
   aircraft:["Ambolt","Cage","Carlie","DVA","Lucius"],
@@ -19,7 +21,7 @@ function makeState(type="aircraft",{complete=false,levels=[175,175,175,175,120]}
   const state={
     version:"2.5.32",
     player:{name:"Test",hq_level:35,hq_level_source:"manual_profile",hq_level_confirmed_at:"2026-11-27T12:00:00Z"},
-    squads:[{id:1,composition_confirmed_at:"2026-09-25T10:00:00.000Z",confirmed_composition:[...names],heroes}],
+    squads:[{id:1,composition_source:"explicit_confirmation",composition_confirmed_at:"2026-09-25T10:00:00.000Z",confirmed_composition:[...names],heroes}],
     hero_profiles:[],
     exclusive_weapons:complete?names.map((hero_name,index)=>({hero_name,level:index+1,power:1000,updated_at:"2026-09-25T10:00:00.000Z"})):[],
     drone:complete?{level:180,power_m:25,components:{core:4},chips:{one:3}}:{level:null,power_m:null},
@@ -44,7 +46,7 @@ function makeState(type="aircraft",{complete=false,levels=[175,175,175,175,120]}
       before_after:{metric:"Formation size",unit:"members",before:100,after:120,source:"confirmed account comparison"}
     };
   }
-  return state;
+  return stampConfirmedRecord(state,{at:"2026-11-27T12:00:00Z"});
 }
 
 const unknown=createEndgameCoachReport({player:{hq_level:null}});
@@ -83,7 +85,7 @@ const before=JSON.stringify(incomplete);
 const incompleteReport=createEndgameCoachReport(incomplete);
 assert.equal(JSON.stringify(incomplete),before,"The report must not mutate player state.");
 assert.equal(incompleteReport.top_priorities.length,3);
-assert.equal(incompleteReport.next_capture.scan_type,"squad1");
+assert.equal(incompleteReport.next_capture.scan_type,"drone","A confirmed formation is not rescanned for optional or missing secondary fields.");
 assert.equal(incompleteReport.resources.length,0,"Shop currency and offers are not player rare-resource stock.");
 assert.equal(incompleteReport.missing_data.some(item=>item.id==="rare_resources"),true);
 assert.equal(incompleteReport.before_after.available,false);
@@ -114,7 +116,7 @@ assert.equal(completeReport.missing_data.length,0);
 assert.ok(completeReport.seven_day_plan.length<7,"A partial priority set must not be padded into a seven-day plan.");
 
 const equalProgression=makeState("aircraft",{complete:true,levels:[175,175,175,175,175]});
-equalProgression.exclusive_weapons=namesByType.aircraft.map(hero_name=>({hero_name,level:5,power:1000}));
+equalProgression.exclusive_weapons=namesByType.aircraft.map(hero_name=>({hero_name,level:5,power:1000,source:"confirmed_scan",updated_at:"2026-11-27T12:00:00Z"}));
 const noActionReport=createEndgameCoachReport(equalProgression);
 assert.deepEqual(noActionReport.top_priorities,[],"Confirmed, even progression must not receive generic filler priorities.");
 assert.equal(noActionReport.bottleneck,null);
@@ -124,7 +126,7 @@ assert.equal(noActionReport.seven_day_plan.length,0);
 const modulesOnly=makeState("aircraft",{complete:true,levels:[175,175,175,175,175]});
 delete modulesOnly.drone.components;
 delete modulesOnly.drone.chips;
-modulesOnly.exclusive_weapons=namesByType.aircraft.map(hero_name=>({hero_name,level:5,power:1000}));
+modulesOnly.exclusive_weapons=namesByType.aircraft.map(hero_name=>({hero_name,level:5,power:1000,source:"confirmed_scan",updated_at:"2026-11-27T12:00:00Z"}));
 const modulesOnlyReport=createEndgameCoachReport(modulesOnly);
 assert.ok(modulesOnlyReport.missing_data.some(item=>item.id==="drone_modules"));
 assert.equal(modulesOnlyReport.next_capture,null,"A drone scan must not be recommended when only unsupported module fields are missing.");
@@ -175,7 +177,7 @@ for(const [path,source] of [
 ]){
   const refs=new Set([...source.matchAll(/["'](qg35_[A-Za-z0-9_]+)["']/g)].map(match=>match[1]));
   const dictionary=await readFile(new URL("../i18n.js",import.meta.url),"utf8");
-  for(const key of refs)assert.ok(dictionary.includes(`${key}:`),`${path} references untranslated key ${key}`);
+  for(const key of refs)assert.ok(dictionary.includes(`${key}:`)||endgameCoachCopy("fr",key)!==null,`${path} references untranslated key ${key}`);
 }
 
 const appSource=await readFile(new URL("../app.js",import.meta.url),"utf8");
