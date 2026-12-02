@@ -9,6 +9,19 @@ Les bêta-testeurs actuels doivent conserver PRO gratuitement pendant la phase b
 
 **How to apply:** Préserver le droit gratuit existant séparément de l’abonnement. Ne pas convertir une invitation d’alliance en abonnement et ne pas attribuer R4/R5 à partir d’un paiement.
 
+Pour les factures sur Android/PWA, conserver une alternative explicite vers la
+page hébergée officielle du fournisseur après vérification serveur du contrat.
+Un blob reçu ou un clic programmatique ne prouve pas l'enregistrement du fichier.
+
+**Why:** Le propriétaire a confirmé que le contrat PDF s'ouvrait sur Android
+alors que le bouton de facture ne produisait aucun effet, malgré une facture
+consultable dans le portail Stripe. La cause exacte sur son téléphone n'était
+pas établie ; ne pas remplacer ce constat par une preuve synthétique.
+
+**How to apply:** Garder les vérifications d'appartenance ; refuser un CDN inconnu
+plutôt qu'élargir les hôtes arbitrairement, afficher l'erreur et proposer un vrai
+lien nécessitant un appui utilisateur. Ne pas journaliser les liens signés.
+
 La phase de préparation Stripe demandée est TEST uniquement : aucun paiement réel, aucune clé live, aucun basculement live. Les migrations doivent être versionnées sans application automatique en production.
 
 **Why:** L’utilisateur a explicitement limité cette phase à TEST et interdit le push et le déploiement automatiques.

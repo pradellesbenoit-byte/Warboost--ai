@@ -8,9 +8,9 @@ import {join} from "node:path";
 import {execFileSync} from "node:child_process";
 import {PGlite} from "@electric-sql/pglite";
 import {acceptedContractPdf} from "../lib/test-contract-pdf.js";
-import {verifiedInvoicePdfUrl,officialInvoicePdf} from "../lib/test-contract-documents.js";
+import {verifiedInvoicePdfUrl,verifiedHostedInvoiceUrl,officialInvoicePdf} from "../lib/test-contract-documents.js";
 import {createTestContractService,SYNTHETIC_TERMS,SYNTHETIC_TERMS_SHA,CONTRACT_LOCALES,requireTestContracts} from "../lib/test-contracts.js";
-import {createWithdrawalProcessor,testMailCapability} from "../lib/test-contract-operations.js";
+import {createWithdrawalProcessor,testMailCapability,withdrawalOperatorAvailable,requireWithdrawalOperator} from "../lib/test-contract-operations.js";
 import {AUTHORIZED_TEST_OPERATION as scope} from "../lib/test-contract-scope.js";
 import {getTestOperationCopy} from "../lib/test-contract-operation-copy.js";
 import {fetchAuthenticatedTestPdf} from "../lib/test-contract-download.js";
@@ -26,6 +26,7 @@ const price={id:"price_fixture",product:"prod_fixture",livemode:false,active:tru
 const invoice=()=>({object:"invoice",id:scope.invoice_id,customer:scope.customer_id,subscription:scope.subscription_id,
   livemode:false,status:"paid",amount_paid:499,total:499,currency:"eur",created:1796205660,
   charge:"ch_fixture",invoice_pdf:"https://pay.stripe.com/invoice/acct_fixture/test_fixture/pdf?s=synthetic",
+  hosted_invoice_url:"https://invoice.stripe.com/i/acct_fixture/test_fixture",
   lines:{has_more:false,data:[{quantity:1,amount:499,price}]}});
 const subscription=()=>({object:"subscription",id:scope.subscription_id,customer:scope.customer_id,
   status:"active",livemode:false,metadata:{warboost_user_id:owner.id},latest_invoice:scope.invoice_id});
@@ -72,7 +73,7 @@ test("PDF refuses corrupted proof, missing timestamp, unapproved locale, missing
   await assert.rejects(acceptedContractPdf({contract:{...contract,terms_content:unsupported,
     terms_sha256:createHash("sha256").update(unsupported).digest("hex")}}),{code:"TEST_PDF_GLYPH_UNSUPPORTED"});
 });
-test("official Stripe PDF URL denies arbitrary hosts, credentials, redirects and non-PDF bytes",async()=>{
+test("official Stripe PDF URL denies arbitrary hosts, credentials and non-PDF bytes",async()=>{
   verifiedInvoicePdfUrl(invoice().invoice_pdf);
   for(const url of ["https://evil.invalid/invoice/a/b/pdf","https://pay.stripe.com.evil.invalid/invoice/a/b/pdf",
     "http://pay.stripe.com/invoice/a/b/pdf","https://a@pay.stripe.com/invoice/a/b/pdf","https://pay.stripe.com:444/invoice/a/b/pdf",
@@ -81,12 +82,46 @@ test("official Stripe PDF URL denies arbitrary hosts, credentials, redirects and
   const opts=[];
   const bytes=await officialInvoicePdf(invoice().invoice_pdf,{fetcher:async(u,o)=>{
     opts.push(o);return new Response("%PDF-1.7\nfixture",{headers:{"content-type":"application/pdf"}})}});
-  assert.equal(bytes.subarray(0,5).toString(),"%PDF-");assert.equal(opts[0].redirect,"error");
+  assert.equal(bytes.subarray(0,5).toString(),"%PDF-");assert.equal(opts[0].redirect,"manual");
   for(const response of [new Response("html"),new Response("not a PDF",{headers:{"content-type":"application/pdf"}}),
     new Response("",{status:302,headers:{location:"https://evil.invalid"}}),
     new Response(new Uint8Array(5*1024*1024+1),{headers:{"content-type":"application/pdf"}})]){
     await assert.rejects(officialInvoicePdf(invoice().invoice_pdf,{fetcher:async()=>response}));
   }
+});
+test("official Stripe redirects are bounded, checked before fetch, MIME and network errors stay safe",async()=>{
+  const calls=[];
+  const pdf=await officialInvoicePdf(invoice().invoice_pdf,{fetcher:async(u,o)=>{
+    calls.push(u);assert.equal(o.redirect,"manual");assert.equal(o.headers,undefined);
+    return calls.length===1?new Response(null,{status:302,headers:{location:"https://invoice.stripe.com/i/acct_fixture/test_fixture/pdf?s=synthetic"}}):
+      new Response("%PDF-1.7\nfixture",{headers:{"content-type":"application/octet-stream"}});
+  }});
+  assert.equal(calls.length,2);assert.equal(pdf.subarray(0,5).toString(),"%PDF-");
+  for(const location of ["https://evil.invalid/invoice/a/b/pdf","http://pay.stripe.com/invoice/a/b/pdf",
+    "https://pay.stripe.com@evil.invalid/invoice/a/b/pdf","https://files.stripe.com/unknown",
+    "https://a@invoice.stripe.com/i/a/b/pdf","https://invoice.stripe.com/i/a/b/pdf#bad",
+    "https://invoice.stripe.com:444/i/a/b/pdf"]){
+    let fetched=0;
+    await assert.rejects(officialInvoicePdf(invoice().invoice_pdf,{fetcher:async()=>{
+      fetched++;return new Response(null,{status:302,headers:{location}});
+    }}),{code:"TEST_INVOICE_PDF_UNAVAILABLE"});
+    assert.equal(fetched,1);
+  }
+  let hops=0;
+  await assert.rejects(officialInvoicePdf(invoice().invoice_pdf,{fetcher:async()=>{
+    hops++;return new Response(null,{status:307,headers:{location:"/invoice/a/b/pdf"}});
+  }}));assert.equal(hops,4);
+  await assert.rejects(officialInvoicePdf(invoice().invoice_pdf,{fetcher:async()=>{
+    throw Error("private signed URL must not be reflected");
+  }}),e=>e.code==="TEST_INVOICE_PDF_UNAVAILABLE"&&!e.message.includes("signed"));
+});
+test("hosted invoice URL accepts only official invoice pages, never arbitrary URLs",()=>{
+  for(const value of [invoice().hosted_invoice_url,"https://pay.stripe.com/invoice/acct_fixture/test_fixture?s=synthetic"])
+    assert.equal(verifiedHostedInvoiceUrl(value),value);
+  for(const value of [null,"https://evil.invalid/i/a","javascript:alert(1)","https://invoice.stripe.com.evil.invalid/i/a",
+    "https://x@invoice.stripe.com/i/a","http://invoice.stripe.com/i/a","https://invoice.stripe.com:444/i/a",
+    invoice().invoice_pdf,"https://invoice.stripe.com/i/a#x"])
+    assert.throws(()=>verifiedHostedInvoiceUrl(value));
 });
 
 function serviceFixture({invoicePatch={},subPatch={},customerPatch={},docPatch={},rpc:overrideRpc}={}){
@@ -116,6 +151,42 @@ test("invoice PDF derives links from stored order, ignores browser invoice and d
     assert.equal(pdf.subarray(0,5).toString(),"%PDF-");
     assert.equal(downloads,1);assert.ok(!paths.some(p=>p.path.includes("attacker")));
   }finally{globalThis.fetch=async()=>{throw new Error("UNEXPECTED_EXTERNAL_NETWORK")}}
+});
+test("hosted invoice fallback reuses complete ownership chain and ignores arbitrary invoice input",async()=>{
+  const f=serviceFixture();
+  await assert.rejects(f.service.invoiceLink(other,{contract_id:scope.contract_id}),{code:"CONTRACT_NOT_FOUND"});
+  assert.equal(f.paths.length,0);
+  assert.deepEqual(await f.service.invoiceLink(owner,{contract_id:scope.contract_id,invoice_id:"in_attacker"}),
+    {url:invoice().hosted_invoice_url});
+  assert.ok(!f.paths.some(p=>p.path.includes("attacker")));
+  for(const patch of [
+    {invoicePatch:{livemode:true}},{invoicePatch:{customer:"cus_other"}},
+    {invoicePatch:{subscription:"sub_other"}},{invoicePatch:{total:500}},
+    {customerPatch:{metadata:{warboost_user_id:other.id}}},{subPatch:{metadata:{}}},
+    {invoicePatch:{hosted_invoice_url:"https://evil.invalid/i/a"}}
+  ])await assert.rejects(serviceFixture(patch).service.invoiceLink(owner,{contract_id:scope.contract_id}));
+});
+test("operator availability is server UUID scoped, disabled by default, and never performs an operation",()=>{
+  const enabled=process.env.WARBOOST_TEST_WITHDRAWAL_EXECUTION_ENABLED,
+    operator=process.env.WARBOOST_TEST_WITHDRAWAL_OPERATOR_UUID;
+  const input={contract_id:scope.contract_id};
+  try{
+    assert.equal(withdrawalOperatorAvailable(owner,input),true);
+    for(const user of [other,{...owner,app_metadata:{}},{...owner,email:"wrong@example.invalid"},null])
+      assert.equal(withdrawalOperatorAvailable(user,input),false);
+    assert.equal(withdrawalOperatorAvailable(owner,{contract_id:randomUUID()}),false);
+    assert.throws(()=>requireWithdrawalOperator(owner,input));
+    for(const value of ["", "false"]){
+      process.env.WARBOOST_TEST_WITHDRAWAL_EXECUTION_ENABLED=value;
+      assert.equal(withdrawalOperatorAvailable(owner,input),false);
+    }
+    process.env.WARBOOST_TEST_WITHDRAWAL_EXECUTION_ENABLED="true";
+    process.env.WARBOOST_TEST_WITHDRAWAL_OPERATOR_UUID="not-a-uuid";
+    assert.equal(withdrawalOperatorAvailable({...owner,id:"not-a-uuid"},input),false);
+  }finally{
+    process.env.WARBOOST_TEST_WITHDRAWAL_EXECUTION_ENABLED=enabled;
+    process.env.WARBOOST_TEST_WITHDRAWAL_OPERATOR_UUID=operator;
+  }
 });
 for(const [name,patch] of Object.entries({
   live:{invoicePatch:{livemode:true}},invoice:{invoicePatch:{id:"in_other"}},
@@ -292,7 +363,7 @@ test("mail journal survives retries; no fake provider, send, delivery or recepti
 });
 test("23 locale labels remain real translations, no technical IDs in browser code; 12 APIs and deployments OFF",async()=>{
   for(const locale of CONTRACT_LOCALES){
-    const copy=getTestOperationCopy(locale);assert.equal(Object.keys(copy).length,6);
+    const copy=getTestOperationCopy(locale);assert.equal(Object.keys(copy).length,12);
     for(const s of Object.values(copy))assert.ok(typeof s==="string"&&s.length>4);
     if(locale!=="fr")assert.notEqual(copy.pdf,getTestOperationCopy("fr").pdf);
   }
@@ -320,7 +391,7 @@ test("real HTTP auth routes refuse PDF/operation requests without owner marker o
     return {status,result};
   }
   try{
-    for(const action of ["contract_test_pdf","contract_test_invoice_pdf","contract_test_operations"]){
+    for(const action of ["contract_test_pdf","contract_test_invoice_pdf","contract_test_invoice_link","contract_test_operations"]){
       assert.equal((await http(null,action,"GET")).status,401);
       assert.equal((await http("synthetic",action,"GET")).status,403);
     }
@@ -448,9 +519,13 @@ test("authenticated HTTP PDF routes send real PDF bytes, no-store headers and no
       assert.match(result.headers["Cache-Control"],/no-store/);
       assert.equal(result.headers["X-Content-Type-Options"],"nosniff");
     }
+    const hosted=await request("contract_test_invoice_link");
+    assert.equal(hosted.status,200);assert.equal(hosted.body.url,invoice().hosted_invoice_url);
+    assert.match(hosted.headers["Cache-Control"],/no-store/);
     assert.ok(!seen.some(u=>u.includes("in_attacker")));
     actor=other;const before=seen.filter(u=>u.startsWith("https://api.stripe.com")).length;
     assert.equal((await request("contract_test_invoice_pdf")).status,404);
+    assert.equal((await request("contract_test_invoice_link")).status,404);
     assert.equal(seen.filter(u=>u.startsWith("https://api.stripe.com")).length,before);
   }finally{globalThis.fetch=saved}
 });

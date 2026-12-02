@@ -35,8 +35,14 @@ request:async(action,body,options)=>{
   calls.push(action);
   await new Promise(r=>setTimeout(r,Number(params.get("delay"))||80));
   if(failure){failure=false;throw new Error("TEST_NETWORK_FAILURE")}
-  if(options?.binary)return (await fetch("/fixture-document.pdf")).blob();
-  if(action==="contract_test_operations")return {schema_ready:true,operation:{state:"pending",refunded:false,cancellation_verified:false}};
+  if(options?.binary){
+    if(action==="contract_test_invoice_pdf"&&params.get("invoice")==="fail")throw new Error("TEST_PDF_DOWNLOAD_FAILED");
+    return (await fetch("/fixture-document.pdf")).blob();
+  }
+  if(action==="contract_test_invoice_link")return {url:"https://invoice.stripe.com/i/acct_fixture/test_fixture"};
+  if(action==="contract_test_execute_withdrawal")return {state:"pending",refunded:false,cancellation_verified:true};
+  if(action==="contract_test_operations")return {schema_ready:true,withdrawal_execution_available:params.get("operator")==="1",
+    operation:{state:"pending",refunded:false,cancellation_verified:false}};
   if(action==="contract_test_initialize")return {ok:true,test:true,offer,contracts:accepted?[{id,accepted_at:"2026-12-02T10:00:00Z",terms_version:offer.version}]:[],capabilities:{email:false,automatic_refund:false}};
   if(action==="contract_test_accept"){accepted=true;return {ok:true,test:true,contract_id:id,accepted_at:"2026-12-02T10:00:00Z"}}
   if(action==="contract_test_document")return {ok:true,test:true,contract:{id,terms_content:offer.content,terms_version:offer.version,accepted_at:"2026-12-02T10:00:00Z"},
