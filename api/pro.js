@@ -2,6 +2,7 @@ import {requireUser} from "../lib/auth.js";
 import {betaAccessForUserAsync} from "../lib/beta-access.js";
 import {entitlementForUser} from "../lib/pro-access.js";
 import {billingRow} from "../lib/billing-store.js";
+import {handleTestContractRequest} from "../lib/test-contracts.js";
 import {commercialConfig,commercialStatusForUser,createCheckoutForUser,createPortalForUser,processWebhook,readRawBody,paymentWebhookSignature} from "../lib/commercial-pro.js";
 
 // Safe Launch defaults to OFF. TEST and LIVE use separate credentials and storage.
@@ -28,7 +29,14 @@ export default async function handler(req,res){
       const result=await processWebhook(raw,signature,webhookMode);return res.status(200).json(result);
     }
 
-    const user=await requireUser(req),beta=await betaAccessForUserAsync(user);
+    const user=await requireUser(req);
+    if(req.method==="GET"&&String(req.query?.action||"").startsWith("contract_test"))
+      return await handleTestContractRequest(req,res,user);
+    // Parse once: the endpoint keeps raw-body parsing for signed webhooks.
+    const postBody=req.method==="POST"?await postJsonBody(req):null;
+    if(req.method==="POST"&&String(postBody?.action||"").startsWith("contract_test_"))
+      return await handleTestContractRequest(req,res,user,postBody);
+    const beta=await betaAccessForUserAsync(user);
     if(req.method==="GET"){
       const entitlement=await entitlementForUser(user,{beta});
         const account=entitlement.schema_ready?await billingRow("warboost_billing_accounts","user_id",user.id):null;
@@ -54,7 +62,7 @@ export default async function handler(req,res){
     }
 
     if(req.method==="POST"){
-      const body=await postJsonBody(req),action=String(body?.action||"").toLowerCase();
+      const body=postBody,action=String(body?.action||"").toLowerCase();
       if(action==="checkout"){
         const entitlement=await entitlementForUser(user,{beta});
         if(entitlement.source==="beta")return res.status(409).json({ok:false,error:"BETA_PRO_INCLUDED",message:"Votre accès PRO bêta reste gratuit. Aucun abonnement nécessaire."});

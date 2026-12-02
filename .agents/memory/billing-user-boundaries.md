@@ -4,8 +4,9 @@ description: Gratuité des bêta-testeurs, indépendance des droits PRO/alliance
 ---
 
 Les bêta-testeurs actuels doivent conserver PRO gratuitement pendant la phase bêta. Un nouvel abonné payant ne doit pas dépendre d’un ancien code bêta pour accéder aux fonctions PRO.
+Les scans restent gratuits ; le diagnostic personnalisé relève de PRO, sans retirer l’accès PRO gratuit des bêta-testeurs.
 
-**Why:** L’utilisateur exige cette séparation pour préparer la commercialisation sans retirer les droits des testeurs.
+**Why:** L’utilisateur exige cette séparation pour préparer la commercialisation sans retirer les droits des testeurs et a explicitement confirmé le choix « scans gratuits, diagnostic PRO payant ».
 
 **How to apply:** Préserver le droit gratuit existant séparément de l’abonnement. Ne pas convertir une invitation d’alliance en abonnement et ne pas attribuer R4/R5 à partir d’un paiement.
 
