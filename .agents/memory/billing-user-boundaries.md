@@ -22,6 +22,12 @@ Ne jamais déduire le régime fiscal ni l’autorisation de vendre de la seule f
 
 **How to apply:** Exiger des paramètres fiscaux explicites et une vérification serveur en lecture seule avant toute écriture de consentement ou réservation d’abonnement LIVE.
 
+Ne pas assimiler un calcul Stripe Tax terminé, un pays déclaré ou une facture préparée à une validation indépendante du pays avant débit. Distinguer le premier débit contrôlé par l'application des renouvellements autonomes du fournisseur.
+
+**Why:** Le propriétaire exige un refus avant encaissement des pays absents, non validés ou contradictoires, et interdit de présenter une simulation ou un webhook après paiement comme preuve de contrôle préalable.
+
+**How to apply:** Tant que les capacités de validation/réservation et de maîtrise des renouvellements manquent, conserver la fermeture par défaut ; annoncer explicitement l'absence de contrôle sur les abonnements et secrets déjà existants. Une étude de Managed Payments n'autorise ni son activation ni un changement de modèle commercial.
+
 Le propriétaire a explicitement confirmé la franchise française RFB pour l'activité EI micro-BIC d'édition de logiciels (APE 5829C). Pour la France éligible, 4,99 EUR/mois est le prix total consommateur sans TVA facturée, pas un taux zéro ; ne pas généraliser ce régime aux ventes étrangères.
 
 **Why:** Le régime est déclaré à partir du mémento fiscal par le propriétaire, pas déduit du statut micro. Le propriétaire a ensuite expressément autorisé la publication de l'adresse de son activité dans les documents légaux uniquement ; cette autorisation remplace son précédent refus pour cette seule adresse.
