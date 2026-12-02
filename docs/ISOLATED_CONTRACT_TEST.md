@@ -80,7 +80,32 @@ localStorage et n'envoie ni analyse IA ni données de scans.
 
 Le protocole est explicitement **français et non contractuel** ; il n'est pas
 présenté comme une traduction juridique des 23 locales. La localisation
-existante de l'application n'est pas refaite.
+existante de l'application n'est pas refaite. Les commandes, aides et statuts
+du panneau sont désormais localisés dans les 23 variantes de l'interface ;
+le texte original accepté et les téléchargements restent inchangés.
+
+### Présentation du panneau et pays de facturation
+
+Les étapes, boutons et statuts remplacent l'affichage principal de JSON,
+d'empreintes et d'identifiants. Seul un code d'erreur au format borné peut
+figurer dans un détail technique initialement replié. Les dates suivent la
+locale choisie et le fuseau local de l'appareil.
+
+À l'ouverture explicite, une lecture du document sélectionné recharge les
+événements déjà enregistrés. Un paiement déjà confirmé désactive le raccourci
+de paiement : aucun nouvel abonnement ni nouvelle acceptation n'est demandé
+pour afficher ces preuves. La rétractation enregistrée reste distincte du
+remboursement, de l'annulation et de l'email. Les paramètres de facture ne
+sont jamais présentés comme un document de facture ou un PDF disponible.
+
+Les pays restent exclusivement ceux renvoyés par la configuration serveur.
+Leurs noms sont localisés avec `Intl.DisplayNames`, triés dans la locale,
+sans changement des valeurs ISO ni des contrôles de paiement. L'aide précise
+qu'un pays déclaré ne constitue pas une vérification Stripe.
+
+Cette correction d'affichage n'a appelé ni Supabase ni Stripe et n'a modifié
+aucun contrat ou abonnement existant. Les nouvelles vérifications sont
+locales/simulées ; elles ne remplacent pas les preuves externes du propriétaire.
 
 ## Facture, remboursement, notifications : état réel
 

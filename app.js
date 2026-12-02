@@ -1,5 +1,6 @@
 import {LANGUAGES,resolveLanguage,localeFor,dirFor,translator} from "./i18n.js";
 import {createTestContractUi} from "./lib/test-contract-ui.js";
+import {billingCountryOptions} from "./lib/billing-country-labels.js";
 import {createAnalysisIndicator,analysisFailureMessage,beginLoadingButton} from "./lib/analysis-indicator.js";
 import {loadingTargetIds,requestLoadingTargetIds} from "./lib/loading-targets.js";
 import {accountSyncErrorKind,accountSyncView,verifiedAccountStateReply,verifiedAccountWriteReply,createCloudOperations,transientCloudFailure,deviceCloudSaveMetadata,confirmedWriteReceipt,mergeDeviceCloudSaveMetadata,staleProfileRestore} from "./lib/account-sync-feedback.js";
@@ -5047,16 +5048,16 @@ function renderProLiveConsent(){
   const allowed=live?(Array.isArray(proState.live_approved_billing_countries)?proState.live_approved_billing_countries:[]):
     (Array.isArray(proState.test_payment_element_countries)?proState.test_payment_element_countries:[]);
   const countryLabel=box?.querySelector('label[for="proLiveBillingCountry"]');
-  if(countryLabel){const key=live?"pro_live_country":"pro_test_country";countryLabel.dataset.i18n=key;countryLabel.textContent=t(key)}
+  if(countryLabel){const key=live?"pro_live_country":"pro_test_countries_available";countryLabel.dataset.i18n=key;countryLabel.textContent=t(key)}
   if(country&&(live&&ready||testCheckout)){
     const current=country.value;
     country.replaceChildren();const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=t("pro_live_country_placeholder");country.appendChild(placeholder);
-    for(const code of allowed){if(!/^[A-Z]{2}$/.test(code))continue;const option=document.createElement("option");option.value=code;option.textContent=code;country.appendChild(option)}
+    for(const {value,label} of billingCountryOptions(allowed,locale)){const option=document.createElement("option");option.value=value;option.textContent=label;country.appendChild(option)}
     country.value=allowed.includes(current)?current:"";
   }
   let disclaimer=$("#proBillingCountryDisclaimer");
   if(!disclaimer&&country){disclaimer=document.createElement("small");disclaimer.id="proBillingCountryDisclaimer";country.closest(".field")?.after(disclaimer)}
-  if(disclaimer){disclaimer.dataset.i18n="pro_country_disclaimer";disclaimer.classList.toggle("hidden",!(live&&ready||testCheckout));disclaimer.textContent=t("pro_country_disclaimer")}
+  if(disclaimer){const key=live?"pro_country_disclaimer":"pro_test_country_verification";disclaimer.dataset.i18n=key;disclaimer.classList.toggle("hidden",!(live&&ready||testCheckout));disclaimer.textContent=t(key);country?.setAttribute("aria-describedby","proBillingCountryDisclaimer")}
   for(const [id,value] of [["proLiveTermsLink",proState.terms_url],["proLivePrivacyLink",proState.privacy_url]]){
     const link=$("#"+id);if(!link)continue;
     try{if(!live)throw new Error();const url=new URL(String(value||""));if(url.protocol!=="https:")throw new Error();link.href=url.href;link.classList.remove("hidden")}
@@ -5100,7 +5101,7 @@ function syncTestContractUi(){
     const section=$("#proSection");if(!section)return;
     section.append(host);
     testContractUi=createTestContractUi({
-      host,getSession:()=>cloudSession,
+      host,getSession:()=>cloudSession,getLocale:()=>locale,translate:(key,vars)=>t(key,vars),
       request:async(action,input={},options={})=>{
         const currentSession=cloudSession;
         if(!currentSession?.access_token)throw new Error("AUTH_REQUIRED");

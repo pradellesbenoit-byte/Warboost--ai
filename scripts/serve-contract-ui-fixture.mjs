@@ -11,23 +11,30 @@ button,select{font:inherit;padding:10px;max-width:100%;margin:4px;color:inherit;
 button:disabled{opacity:.5}.notice{padding:10px;background:#22364d}input{margin:10px}pre{font-size:12px}</style>
 <h1>Fixture UI — API simulée</h1><p>Aucun compte réel, aucune connexion Stripe ni donnée privée.</p>
 <button id="logout">Simuler déconnexion</button><button id="login">Simuler connexion</button>
-<button id="fail">Simuler erreur réseau suivante</button><main id="host"></main>
+<button id="fail">Simuler erreur réseau suivante</button>
+<label>Langue de la fixture <select id="locale"><option>fr</option><option>en-GB</option><option>ja</option><option>zh</option><option>ar</option><option>de</option></select></label>
+<label id="countriesLabel"></label><select id="countries"></select><p id="countryNote"></p><main id="host"></main>
 <script type="module">
 import {createTestContractUi} from "/lib/test-contract-ui.js";
-let session={user:{id:"fixture-owner"},access_token:"synthetic-not-a-token"},failure=false,accepted=false,paid=false,withdrawn=false;
+import {billingCountryOptions,BILLING_COUNTRY_COPY} from "/lib/billing-country-labels.js";
+const params=new URLSearchParams(location.search),saved=params.get("state")==="saved";
+let language=params.get("lang")||"fr";
+let session={user:{id:"fixture-owner"},access_token:"synthetic-not-a-token"},failure=false,accepted=saved,paid=saved,withdrawn=saved;
 const id="10000000-0000-4000-8000-000000000001",event="20000000-0000-4000-8000-000000000001";
 const offer={version:"fixture-v1",locale:"fr",sha256:"0".repeat(64),content:"NON CONTRACTUEL / TEST — DOCUMENT SYNTHÉTIQUE POUR ESSAI DU PANNEAU. Aucun contrat réel. ".repeat(4)};
 const calls=[];window.fixtureCalls=calls;
-const controller=createTestContractUi({host:document.querySelector("#host"),getSession:()=>session,
+const controller=createTestContractUi({host:document.querySelector("#host"),getSession:()=>session,getLocale:()=>language,
 onManageBilling:()=>{document.title="Portail TEST simulé"},onStartPayment:()=>{document.title="Paiement TEST simulé"},
 request:async(action,body)=>{
   calls.push(action);
-  await new Promise(r=>setTimeout(r,80));
+  await new Promise(r=>setTimeout(r,Number(params.get("delay"))||80));
   if(failure){failure=false;throw new Error("TEST_NETWORK_FAILURE")}
   if(action==="contract_test_initialize")return {ok:true,test:true,offer,contracts:accepted?[{id,accepted_at:"2026-12-02T10:00:00Z",terms_version:offer.version}]:[],capabilities:{email:false,automatic_refund:false}};
   if(action==="contract_test_accept"){accepted=true;return {ok:true,test:true,contract_id:id,accepted_at:"2026-12-02T10:00:00Z"}}
   if(action==="contract_test_document")return {ok:true,test:true,contract:{id,terms_content:offer.content,terms_version:offer.version,accepted_at:"2026-12-02T10:00:00Z"},
-    events:paid?[{id:event,kind:"order",created_at:"2026-12-02T10:01:00Z",payload:{total:499,currency:"eur"}}]:[],email_sent:false,medium:"authenticated_download"};
+    events:[...(paid?[{id:event,kind:"order",created_at:"2026-12-02T10:01:00Z",payload:{amount_paid:499,currency:"eur"}}]:[]),
+      ...(withdrawn?[{id:"40000000-0000-4000-8000-000000000001",kind:"withdrawal",created_at:"2026-12-02T10:02:00Z",payload:{refund_status:"pending_manual_test_review",cancellation_status:"not_executed",email_sent:false}}]:[])],
+    email_sent:false,medium:"authenticated_download"};
   if(action==="contract_test_sync_order"){paid=true;return {ok:true,test:true,order:{id:event,kind:"order",created_at:"2026-12-02T10:01:00Z",payload:{total:499,currency:"eur"}},delivery_confirmed:false}}
   if(action==="contract_test_withdraw_preview")return {ok:true,test:true,confirmation_token:"30000000-0000-4000-8000-000000000001",expires_at:new Date(Date.now()+900000).toISOString()};
   if(action==="contract_test_withdraw"){withdrawn=true;return {ok:true,test:true,recorded:true,refunded:false,email_sent:false,receipt:{id:event,created_at:"2026-12-02T10:02:00Z",payload:{refund_status:"pending_manual_test_review",cancellation_status:"not_executed"}}}}
@@ -38,14 +45,25 @@ request:async(action,body)=>{
 document.querySelector("#logout").onclick=()=>{session=null;controller.sync({mode:"test"})};
 document.querySelector("#login").onclick=()=>{session={user:{id:"fixture-owner"},access_token:"synthetic-not-a-token"};controller.sync({mode:"test"})};
 document.querySelector("#fail").onclick=()=>{failure=true};
+function renderCountries(){
+  const copy=BILLING_COUNTRY_COPY[language]||BILLING_COUNTRY_COPY.fr;
+  document.querySelector("#countriesLabel").textContent=copy[0];
+  document.querySelector("#countryNote").textContent=copy[1];
+  document.querySelector("#countries").replaceChildren(...billingCountryOptions(["DE","FR","GB","US"],language).map(item=>{const option=document.createElement("option");option.value=item.value;option.textContent=item.label;return option}));
+}
+document.querySelector("#locale").value=language;
+document.querySelector("#locale").onchange=e=>{language=e.target.value;controller.sync({mode:"test"});renderCountries()};
+renderCountries();
 controller.sync({mode:"test"});
 </script></html>`;
 http.createServer(async(req,res)=>{
   res.setHeader("Cache-Control","no-store");
-  if(req.url==="/"){res.setHeader("Content-Type","text/html;charset=utf-8");res.end(html);return}
-  if(req.url==="/lib/test-contract-ui.js"){
+  const path=new URL(req.url,"http://fixture.invalid").pathname;
+  if(path==="/"){res.setHeader("Content-Type","text/html;charset=utf-8");res.end(html);return}
+  const modules=["test-contract-ui.js","test-contract-copy.js","test-contract-style.js","billing-country-labels.js"];
+  if(modules.some(name=>path==="/lib/"+name)){
     res.setHeader("Content-Type","text/javascript;charset=utf-8");
-    res.end(await readFile(new URL("../lib/test-contract-ui.js",import.meta.url)));return;
+    res.end(await readFile(new URL(".."+path,import.meta.url)));return;
   }
   res.statusCode=404;res.end("Fixture only");
 }).listen(5000,"0.0.0.0",()=>console.log("Synthetic contract UI fixture on port 5000; no API/payment route"));
