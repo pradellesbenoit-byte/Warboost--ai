@@ -6,6 +6,7 @@ import {commercialConfig,commercialStatusForUser,createCheckoutForUser,createPor
 import {createTestPaymentSetup,prepareTestSubscriptionPayment,cancelTestPendingSubscription} from "../lib/stripe-test-payment-flow.js";
 import {isStripeTestDiagnosticAdmin,stripeTestAccountDiagnosticAvailable,stripeTestAccountDiagnosticEnabledFor,stripeTestAccountDiagnosticVisibleFor,inspectStripeTestAccount} from "../lib/stripe-test-account-diagnostic.js";
 import {stripeProviderFailurePayload} from "../lib/stripe-provider-diagnostic.js";
+import {handleTestContractRequest} from "../lib/test-contracts.js";
 
 // Safe Launch defaults to OFF. TEST and LIVE use separate credentials and storage.
 // Preserve the exact signed bytes (Vercel and local server).
@@ -54,6 +55,10 @@ export default async function handler(req,res){
       return res.status(result.success?200:result.error_code==="TEST_DIAGNOSTIC_ENVIRONMENT_BLOCKED"?403:502).json(result);
     }
     const user=await requireUser(req);requestAuthenticated=true;
+    const parsedBody=req.method==="POST"?await postJsonBody(req):null;
+    const contractAction=String(req.method==="GET"?req.query?.action||"":parsedBody?.action||"");
+    if(contractAction.startsWith("contract_test"))
+      return await handleTestContractRequest(req,res,user,parsedBody||{});
     const beta=await betaAccessForUserAsync(user);
     if(req.method==="GET"){
       const entitlement=await entitlementForUser(user,{beta});
@@ -87,7 +92,7 @@ export default async function handler(req,res){
     }
 
     if(req.method==="POST"){
-      const body=await postJsonBody(req),action=String(body?.action||"").toLowerCase();
+      const body=parsedBody,action=String(body?.action||"").toLowerCase();
       requestAction=action;
       if(["test_setup_intent","prepare_test_subscription","cancel_test_pending"].includes(action)){
         requestStage="validation";

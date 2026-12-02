@@ -96,7 +96,11 @@ await check("application uses ready-gated UI and retains server-side TEST safegu
   assert.match(app,/setupBtn\.disabled=true/);
   assert.match(app,/setupBtn\.disabled=false;setupBtn\.classList\.remove\("hidden"\)/);
   assert.match(app,/safeProTestSetupDiagnostic/);
-  assert.match(api,/const user=await requireUser\(req\);requestAuthenticated=true;\s*const beta=await betaAccessForUserAsync\(user\)/);
+  assert.match(api,/const user=await requireUser\(req\);requestAuthenticated=true;/);
+  assert.ok(api.indexOf("const user=await requireUser(req);requestAuthenticated=true;")<
+    api.indexOf("return await handleTestContractRequest(req,res,user,parsedBody||{});"));
+  assert.ok(api.indexOf("return await handleTestContractRequest(req,res,user,parsedBody||{});")<
+    api.indexOf("const beta=await betaAccessForUserAsync(user)"));
   assert.match(api,/commerce\.mode!=="test"\|\|!commerce\.test_payments_enabled/);
   assert.match(api,/confirm_test_only!==true\|\|body\?\.test_subscription_consent!==true/);
   assert.match(flow,/assertBillingCountryAllowed\(country,"test"\)/);

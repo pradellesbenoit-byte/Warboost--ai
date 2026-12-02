@@ -1,4 +1,5 @@
 import {LANGUAGES,resolveLanguage,localeFor,dirFor,translator} from "./i18n.js";
+import {createTestContractUi} from "./lib/test-contract-ui.js";
 import {createAnalysisIndicator,analysisFailureMessage,beginLoadingButton} from "./lib/analysis-indicator.js";
 import {loadingTargetIds,requestLoadingTargetIds} from "./lib/loading-targets.js";
 import {accountSyncErrorKind,accountSyncView,verifiedAccountStateReply,verifiedAccountWriteReply,createCloudOperations,transientCloudFailure,deviceCloudSaveMetadata,confirmedWriteReceipt,mergeDeviceCloudSaveMetadata,staleProfileRestore} from "./lib/account-sync-feedback.js";
@@ -1510,6 +1511,7 @@ function unmountAuthControls(){
   root.classList.add("hidden");
 }
 function renderAuth(){
+  syncTestContractUi();
   const logged=Boolean(cloudSession?.user);
   const accountOpen=Boolean($("#accountDrawer")?.classList.contains("open"));
   if(logged||!accountOpen)unmountAuthControls();
@@ -5088,7 +5090,40 @@ function renderProTestAvailability(blocked){
   button?.setAttribute("aria-describedby","proTestAvailability");
 }
 function renderCommercialPreview(){const box=$("#proCommercialPreview"),price=$("#commercialPreviewPrice"),note=$("#commercialPreviewNote");if(!box)return;if(isNativeWarBoost){box.classList.add("hidden");return}box.classList.remove("hidden");if(price)price.textContent=formatProPrice(proState.plan||{amount:499,currency:"eur"});if(note)note.textContent=proState.mode==="test"?t("pro_test_preview_note"):proState.mode==="live"?t("pro_live_note"):t("commercial_preview_note")}
+var testContractUi;
+function syncTestContractUi(){
+  if(isNativeWarBoost||proState.mode!=="test"||!cloudSession?.user){
+    testContractUi?.clear();return;
+  }
+  if(!testContractUi){
+    const host=document.createElement("div");
+    const section=$("#proSection");if(!section)return;
+    section.append(host);
+    testContractUi=createTestContractUi({
+      host,getSession:()=>cloudSession,
+      request:async(action,input={},options={})=>{
+        const currentSession=cloudSession;
+        if(!currentSession?.access_token)throw new Error("AUTH_REQUIRED");
+        const get=options.method==="GET";
+        const query=get?new URLSearchParams({action,...input}):null;
+        const {response,json}=await fetchJsonBounded(get?`/api/pro?${query}`:"/api/pro",{
+          method:get?"GET":"POST",headers:authHeaders(get?{}:{"content-type":"application/json"}),
+          ...(!get?{body:JSON.stringify({action,...input})}:{})
+        },15000);
+        if(cloudSession?.user?.id!==currentSession.user.id||cloudSession?.access_token!==currentSession.access_token)
+          throw new Error("AUTH_CHANGED");
+        if(!response.ok||json.ok!==true||json.test!==true)
+          throw Object.assign(new Error(json.error||"TEST_CONTRACT_REQUEST_FAILED"),{status:response.status});
+        return json;
+      },
+      onManageBilling:()=>openProAction(true),
+      onStartPayment:()=>openProAction(false)
+    });
+  }
+  testContractUi.sync({mode:proState.mode});
+}
 function renderPro(){
+  syncTestContractUi();
   const pill=$("#proPill"),btn=$("#proActionBtn"),title=$("#proTitle"),price=$("#proPrice"),section=$("#proSection");
   if(!pill||!btn)return;
   syncProTestPaymentConfirmButton();

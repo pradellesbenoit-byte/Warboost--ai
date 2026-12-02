@@ -1,0 +1,51 @@
+// Browser UI test fixture ONLY. No /api routes, database, authentication bypass,
+// payment provider, credentials or production app entry point.
+import http from "node:http";
+import {readFile} from "node:fs/promises";
+if(process.env.WARBOOST_UI_FIXTURE!=="1")throw new Error("EXPLICIT_UI_FIXTURE_FLAG_REQUIRED");
+const html=`<!doctype html><html lang="fr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WarBoost — fixture UI synthétique</title>
+<style>body{background:#101c30;color:#e6edf8;font:16px system-ui;margin:16px;max-width:700px}
+button,select{font:inherit;padding:10px;max-width:100%;margin:4px;color:inherit;background:#243957;border:1px solid #6b8cac;border-radius:6px}
+button:disabled{opacity:.5}.notice{padding:10px;background:#22364d}input{margin:10px}pre{font-size:12px}</style>
+<h1>Fixture UI — API simulée</h1><p>Aucun compte réel, aucune connexion Stripe ni donnée privée.</p>
+<button id="logout">Simuler déconnexion</button><button id="login">Simuler connexion</button>
+<button id="fail">Simuler erreur réseau suivante</button><main id="host"></main>
+<script type="module">
+import {createTestContractUi} from "/lib/test-contract-ui.js";
+let session={user:{id:"fixture-owner"},access_token:"synthetic-not-a-token"},failure=false,accepted=false,paid=false,withdrawn=false;
+const id="10000000-0000-4000-8000-000000000001",event="20000000-0000-4000-8000-000000000001";
+const offer={version:"fixture-v1",locale:"fr",sha256:"0".repeat(64),content:"NON CONTRACTUEL / TEST — DOCUMENT SYNTHÉTIQUE POUR ESSAI DU PANNEAU. Aucun contrat réel. ".repeat(4)};
+const calls=[];window.fixtureCalls=calls;
+const controller=createTestContractUi({host:document.querySelector("#host"),getSession:()=>session,
+onManageBilling:()=>{document.title="Portail TEST simulé"},onStartPayment:()=>{document.title="Paiement TEST simulé"},
+request:async(action,body)=>{
+  calls.push(action);
+  await new Promise(r=>setTimeout(r,80));
+  if(failure){failure=false;throw new Error("TEST_NETWORK_FAILURE")}
+  if(action==="contract_test_initialize")return {ok:true,test:true,offer,contracts:accepted?[{id,accepted_at:"2026-12-02T10:00:00Z",terms_version:offer.version}]:[],capabilities:{email:false,automatic_refund:false}};
+  if(action==="contract_test_accept"){accepted=true;return {ok:true,test:true,contract_id:id,accepted_at:"2026-12-02T10:00:00Z"}}
+  if(action==="contract_test_document")return {ok:true,test:true,contract:{id,terms_content:offer.content,terms_version:offer.version,accepted_at:"2026-12-02T10:00:00Z"},
+    events:paid?[{id:event,kind:"order",created_at:"2026-12-02T10:01:00Z",payload:{total:499,currency:"eur"}}]:[],email_sent:false,medium:"authenticated_download"};
+  if(action==="contract_test_sync_order"){paid=true;return {ok:true,test:true,order:{id:event,kind:"order",created_at:"2026-12-02T10:01:00Z",payload:{total:499,currency:"eur"}},delivery_confirmed:false}}
+  if(action==="contract_test_withdraw_preview")return {ok:true,test:true,confirmation_token:"30000000-0000-4000-8000-000000000001",expires_at:new Date(Date.now()+900000).toISOString()};
+  if(action==="contract_test_withdraw"){withdrawn=true;return {ok:true,test:true,recorded:true,refunded:false,email_sent:false,receipt:{id:event,created_at:"2026-12-02T10:02:00Z",payload:{refund_status:"pending_manual_test_review",cancellation_status:"not_executed"}}}}
+  if(action==="contract_test_ack")return {ok:true,test:true,user_acknowledged:true,email_sent:false,legal_medium_qualification:"not_certified"};
+  if(action==="contract_test_invoice_parameters")throw new Error("TEST_COUNTRY_EVIDENCE_REQUIRED");
+  throw new Error("FIXTURE_UNKNOWN_ACTION");
+}});
+document.querySelector("#logout").onclick=()=>{session=null;controller.sync({mode:"test"})};
+document.querySelector("#login").onclick=()=>{session={user:{id:"fixture-owner"},access_token:"synthetic-not-a-token"};controller.sync({mode:"test"})};
+document.querySelector("#fail").onclick=()=>{failure=true};
+controller.sync({mode:"test"});
+</script></html>`;
+http.createServer(async(req,res)=>{
+  res.setHeader("Cache-Control","no-store");
+  if(req.url==="/"){res.setHeader("Content-Type","text/html;charset=utf-8");res.end(html);return}
+  if(req.url==="/lib/test-contract-ui.js"){
+    res.setHeader("Content-Type","text/javascript;charset=utf-8");
+    res.end(await readFile(new URL("../lib/test-contract-ui.js",import.meta.url)));return;
+  }
+  res.statusCode=404;res.end("Fixture only");
+}).listen(5000,"0.0.0.0",()=>console.log("Synthetic contract UI fixture on port 5000; no API/payment route"));

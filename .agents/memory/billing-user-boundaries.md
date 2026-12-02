@@ -20,3 +20,14 @@ Ne jamais déduire le régime fiscal ni l’autorisation de vendre de la seule f
 **Why:** L’utilisateur a explicitement interdit toute déduction fiscale à partir du statut de micro-entreprise et exige une fermeture par défaut.
 
 **How to apply:** Exiger des paramètres fiscaux explicites et une vérification serveur en lecture seule avant toute écriture de consentement ou réservation d’abonnement LIVE.
+
+Les essais contractuels utilisent exclusivement le site checkout-test.warboost.fr,
+la base WarBoost-Test et la branche TEST existante. Ne pas fusionner globalement
+la branche commerciale et la branche TEST, qui portent des correctifs distincts.
+
+**Why:** Le propriétaire exige un essai isolé sans modification de warboost.fr,
+et a confirmé l'application de la migration contractuelle uniquement dans TEST.
+
+**How to apply:** Porter seulement les modules utiles, préserver les changements
+locaux non commités, ne pas réappliquer la migration déjà présente et distinguer
+acceptation persistée, simulation UI et véritable opération Stripe TEST.
