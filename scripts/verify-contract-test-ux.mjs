@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
 import { createTestContractUi } from "../lib/test-contract-ui.js";
 import { TEST_CONTRACT_COPY } from "../lib/test-contract-copy.js";
+import { getTestOperationCopy } from "../lib/test-contract-operation-copy.js";
 import { billingCountryOptions, BILLING_COUNTRY_COPY } from "../lib/billing-country-labels.js";
 import { LANGUAGES, translator } from "../i18n.js";
 
@@ -60,6 +61,7 @@ function fixture({ language = "fr", saved = true, events = [order, withdrawal], 
       offer: { version: "synthetic-v1", content, sha256: "0".repeat(64) },
       contracts: saved ? [{ id, terms_version: "synthetic-v1", accepted_at: date }] : [] };
     if (action === "contract_test_document") return document;
+    if (action === "contract_test_operations") return {ok:true,test:true,schema_ready:true,operation:null};
     if (action === "contract_test_accept") return { ok: true, test: true, contract_id: id, accepted_at: date };
     if (action === "contract_test_invoice_parameters") return { ok: true, test: true, parameters: {} };
     throw new Error("UNEXPECTED_FIXTURE_ACTION");
@@ -100,11 +102,12 @@ for (const [lang] of LANGUAGES.filter(([code]) => code !== "auto")) {
     const ui = fixture({ language: lang });
     await ui.open();
     const visible = mainText(ui.host);
-    for (const key of ["accepted", "paymentVerified", "withdrawRecorded", "refundPending", "notCancelled", "noEmail", "invoiceUnavailable"])
+    for (const key of ["accepted", "paymentVerified", "withdrawRecorded", "refundPending", "noEmail"])
       assert.ok(visible.includes(copy[key]), key);
+    for(const key of ["cancelUnknown","invoicePdf","mailBlocked"])assert.ok(visible.includes(getTestOperationCopy(lang)[key]),key);
     assert.doesNotMatch(visible, /10000000-|in_private|sha256|invoice_id|pending_manual_test_review|synthetic-v1/);
     assert.ok(visible.includes(content), "original document preserved verbatim");
-    assert.deepEqual(ui.calls.map(c => c.action), ["contract_test_initialize", "contract_test_document"]);
+    assert.deepEqual(ui.calls.map(c => c.action), ["contract_test_initialize", "contract_test_document","contract_test_operations"]);
     assert.ok(find(ui.host, "button", copy.payment).disabled, "no repeat payment when order already recorded");
     assert.equal(find(ui.host, "section").dir, lang === "ar" ? "rtl" : "ltr");
     assert.equal(find(ui.host, "select").children[0].textContent.includes("{"), false);
@@ -144,7 +147,7 @@ test("failed refresh keeps a visible error and does not mask it with a follow-up
   await ui.open(); fail = true;
   find(ui.host, "button", ui.copy.refresh).click(); await settle();
   assert.ok(mainText(ui.host).includes(ui.copy.error));
-  assert.equal(ui.calls.length, 3);
+  assert.equal(ui.calls.length, 4);
   ui.setLanguage("ja");
   assert.ok(mainText(ui.host).includes(TEST_CONTRACT_COPY.ja.error));
   assert.ok(!mainText(ui.host).includes(ui.copy.error));
@@ -166,7 +169,7 @@ test("language change rerenders labels/dates without fetching, mutating or accep
   assert.ok(mainText(ui.host).includes(TEST_CONTRACT_COPY.ja.paymentVerified));
   const expected = new Intl.DateTimeFormat("ja", { dateStyle: "medium", timeStyle: "short" }).format(new Date(date));
   assert.ok(mainText(ui.host).includes(expected));
-  assert.equal(ui.calls.length, 2);
+  assert.equal(ui.calls.length, 3);
   assert.deepEqual(ui.originalContract, ui.document.contract);
   ui.doc.visibility("hidden");
   assert.ok(find(ui.host, "section").hidden);
@@ -185,7 +188,7 @@ test("download preserves exact document/events, never acknowledges receipt or ca
     assert.deepEqual(JSON.parse(await blob.text()), {
       contract: ui.document.contract, events: ui.document.events, medium: "authenticated_download", email_sent: false
     });
-    assert.equal(ui.calls.length, 2);
+    assert.equal(ui.calls.length, 3);
   } finally { URL.createObjectURL = create; URL.revokeObjectURL = revoke; }
 });
 
@@ -204,7 +207,7 @@ test("withdrawal confirmation remains explicit, one request, no false refund/ema
   assert.equal(ui.calls.filter(c => c.action === "contract_test_withdraw").length, 1);
   const visible = mainText(ui.host);
   assert.ok(visible.includes(ui.copy.withdrawRecorded));
-  assert.ok(visible.includes(ui.copy.notRefunded));
+  assert.ok(visible.includes(ui.copy.refundPending));
   assert.ok(visible.includes(ui.copy.noEmail));
   assert.ok(!visible.includes(ui.copy.refundConfirmed));
 });

@@ -2,7 +2,13 @@
 // payment provider, credentials or production app entry point.
 import http from "node:http";
 import {readFile} from "node:fs/promises";
+import {createHash} from "node:crypto";
+import {acceptedContractPdf} from "../lib/test-contract-pdf.js";
 if(process.env.WARBOOST_UI_FIXTURE!=="1")throw new Error("EXPLICIT_UI_FIXTURE_FLAG_REQUIRED");
+const fixtureText="NON CONTRACTUEL / TEST — DOCUMENT SYNTHÉTIQUE POUR ESSAI DU PANNEAU. Aucun contrat réel. ".repeat(4);
+const fixturePdf=await acceptedContractPdf({contract:{terms_content:fixtureText,
+  terms_sha256:createHash("sha256").update(fixtureText).digest("hex"),
+  terms_version:"fixture-v1",locale:"fr",accepted_at:"2026-12-02T10:00:00Z"}});
 const html=`<!doctype html><html lang="fr"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WarBoost — fixture UI synthétique</title>
@@ -25,10 +31,12 @@ const offer={version:"fixture-v1",locale:"fr",sha256:"0".repeat(64),content:"NON
 const calls=[];window.fixtureCalls=calls;
 const controller=createTestContractUi({host:document.querySelector("#host"),getSession:()=>session,getLocale:()=>language,
 onManageBilling:()=>{document.title="Portail TEST simulé"},onStartPayment:()=>{document.title="Paiement TEST simulé"},
-request:async(action,body)=>{
+request:async(action,body,options)=>{
   calls.push(action);
   await new Promise(r=>setTimeout(r,Number(params.get("delay"))||80));
   if(failure){failure=false;throw new Error("TEST_NETWORK_FAILURE")}
+  if(options?.binary)return (await fetch("/fixture-document.pdf")).blob();
+  if(action==="contract_test_operations")return {schema_ready:true,operation:{state:"pending",refunded:false,cancellation_verified:false}};
   if(action==="contract_test_initialize")return {ok:true,test:true,offer,contracts:accepted?[{id,accepted_at:"2026-12-02T10:00:00Z",terms_version:offer.version}]:[],capabilities:{email:false,automatic_refund:false}};
   if(action==="contract_test_accept"){accepted=true;return {ok:true,test:true,contract_id:id,accepted_at:"2026-12-02T10:00:00Z"}}
   if(action==="contract_test_document")return {ok:true,test:true,contract:{id,terms_content:offer.content,terms_version:offer.version,accepted_at:"2026-12-02T10:00:00Z"},
@@ -55,15 +63,18 @@ document.querySelector("#locale").value=language;
 document.querySelector("#locale").onchange=e=>{language=e.target.value;controller.sync({mode:"test"});renderCountries()};
 renderCountries();
 controller.sync({mode:"test"});
+if(params.get("open")==="1")document.querySelector(".wct-opener").click();
 </script></html>`;
 http.createServer(async(req,res)=>{
   res.setHeader("Cache-Control","no-store");
   const path=new URL(req.url,"http://fixture.invalid").pathname;
+  if(path==="/favicon.ico"){res.statusCode=204;res.end();return}
   if(path==="/"){res.setHeader("Content-Type","text/html;charset=utf-8");res.end(html);return}
-  const modules=["test-contract-ui.js","test-contract-copy.js","test-contract-style.js","billing-country-labels.js"];
+  if(path==="/fixture-document.pdf"){res.setHeader("Content-Type","application/pdf");res.end(fixturePdf);return}
+  const modules=["test-contract-ui.js","test-contract-copy.js","test-contract-style.js","billing-country-labels.js","test-contract-operation-copy.js"];
   if(modules.some(name=>path==="/lib/"+name)){
     res.setHeader("Content-Type","text/javascript;charset=utf-8");
     res.end(await readFile(new URL(".."+path,import.meta.url)));return;
   }
   res.statusCode=404;res.end("Fixture only");
-}).listen(5000,"0.0.0.0",()=>console.log("Synthetic contract UI fixture on port 5000; no API/payment route"));
+}).listen(Number(process.env.PORT)||5000,"0.0.0.0",()=>console.log("Synthetic contract UI fixture ready; no API/payment route"));

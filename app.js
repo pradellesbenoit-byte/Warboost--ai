@@ -1,5 +1,6 @@
 import {LANGUAGES,resolveLanguage,localeFor,dirFor,translator} from "./i18n.js";
 import {createTestContractUi} from "./lib/test-contract-ui.js";
+import {fetchAuthenticatedTestPdf} from "./lib/test-contract-download.js";
 import {billingCountryOptions} from "./lib/billing-country-labels.js";
 import {createAnalysisIndicator,analysisFailureMessage,beginLoadingButton} from "./lib/analysis-indicator.js";
 import {loadingTargetIds,requestLoadingTargetIds} from "./lib/loading-targets.js";
@@ -5107,6 +5108,9 @@ function syncTestContractUi(){
         if(!currentSession?.access_token)throw new Error("AUTH_REQUIRED");
         const get=options.method==="GET";
         const query=get?new URLSearchParams({action,...input}):null;
+        if(options.binary===true){
+          return fetchAuthenticatedTestPdf({action,contractId:input.contract_id,getSession:()=>cloudSession});
+        }
         const {response,json}=await fetchJsonBounded(get?`/api/pro?${query}`:"/api/pro",{
           method:get?"GET":"POST",headers:authHeaders(get?{}:{"content-type":"application/json"}),
           ...(!get?{body:JSON.stringify({action,...input})}:{})

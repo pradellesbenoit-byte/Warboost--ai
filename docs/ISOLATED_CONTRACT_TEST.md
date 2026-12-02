@@ -1,5 +1,10 @@
 # Essai contractuel isolé — mode d'emploi
 
+> État historique du premier lot. Pour les PDF et les opérations TEST préparées
+> ensuite, les limites actuelles et la procédure administrative manuelle,
+> consulter [TEST_CONTRACT_OPERATIONS.md](TEST_CONTRACT_OPERATIONS.md).
+> Les descriptions ci-dessous ne réécrivent pas le protocole immuable accepté.
+
 ## Portée exacte
 
 Branche de destination : `warboost-free-account-preview-20261117`.
