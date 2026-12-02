@@ -125,6 +125,14 @@
   margin: 0;
   cursor: pointer;
 }
+.identityOnboardingActions {
+  display: grid;
+  gap: 10px;
+}
+.identityOnboardingHome {
+  width: 100%;
+  min-height: 44px;
+}
 
 .identityOnboardingContinue:disabled {
   cursor: not-allowed;

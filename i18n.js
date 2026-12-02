@@ -2,7 +2,7 @@ import technologyI18nWest from "./lib/technology-i18n-west.js";
 import {BILLING_COUNTRY_COPY} from "./lib/billing-country-labels.js";
 import {TEST_CONTRACT_COPY} from "./lib/test-contract-copy.js";
 import {BETA_INVITATION_COPY} from "./lib/beta-invitation-copy.js";
-import {IDENTITY_ONBOARDING_COPY,IDENTITY_ONBOARDING_KEYS} from "./lib/identity-onboarding-copy.js";
+import {IDENTITY_ONBOARDING_COPY,IDENTITY_ONBOARDING_EXIT_COPY,IDENTITY_ONBOARDING_KEYS} from "./lib/identity-onboarding-copy.js";
 import technologyI18nCjk from "./lib/technology-i18n-cjk.js";
 import technologyI18nEast from "./lib/technology-i18n-east.js";
 import technologyI18nRest from "./lib/technology-i18n-rest.js";
@@ -2811,7 +2811,9 @@ for(const [code,copy] of Object.entries(IDENTITY_ONBOARDING_COPY)){
   if(!packs[code]||copy.length!==IDENTITY_ONBOARDING_KEYS.length)throw new Error(`Invalid identity onboarding translations for ${code}`);
   Object.assign(packs[code],Object.fromEntries(IDENTITY_ONBOARDING_KEYS.map((key,index)=>[key,copy[index]])));
 }
+for(const [code,copy] of Object.entries(IDENTITY_ONBOARDING_EXIT_COPY))Object.assign(packs[code],copy);
 Object.assign(EN,Object.fromEntries(IDENTITY_ONBOARDING_KEYS.map((key,index)=>[key,IDENTITY_ONBOARDING_COPY["en-GB"][index]])));
+Object.assign(EN,IDENTITY_ONBOARDING_EXIT_COPY["en-GB"]);
 Object.assign(EN,{scan_review_form_missing:"A review field is missing from the form. Reopen the scan review before confirming."});
 for(const code of ["en-GB","en-US"])if(packs[code])Object.assign(packs[code],{scan_review_form_missing:EN.scan_review_form_missing});
 Object.assign(packs.fr,{scan_review_form_missing:"Un champ du formulaire de vérification est absent. Rouvre la vérification du scan avant de confirmer."});

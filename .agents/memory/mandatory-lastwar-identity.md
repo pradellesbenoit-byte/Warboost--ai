@@ -7,7 +7,11 @@ Accounts must complete a Last War nickname and server before ordinary personal a
 
 **Why:** The user wants scans associated with the correct player, but explicitly superseded alliance-required/private-beta onboarding with autonomous FREE access for players without an alliance.
 
-**How to apply:** Resume the required screen until the identity is saved. Do not use a dismissible or device-wide “already onboarded” flag, disconnect the player, create a replacement profile, or automatically merge accounts. Check all supported languages and an unsupported-language fallback.
+**How to apply:** Keep identity completion required, but allow an explicit, per-account return to public Home without treating it as completion; private rendering remains masked and a protected action reopens the gate. Never use a device-wide “already onboarded” flag, disconnect the player, create a replacement profile, or automatically merge accounts. Keep unconfirmed identity drafts account-scoped on the device only, and send them only after explicit submit.
+
+**Why:** The user requested a safe way out of the mandatory profile screen while preserving access controls and unsubmitted values.
+
+**How to apply:** A temporary Home dismissal must not unlock private panels. Preserve the draft across app restarts, isolate it by authenticated account, and clear it only after the confirmed identity is saved.
 
 Confirmed canonical alliance identity wins incompatible form values, with an explicit explanation. Save only the authenticated account, and ignore responses from an earlier account after a session change.
 

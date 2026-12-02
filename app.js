@@ -846,7 +846,7 @@ function betaConsentAccepted(){const key=betaConsentStorageKey();return Boolean(
 function authHeaders(extra={}){return {...extra,...(cloudSession?.access_token?{authorization:`Bearer ${cloudSession.access_token}`}:{}) ,...(betaConsentAccepted()?{"x-warboost-beta-consent":BETA_CONSENT_VERSION}:{})}}
 function betaAccessAllowed(){return Boolean(cloudSession?.user)&&(!betaState.enforced||betaState.allowed||betaState.account_access_allowed)}
 function runtimeAccessState(){return deriveRuntimeAccessState({userId:String(cloudSession?.user?.id||""),stateOwnerId:String(state?.player_id||""),betaAllowed:betaAccessAllowed(),consentAccepted:betaConsentAccepted(),betaAccessStatus:betaState?.access_status})}
-function betaPrivateDataVisible(){return runtimeAccessState().privateVisible}
+function betaPrivateDataVisible(){return runtimeAccessState().privateVisible&&!identityOnboardingController?.isRequired()}
 function safeLaunchBetaMode(){return proState?.entitlement?.source==="beta"||proState?.beta!==false}
 function safeLaunchBetaProIncluded(){return Boolean(safeLaunchBetaMode()&&cloudSession?.user&&betaAccessAllowed()&&betaConsentAccepted())}
 function proFeatureAllowed(){return safeLaunchBetaProIncluded()||Boolean(!safeLaunchBetaMode()&&proState?.active)}
@@ -1063,7 +1063,7 @@ async function checkAccountCloudStatus(){
     recordAccountSyncResult({kind:accountSyncErrorKind({code:error?.code||error?.name,online:navigator.onLine})},requestKey,operation);
   }finally{accountSyncCheckBusy=false;finish();renderBeta();}
 }
-function requireBetaAccess(){if(identityOnboardingController?.isRequired()){identityOnboardingController.sync();return false}if(betaAccessAllowed())return true;openDrawer("account");setTimeout(()=>$("#betaAccessSection")?.scrollIntoView({behavior:"smooth",block:"center"}),120);return false}
+function requireBetaAccess(){if(identityOnboardingController?.isRequired()){identityOnboardingController.sync({force:true});return false}if(betaAccessAllowed())return true;openDrawer("account");setTimeout(()=>$("#betaAccessSection")?.scrollIntoView({behavior:"smooth",block:"center"}),120);return false}
 function requireBetaConsent(){if(betaConsentAccepted())return true;openDrawer("account");setTimeout(()=>$("#betaAccessSection")?.scrollIntoView({behavior:"smooth",block:"center"}),120);const el=$("#betaAccessStatus");if(el){el.className="notice warn";el.textContent=t("beta_consent_required")}return false}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#039;"}[c]))}
 function tpl(key,vars={}){return t(key,vars)}
@@ -5892,7 +5892,9 @@ async function initializeWarBoost(){
       betaState={...betaState,restore_error:null};
       if(saved){saveState();if(pendingJoinCode())void joinPendingAlliance()}
       else{safeLocalSet(STORE_KEY,JSON.stringify(state));rememberAccountState(ownerId,state);render()}
-    }
+    },
+    getStorage:()=>{try{return window.localStorage}catch{return null}},
+    onExit:()=>{closeDrawers();returnViewController?.clear();window.scrollTo?.(0,0)}
   });
   let mode="open";
   try{if(sessionStorage.getItem(STARTUP_MODE_STORAGE_KEY)==="update")mode="update";sessionStorage.removeItem(STARTUP_MODE_STORAGE_KEY)}catch{}
