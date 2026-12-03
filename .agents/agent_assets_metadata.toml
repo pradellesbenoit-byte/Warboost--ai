@@ -28,3 +28,17 @@ mtime_ms = 1790976555398
 storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:df6f9d14-738b-4159-af63-583fcdd4375b/5a4166e0-b0ed-4392-92bb-bf84c13fc635/a2809f62-0275-4b8d-8723-944107e0ee05"
 storage_version_token = "1790976615942068"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "_THV4Bzp3Dn0OywBWr5o-"
+uri = "file://generated-artifacts/commercial-mail-review/README.md"
+type = "text"
+title = "WarBoost — préparation commerciale à revoir"
+description = "Bilan privé de la préparation sélective. Patch et manifeste conservés dans le même dossier ; aucune activation ni publication."
+logical_id = "27522843-b15b-4b7e-ab94-61df6edad70f"
+content_hash = "sha256:5134760851c6838b09fe94ac1e238dd0aa06f1e9c1cc9a31849c2a7777d4fbed"
+size = 1167
+mtime_ms = 1796323423530
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:df6f9d14-738b-4159-af63-583fcdd4375b/27522843-b15b-4b7e-ab94-61df6edad70f/348d2f28-e56e-4222-b581-b8f5587b2f7e"
+storage_version_token = "1796323472064722"
+content_type = "text/markdown"
