@@ -5122,6 +5122,7 @@ function syncTestContractUi(){
         return json;
       },
       onManageBilling:()=>openProAction(true),
+      onSettlementReconciled:()=>{void refreshPro()},
       onStartPayment:()=>openProAction(false)
     });
   }

@@ -35,10 +35,13 @@ const flatten=e=>[e,...e.children.flatMap(flatten)];
 const settle=()=>new Promise(r=>setImmediate(r));
 const contractId="10000000-0000-4000-8000-000000000001";
 async function fixture({locale="fr",completed=false,delayed=false,authorized=false,binaryFailure=false,
-  linkUrl="https://invoice.stripe.com/i/acct_fixture/test_fixture",linkFailure=false,operationFailure=false}={}){
+  linkUrl="https://invoice.stripe.com/i/acct_fixture/test_fixture",linkFailure=false,operationFailure=false,
+  syncFailure=false}={}){
   const doc=docFixture(),host=doc.createElement("main"),calls=[];
+  let entitlementRefreshes=0;
   let session={user:{id:"owner"},access_token:"synthetic"},resolveBinary;
-  const controller=createTestContractUi({host,getLocale:()=>locale,getSession:()=>session,request:async(action,body,options)=>{
+  const controller=createTestContractUi({host,getLocale:()=>locale,getSession:()=>session,
+    onSettlementReconciled:()=>{entitlementRefreshes++},request:async(action,body,options)=>{
     calls.push({action,body,options});
     if(options?.binary){
       if(binaryFailure)throw new Error("TEST_PDF_DOWNLOAD_FAILED");
@@ -60,12 +63,18 @@ async function fixture({locale="fr",completed=false,delayed=false,authorized=fal
     }
     if(action==="contract_test_operations")return {schema_ready:true,withdrawal_execution_available:authorized,operation:completed?
       {state:"completed",refunded:true,cancellation_verified:true}:{state:"pending",refunded:false,cancellation_verified:false}};
+    if(action==="contract_test_sync_order"){
+      if(syncFailure)throw new Error("PROVIDER_UNAVAILABLE");
+      return {order:{id:"20000000-0000-4000-8000-000000000001",kind:"order"},operations:{
+        schema_ready:true,operation:{state:"completed",refunded:true,cancellation_verified:true,refund_source:"external"}}};
+    }
     throw new Error("UNEXPECTED_UI_MUTATION");
   }});
   controller.sync({mode:"test"});
   flatten(host).find(n=>n.tagName==="BUTTON").click();
   for(let i=0;i<6;i++)await settle();
-  return {doc,host,calls,controller,resolveBinary:()=>resolveBinary?.(new Blob(["%PDF-1.7\nsynthetic"],{type:"application/pdf"})),
+  return {doc,host,calls,controller,entitlementRefreshes:()=>entitlementRefreshes,
+    resolveBinary:()=>resolveBinary?.(new Blob(["%PDF-1.7\nsynthetic"],{type:"application/pdf"})),
     logout:()=>{session=null;controller.sync({mode:"test"})}};
 }
 for(const locale of CONTRACT_LOCALES){
@@ -95,7 +104,32 @@ for(const locale of CONTRACT_LOCALES){
 test("UI shows cancellation and refund only with persisted server proof",async()=>{
   const f=await fixture({completed:true});
   assert.ok(f.host.textContent.includes(getTestOperationCopy("fr").cancelConfirmed));
-  assert.ok(f.host.textContent.includes(getTestContractCopy("fr").refundConfirmed));
+  assert.ok(f.host.textContent.includes(getTestOperationCopy("fr").settlementRefund));
+});
+for(const locale of CONTRACT_LOCALES){
+  test(`${locale}: settlement is reconciled at opening and checking order, preserves invoice and refreshes PRO`,async()=>{
+    const f=await fixture({completed:true,locale}),copy=getTestOperationCopy(locale);
+    assert.ok(f.host.textContent.includes(copy.settlementRefund));
+    assert.ok(f.host.textContent.includes(copy.cancelConfirmed));
+    assert.ok(f.host.textContent.includes(copy.settlementAccess));
+    assert.equal(f.entitlementRefreshes(),1);
+    assert.ok(flatten(f.host).some(n=>n.textContent===copy.invoiceView));
+    flatten(f.host).find(n=>n.tagName==="BUTTON"&&n.textContent===getTestContractCopy(locale).syncAction).click();
+    await settle();
+    assert.equal(f.entitlementRefreshes(),2);
+    assert.ok(f.host.textContent.includes(copy.settlementRefund));
+    assert.ok(!f.calls.some(c=>c.action==="contract_test_execute_withdrawal"));
+    f.logout();assert.ok(!f.host.textContent.includes(copy.settlementRefund));
+  });
+}
+test("settlement refresh failure removes cached success instead of claiming a new verification",async()=>{
+  const f=await fixture({completed:true,syncFailure:true}),copy=getTestOperationCopy("fr");
+  assert.ok(f.host.textContent.includes(copy.settlementRefund));
+  flatten(f.host).find(n=>n.tagName==="BUTTON"&&n.textContent===getTestContractCopy("fr").syncAction).click();
+  await settle();
+  assert.ok(!f.host.textContent.includes(copy.settlementRefund));
+  assert.ok(f.host.textContent.includes(copy.operationUnknown));
+  assert.equal(f.entitlementRefreshes(),1);
 });
 test("invoice uses only the explicit official Stripe link, never requests a direct PDF or claims download",async()=>{
   const f=await fixture({binaryFailure:true}),copy=getTestOperationCopy("fr");

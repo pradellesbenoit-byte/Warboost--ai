@@ -42,7 +42,9 @@ request:async(action,body,options)=>{
   if(action==="contract_test_invoice_link")return {url:"https://invoice.stripe.com/i/acct_fixture/test_fixture"};
   if(action==="contract_test_execute_withdrawal")return {state:"pending",refunded:false,cancellation_verified:true};
   if(action==="contract_test_operations")return {schema_ready:true,withdrawal_execution_available:params.get("operator")==="1",
-    operation:{state:"pending",refunded:false,cancellation_verified:false}};
+    operation:params.get("settled")==="1"?
+      {state:"completed",refunded:true,cancellation_verified:true,refund_source:"external"}:
+      {state:"pending",refunded:false,cancellation_verified:false}};
   if(action==="contract_test_initialize")return {ok:true,test:true,offer,contracts:accepted?[{id,accepted_at:"2026-12-02T10:00:00Z",terms_version:offer.version}]:[],capabilities:{email:false,automatic_refund:false}};
   if(action==="contract_test_accept"){accepted=true;return {ok:true,test:true,contract_id:id,accepted_at:"2026-12-02T10:00:00Z"}}
   if(action==="contract_test_document")return {ok:true,test:true,contract:{id,terms_content:offer.content,terms_version:offer.version,accepted_at:"2026-12-02T10:00:00Z"},

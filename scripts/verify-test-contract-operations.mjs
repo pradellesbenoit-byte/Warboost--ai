@@ -363,7 +363,7 @@ test("mail journal survives retries; no fake provider, send, delivery or recepti
 });
 test("23 locale labels remain real translations, no technical IDs in browser code; 12 APIs and deployments OFF",async()=>{
   for(const locale of CONTRACT_LOCALES){
-    const copy=getTestOperationCopy(locale);assert.equal(Object.keys(copy).length,12);
+    const copy=getTestOperationCopy(locale);assert.equal(Object.keys(copy).length,14);
     for(const s of Object.values(copy))assert.ok(typeof s==="string"&&s.length>4);
     if(locale!=="fr")assert.notEqual(copy.pdf,getTestOperationCopy("fr").pdf);
   }

@@ -45,3 +45,13 @@ et a confirmé l'application de la migration contractuelle uniquement dans TEST.
 **How to apply:** Porter seulement les modules utiles, préserver les changements
 locaux non commités, ne pas réappliquer la migration déjà présente et distinguer
 acceptation persistée, simulation UI et véritable opération Stripe TEST.
+
+Une rétractation remboursée manuellement chez Stripe doit pouvoir être reconnue
+sans métadonnée d'exécution WarBoost ; observation et exécution sont distinctes.
+
+**Why:** Le propriétaire a confirmé un remboursement TEST externe réussi alors
+que WarBoost continuait à afficher une attente manuelle.
+
+**How to apply:** Vérifier la chaîne de propriété et les preuves fournisseur
+actuelles en lecture seule, conserver leur origine et l'historique, puis fermer
+la possibilité de double remboursement. Ne pas assouplir l'exécuteur financier.
