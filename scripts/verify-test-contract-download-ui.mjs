@@ -5,6 +5,7 @@ import {createTestContractUi} from "../lib/test-contract-ui.js";
 import {getTestOperationCopy} from "../lib/test-contract-operation-copy.js";
 import {getTestContractCopy} from "../lib/test-contract-copy.js";
 import {CONTRACT_LOCALES} from "../lib/test-contracts.js";
+import {mailCopy} from "../lib/test-mail-copy.js";
 
 class Element{
   constructor(tag,doc){this.tagName=tag.toUpperCase();this.ownerDocument=doc;this.children=[];this.style={};
@@ -36,9 +37,10 @@ const settle=()=>new Promise(r=>setImmediate(r));
 const contractId="10000000-0000-4000-8000-000000000001";
 async function fixture({locale="fr",completed=false,delayed=false,authorized=false,binaryFailure=false,
   linkUrl="https://invoice.stripe.com/i/acct_fixture/test_fixture",linkFailure=false,operationFailure=false,
-  syncFailure=false}={}){
+  syncFailure=false,mailAvailable=false,mailState="accepted"}={}){
   const doc=docFixture(),host=doc.createElement("main"),calls=[];
-  let entitlementRefreshes=0;
+  let entitlementRefreshes=0,mail=[],confirmSend=true;
+  doc.defaultView.confirm=()=>confirmSend;
   let session={user:{id:"owner"},access_token:"synthetic"},resolveBinary;
   const controller=createTestContractUi({host,getLocale:()=>locale,getSession:()=>session,
     onSettlementReconciled:()=>{entitlementRefreshes++},request:async(action,body,options)=>{
@@ -61,7 +63,13 @@ async function fixture({locale="fr",completed=false,delayed=false,authorized=fal
       if(operationFailure)throw new Error("TIMEOUT");
       return {state:"pending",refunded:false,cancellation_verified:true};
     }
-    if(action==="contract_test_operations")return {schema_ready:true,withdrawal_execution_available:authorized,operation:completed?
+    if(action==="contract_test_prepare_mail"){
+      assert.equal(body.confirmed,true);assert.equal(body.send,true);
+      mail=[{kind:body.kind,state:mailState,accepted_at:mailState==="accepted"?"2026-12-03T12:00:00Z":null}];
+      return {mail,mail_result:{state:mailState,received:false}};
+    }
+    if(action==="contract_test_operations")return {schema_ready:true,withdrawal_execution_available:authorized,
+      mail_schema_ready:true,mail_capability:{send_available:mailAvailable},mail,operation:completed?
       {state:"completed",refunded:true,cancellation_verified:true}:{state:"pending",refunded:false,cancellation_verified:false}};
     if(action==="contract_test_sync_order"){
       if(syncFailure)throw new Error("PROVIDER_UNAVAILABLE");
@@ -75,8 +83,30 @@ async function fixture({locale="fr",completed=false,delayed=false,authorized=fal
   for(let i=0;i<6;i++)await settle();
   return {doc,host,calls,controller,entitlementRefreshes:()=>entitlementRefreshes,
     resolveBinary:()=>resolveBinary?.(new Blob(["%PDF-1.7\nsynthetic"],{type:"application/pdf"})),
+    cancelMailConfirmation:()=>{confirmSend=false},
     logout:()=>{session=null;controller.sync({mode:"test"})}};
 }
+for(const locale of CONTRACT_LOCALES)test(`SMTP UI explicit capture action, no automatic history send: ${locale}`,async()=>{
+  const f=await fixture({locale,completed:true,mailAvailable:true}),copy=mailCopy(locale);
+  const button=()=>flatten(f.host).find(n=>n.tagName==="BUTTON"&&n.textContent===`${copy.action} · ${copy.refund} · TEST`);
+  assert.ok(button());assert.equal(f.calls.filter(c=>c.action==="contract_test_prepare_mail").length,0);
+  button().click();await settle();await settle();
+  assert.equal(f.calls.filter(c=>c.action==="contract_test_prepare_mail").length,1);
+  assert.ok(f.host.textContent.includes(copy.accepted));
+  assert.equal(button(),undefined);
+  f.logout();assert.ok(!f.host.textContent.includes(copy.accepted));
+});
+test("SMTP UI cancellation of confirmation and indeterminate state never trigger a retry",async()=>{
+  const declined=await fixture({completed:true,mailAvailable:true});
+  declined.cancelMailConfirmation();
+  flatten(declined.host).find(n=>n.tagName==="BUTTON"&&n.textContent==="Envoyer · Remboursement vérifié · TEST").click();await settle();
+  assert.equal(declined.calls.filter(c=>c.action==="contract_test_prepare_mail").length,0);
+  const f=await fixture({completed:true,mailAvailable:true,mailState:"indeterminate"});
+  flatten(f.host).find(n=>n.tagName==="BUTTON"&&n.textContent==="Envoyer · Remboursement vérifié · TEST").click();await settle();await settle();
+  assert.ok(f.host.textContent.includes(mailCopy("fr").indeterminate));
+  assert.ok(!flatten(f.host).some(n=>n.tagName==="BUTTON"&&n.textContent==="Envoyer · Remboursement vérifié · TEST"));
+  assert.equal(f.calls.filter(c=>c.action==="contract_test_prepare_mail").length,1);
+});
 for(const locale of CONTRACT_LOCALES){
   test(`${locale}: UI exposes one invoice action and preserves contract PDF and private state`,async()=>{
     const f=await fixture({locale}),copy=getTestOperationCopy(locale),old=getTestContractCopy(locale);

@@ -357,7 +357,8 @@ test("mail journal survives retries; no fake provider, send, delivery or recepti
     assert.equal(a.mail.length,3);assert.deepEqual(a,b);
     for(const m of a.mail){assert.equal(m.state,"blocked_configuration");assert.equal(m.sent_at,null);assert.equal(m.received_at,null)}
     assert.equal((await db.query("select count(*)::integer as n from warboost_test_contract_outbox")).rows[0].n,3);
-    assert.deepEqual(testMailCapability().missing,["WARBOOST_TEST_MAIL_TRANSPORT","WARBOOST_TEST_MAIL_CAPTURE_TO","AUTHORIZED_TRANSPORT_IDEMPOTENCY_AND_DELIVERY_LOOKUP"]);
+    assert.deepEqual(testMailCapability().missing,["WARBOOST_TEST_MAIL_ENABLED","WARBOOST_TEST_MAIL_CAPTURE_TO",
+      "WARBOOST_TEST_MAIL_OPERATOR_UUID","WARBOOST_TEST_SMTP_USER","WARBOOST_TEST_SMTP_PASSWORD"]);
     await assert.rejects(rpc("warboost_test_contract_operation",{...args,p_user_id:other.id}),/CONTRACT_NOT_FOUND/);
   }finally{await db.close()}
 });

@@ -42,6 +42,7 @@ request:async(action,body,options)=>{
   if(action==="contract_test_invoice_link")return {url:"https://invoice.stripe.com/i/acct_fixture/test_fixture"};
   if(action==="contract_test_execute_withdrawal")return {state:"pending",refunded:false,cancellation_verified:true};
   if(action==="contract_test_operations")return {schema_ready:true,withdrawal_execution_available:params.get("operator")==="1",
+    mail_schema_ready:true,mail_capability:{send_available:params.get("mail")==="1"},mail:[],
     operation:params.get("settled")==="1"?
       {state:"completed",refunded:true,cancellation_verified:true,refund_source:"external"}:
       {state:"pending",refunded:false,cancellation_verified:false}};
@@ -79,7 +80,7 @@ http.createServer(async(req,res)=>{
   if(path==="/favicon.ico"){res.statusCode=204;res.end();return}
   if(path==="/"){res.setHeader("Content-Type","text/html;charset=utf-8");res.end(html);return}
   if(path==="/fixture-document.pdf"){res.setHeader("Content-Type","application/pdf");res.end(fixturePdf);return}
-  const modules=["test-contract-ui.js","test-contract-copy.js","test-contract-style.js","billing-country-labels.js","test-contract-operation-copy.js"];
+  const modules=["test-contract-ui.js","test-contract-copy.js","test-contract-style.js","billing-country-labels.js","test-contract-operation-copy.js","test-mail-copy.js"];
   if(modules.some(name=>path==="/lib/"+name)){
     res.setHeader("Content-Type","text/javascript;charset=utf-8");
     res.end(await readFile(new URL(".."+path,import.meta.url)));return;

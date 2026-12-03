@@ -55,3 +55,13 @@ que WarBoost continuait à afficher une attente manuelle.
 **How to apply:** Vérifier la chaîne de propriété et les preuves fournisseur
 actuelles en lecture seule, conserver leur origine et l'historique, puis fermer
 la possibilité de double remboursement. Ne pas assouplir l'exécuteur financier.
+
+Les notifications contractuelles TEST doivent utiliser la boîte professionnelle
+OVH existante, sans modifier SMTP Supabase Auth, les DNS ou souscrire un service
+payant. Leur destinataire est une capture explicitement autorisée, jamais une
+adresse déduite du profil joueur.
+
+**Why:** Le propriétaire a autorisé uniquement ce canal et ce périmètre d'essai.
+
+**How to apply:** Configurer les secrets uniquement dans Vercel Preview TEST ;
+ne déclencher aucun rattrapage automatique de l'historique à l'activation.

@@ -71,7 +71,7 @@ create table warboost_pro_grants(user_id uuid primary key,grant_type text,revoke
 `;
 async function fixture(){
   const db=new PGlite();await db.exec(schema);
-  for(const name of ["v2_5_35_test_contract_operations","v2_5_36_test_settlement_observations"])
+  for(const name of ["v2_5_35_test_contract_operations","v2_5_36_test_settlement_observations","v2_5_37_test_smtp_outbox"])
     await db.exec(await readFile(`supabase/migration_${name}.sql`,"utf8"));
   const l=linked();
   await db.query("insert into warboost_test_contracts values($1,$2)",[scope.contract_id,user.id]);
@@ -86,7 +86,7 @@ async function fixture(){
     }
     const result=name==="warboost_test_reconcile_settlement"?
       await db.query("select warboost_test_reconcile_settlement($1,$2,$3) as result",[p.p_user_id,p.p_contract_id,p.p_proof]):
-      await db.query("select warboost_test_contract_operation($1,$2,$3,$4) as result",[p.p_user_id,p.p_contract_id,p.p_action,p.p_input]);
+      await db.query(`select ${name==="warboost_test_mail_action"?"warboost_test_mail_action":"warboost_test_contract_operation"}($1,$2,$3,$4) as result`,[p.p_user_id,p.p_contract_id,p.p_action,p.p_input]);
     return result.rows[0].result;
   };
   const provider=providerFixture();
