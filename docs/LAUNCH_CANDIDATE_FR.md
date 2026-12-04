@@ -2,16 +2,19 @@
 
 ## Périmètre et acquis à ne pas rejouer
 
-Cette livraison complète `ea46b3254c1b4703309d87dd199d06919c8fc9ef`, uniquement
+Cette correction complète `d1fd784966f94067736b34a6b5f5fbeb3cd7e291`, uniquement
 sur `warboost-free-account-preview-20261117`. Les apports sélectifs précédents
 restent inclus. Référence publique stable : `f5cc6391657ca9271768c0784732f4e92404a086` ;
 branche commerciale distante : `d7a1837595619e40a12e6e442cc7de7d5bd85066`.
 Aucune fusion globale, branche distante supplémentaire ou activation commerciale.
 
-Acquis conservés : V39 appliquée sur TEST, sauvegarde du 4 décembre, cinq courriels
+Acquis conservés : V39 et V40 (13 tables) appliquées sur TEST selon le contrôle
+fourni par le propriétaire, profil fiscal TEST renseigné et carte par défaut ;
+sauvegarde du 4 décembre, cinq courriels
 OVH TEST reçus le 3 décembre, paiement/contrat/facture/annulation/remboursement et
 synchronisation historiques, cinq déclenchements RPC fictifs déjà vérifiés.
-Ni ces envois ni ces transactions ni V39 ne sont rejoués.
+Ni ces envois ni ces transactions ni V39/V40 ne sont rejoués. Le profil fiscal
+et sa date de revue ne sont pas modifiés par la collecte de localisation.
 Identité professionnelle, adresse autorisée, immatriculation, franchise française
 micro-BIC, numéro intracommunautaire attribué, CM2C et support OVH sont acquis.
 Les éléments absents du dépôt ne sont pas inventés ou redemandés comme si le régime
@@ -26,6 +29,9 @@ d'encaissement qui pourrait résulter d'une facture ouverte/portail. Il utilise 
 1. Le Customer et la carte enregistrée du titulaire, relus chez Stripe TEST ;
    appartenance par UID serveur, association de carte, produit/prix existants
    actifs, 499 centimes EUR mensuels, jamais une référence de paiement libre.
+   Customer.name/address servent aux coordonnées déclarées, complétées par les
+   champs PM disponibles ; tout chevauchement contradictoire est refusé. Ce
+   résolveur est partagé avec la facture et les contrôles de renouvellement.
 2. **Un PaymentIntent par période**, `confirmation_method=manual`,
    `capture_method=manual`, carte uniquement, consentement explicite récurrent.
 3. Garde serveur avant création, confirmation et capture ; seules les écritures
@@ -97,10 +103,31 @@ décision commerciale définitive « France seulement ». Les sources officielle
 et raisons de refus sont conservées dans `launch-tax-policy.js`.
 
 La sélection d'un pays n'est pas une preuve. Initial : banque Stripe + IP edge
-Vercel + adresse cohérente. Le territoire TVA doit avoir été réellement revu et
-lié à l'empreinte de l'adresse (exceptions territoriales). Renouvellement : jamais
+Vercel + adresse cohérente. Le clic d'éligibilité envoie `refresh_location:true` :
+collecte serveur en lecture seule chez Stripe, pas de paiement, pas de reprise
+de la date fiscale. Carte/Customer vérifiés et réseau edge restent indépendants.
+La qualification territoriale est une classification serveur versionnée, pas un
+drapeau saisi en SQL. Règle `billing-vat-territory-2026-12-04-v1` :
+FR codes postaux métropolitains 01–95 (Corse incluse), exclusion 97/98/99 et
+mentions ultramarines contradictoires ; DE codes à cinq chiffres sauf Heligoland
+27498/Büsingen 78266 et mentions contradictoires. Sources Commission européenne
+et base postale La Poste/data.gouv indiquées dans chaque preuve. Ce n'est ni
+validation de rue/commune, géocodage, preuve de résidence, ni AVS. Une adresse
+fictive reste fictive ; la portée est exclusivement sandbox.
+Les codes allemands d'exception sont également référencés aux administrations
+officielles https://www.helgoland.de/rathaus (27498) et
+https://www.buesingen.de/de/Gemeindeverwaltung (78266), consultées pour cette correction.
+Les autres territoires restent bloqués faute de règle ajoutée ici : ce correctif
+ne décide pas les futurs marchés et n'approuve aucun pays.
+Les preuves expirent après quinze minutes ; les anciens booléens seuls sont
+refusés. L'empreinte normalisée est celle de l'adresse exacte de facturation.
+La V41 attribue atomiquement un identifiant d'audit et conserve l'observation
+dans l'audit immuable existant ; sans cet identifiant la nouvelle collecte refuse
+de confirmer une qualification. Aucun IP/adresse brut n'est ajouté à cet audit.
+Renouvellement : jamais
 l'IP du cron ; banque et adresse fraîchement relues, contrôles AVS ligne/code
-postal positifs, même empreinte territoriale, politique explicitement approuvée
+postal positifs sur le PM lui-même avec adresse de carte suffisante, même empreinte
+territoriale, requalification serveur fraîche et politique explicitement approuvée
 `renewal_location_policy=bank-and-avs-address`. Si indisponible, le débit est bloqué.
 Ce mécanisme n'est pas présenté comme une garantie fiscale mondiale de Stripe.
 
@@ -152,7 +179,7 @@ Preview maintenue. Il ne crée aucun second job si le nom existe.
 ## Documents et marchés
 
 Trois pages publiques sont réellement liées à l'accueil et incluses dans le build.
-Elles assemblent la version `lancement-fr-2026-12-04-v2` acceptée/archivée en texte
+Elles assemblent la version `lancement-fr-2026-12-04-v3` acceptée/archivée en texte
 exact avec SHA-256 ; changement de texte = nouvelle version obligatoire.
 CGV : précontractuel, prix mensuel total, résiliation et rétractation accessibles,
 garanties continues et encadré adapté de l'annexe D.211-4, CM2C déjà acquis.
@@ -167,14 +194,17 @@ pas déduites des 23 locales d'interface préservées. Le panneau nouveau reste 
 
 ## Lot d'installation unique proposé — rien exécuté à distance
 
-Une seule migration non appliquée est consolidée :
-**`supabase/migration_v2_5_40_launch_candidate.sql`** (pas de V41).
-13 tables candidates séparées, RLS et RPC réservés à service_role, archives et
-audit immuables. Aucune conversion de V39, aucun backfill historique.
-Préconditions : noms `wb_launch_*` absents ; `auth.users` avec id/email,
-email_confirmed_at et raw_app_meta_data ; gen_random_uuid ; rôles Supabase existants.
-Transaction complète, collision = arrêt, ne pas relancer sur un schéma partiel.
-Le fixture SQL local reflète ces colonnes ; ce n'est pas une inspection distante.
+**V40 déjà appliquée : fichier conservé strictement identique, ne pas la rejouer.**
+Seul correctif proposé : `supabase/migration_v2_5_41_launch_location_audit.sql`.
+Aucune table/politique ajoutée, aucune donnée historique ou fiscale réécrite.
+Il remplace uniquement la fonction existante `wb_launch_store_evidence` pour
+insérer l'observation immuable et actualiser la preuve courante dans la même
+transaction, avec verrou par titulaire et déduplication de la même observation.
+La raison du SQL est précise : V40 ne conservait que la dernière preuve écrasable ;
+deux écritures REST indépendantes ne garantiraient pas la liaison atomique audit/preuve.
+Préconditions : V40, sa table d'audit immuable, sa fonction et les rôles existants.
+Le patch échoue si V40 manque ; il reste service_role seulement. Les tests sur
+PGlite vérifient ce patch localement, pas le schéma distant. Aucun backfill.
 
 Script optionnel du même lot : `supabase/schedule_launch_capture_worker.sql`,
 **pas une migration appliquée**. Exige pg_cron, pg_net, Vault présents et accès
@@ -183,7 +213,7 @@ Vault : `warboost_launch_worker_url` =
 `https://checkout-test.warboost.fr/api/pro?action=launch_worker`,
 `warboost_launch_worker_token` = même token secret que Vercel Preview.
 Conserver la sauvegarde manuelle acquise. Retour arrière : désactiver flags et
-job, revenir à 127e9aa côté application ; conserver les preuves, ne supprimer
+job si nécessaire, revenir à d1fd784 côté application ; conserver les preuves, ne supprimer
 aucune table ni réessayer un traitement ambigu.
 
 ### Paramètres Vercel Preview uniquement
@@ -220,19 +250,22 @@ navigateur. Champs à renseigner avec des faits, sans valeurs fictives :
 `destination_option`, `renewal_location_policy` et `market_approvals`.
 Les quatre montants `fr_*`/`eu_*` sont des entiers en **centimes EUR**, pas en euros.
 La franchise française est déjà acquise (`franchise_fr=true`), pas à redemander.
-Une approbation de marché lie ISO, `locale=fr`, la version v2 et `owner_approved`.
+Une approbation de marché lie ISO, `locale=fr`, la version v3 et `owner_approved`.
 `legal_approved` est une approbation explicite du propriétaire, pas un avis juridique.
-La qualification territoriale doit être liée au hash de l'adresse Stripe réellement
-relue par le serveur ; ne pas mettre `territory_verified=true` sans cette revue.
+La qualification territoriale est calculée par le serveur sur l'adresse résolue
+et réellement relue ; ne jamais fabriquer `territory_verified`, sa règle ou son
+identifiant d'audit en SQL. Les champs du profil fiscal déjà renseignés restent
+intacts ; la collecte n'actualise pas `ledger_reviewed_at`.
 Nom/adresse de facturation complets et cohérents sont requis pour la facture :
 si la carte TEST ne les fournit pas, aucune valeur n'est inventée et le débit bloque.
 
 1. Approuver la version FR/architecture de facture WarBoost et les marchés/langues
    réellement retenus ; renseigner les chiffres/options non présumables et la
-   qualification territoriale de l'adresse. Pas de nouvel accord général SIE,
+   classification territoriale automatique lorsqu'elle est documentée. Pas de nouvel accord général SIE,
    pas de recréation du numéro TVA/produit/prix/CM2C.
-2. Après revue du lot et des préconditions, appliquer **V40 TEST une fois**,
-   renseigner les paramètres Preview (désactivés au départ), puis **un déploiement
+2. Après revue du correctif et des préconditions, appliquer **V41 TEST une fois**
+   seulement ; V39/V40 sont déjà appliquées. Préserver les valeurs existantes et
+   les paramètres Preview (paiements désactivés, transport capture), puis **un déploiement
    TEST manuel** de ce commit. Aucune installation/déploiement par Replit ici.
 3. Réutiliser le webhook TEST existant ; si sa sélection ne les contient pas,
    prévoir les événements payment_intent.created/succeeded/payment_failed/requires_action
@@ -247,7 +280,17 @@ si la carte TEST ne les fournit pas, aucune valeur n'est inventée et le débit 
    conformité documentaire et validations fournisseur. Les réglages LIVE déjà
    acquis ne sont pas refaits ; aucune ouverture n'est annoncée.
 
-## Preuves de cette intervention et limites
+## Preuves et limites
+
+Correction de coordonnées : `scripts/verify-launch-billing-regression.mjs`.
+Contrôles nouveaux seulement : Customer complet/PM incomplet, contradictions,
+territoires manquants/expirés et exceptions, collecte au vrai clic, refus lisibles,
+profil fiscal inchangé, AVS insuffisante, audit atomique/doublons, absence de V41,
+adresse modifiée avant débit, séparation TEST/LIVE et documents/packaging.
+Stripe est strictement GET-only dans cette campagne simulée ; aucun SMTP.
+V40 est vérifiée par son empreinte d'origine, pas rejouée à distance.
+Les fixtures anciennes sont adaptées au format de qualification audité ; leurs
+campagnes ne sont pas relancées. Les preuves qui suivent sont historiques.
 
 `scripts/verify-launch-operational.mjs` appelle le vrai handler `/api/pro`, les
 vrais adaptateurs/orchestrateurs et V40 sur PGlite avec Auth/Stripe/SMTP fictifs.
@@ -266,9 +309,33 @@ Les verrous LIVE, le branchement Git de déploiement désactivé et tous les par
 historiques joueurs/alliance demeurent. Aucun déploiement, migration distante,
 transaction, facture payable, SMTP ou modification de production effectué.
 
-**19 nouveaux contrôles validés**, en campagne puis reprise ciblée du fixture
+**19 contrôles validés au livrable d1fd784**, en campagne puis reprise ciblée du fixture
 d'abonnement historique (ses références de mode/catalogue ont été complétées,
 pas le code de droits). Le PDF facture a aussi été relu avec pdftotext.
 Les contrôles déjà passés ne sont pas répétés après cette correction de fixture.
 Les 15 anciens contrôles du candidat et les anciennes campagnes financières/SMTP
 ne sont pas relancés.
+
+### Points restant réellement à approuver ou contrôler
+
+- Les valeurs exactes du numéro TVA intra et du téléphone professionnel ne
+  figurent pas dans les pages/pièces textuelles consultables de ce dépôt, ni les
+  références publiques comparées : recopier seulement les valeurs déjà détenues
+  et autorisées, sans recréer une attribution ou publier un téléphone personnel.
+  Confirmer les coordonnées applicables de l'hébergeur depuis le contrat détenu.
+- Approuver les textes v3 et leurs langues par marché ; les preuves déjà
+  acceptées conservent leur texte/version. Aucune approbation v2 existante ni
+  valeur du profil n'est réécrite automatiquement.
+- Calendrier RGPD : les obligations légales ont des points de départ explicites ;
+  délais opérationnels non légaux, purge/archivage, régions et garanties de
+  transfert restent à décider/vérifier par service réellement utilisé. Aucun
+  effacement automatique ni DPA effectif n'est certifié par le code.
+- Faire appliquer uniquement le patch V41 TEST après revue, puis déployer
+  manuellement le commit TEST. Paiement et renouvellement restent désactivés,
+  transport capture ; le clic d'éligibilité n'effectue aucune mutation Stripe.
+  L'AVS absente du PM ne peut pas être réparée par une adresse Customer : le
+  renouvellement reste bloqué jusqu'à preuve bancaire suffisante.
+- Les règles territoriales automatiques ajoutées couvrent FR métropolitaine
+  et DE hors exceptions précitées, pas tous les territoires UE. Toute extension
+  nécessite une règle documentée, jamais un booléen injecté en base. Les pays
+  hors UE, marchés/langues non approuvés et LIVE restent fermés.

@@ -19,6 +19,7 @@ const {requireLaunchCandidate}=await import("../lib/launch-candidate.js");
 const {createLaunchDelivery,launchMailConfig}=await import("../lib/launch-delivery.js");
 const {launchEntitlement}=await import("../lib/launch-entitlement.js");
 const {canonical}=await import("../lib/launch-invoice.js");
+const {qualifyLaunchTerritory}=await import("../lib/launch-territory.js");
 const count=async(f,t)=>Number((await f.db.query("select count(*) n from "+t)).rows[0].n);
 async function fixture(options={}){
  const calls=[],intents=new Map();let owner,sequence=0,confirmCount=0,lost=false;
@@ -74,7 +75,9 @@ async function fixture(options={}){
  await f.db.exec("update wb_launch_policy set legal_approved=true");
  await f.rpc("wb_launch_store_evidence",{p_user:owner,p_evidence:{country:"FR",billing_country:"FR",issuer_country:"FR",
   network_country:"FR",verified_by:"stripe-card+vercel-edge",territory_verified:true,
-  territory_address_digest:createHash("sha256").update(JSON.stringify(pm.billing_details.address)).digest("hex"),
+  territory:qualifyLaunchTerritory(pm.billing_details.address),
+  audit_id:crypto.randomUUID(),
+  territory_address_digest:qualifyLaunchTerritory(pm.billing_details.address).address_digest,
   valid_until:new Date(Date.now()+60000).toISOString()}});
  const p=(await f.db.query("select id from wb_launch_periods where contract_id=$1",[c.id])).rows[0];
  const input={contract_id:c.id,period_id:p.id,confirmed:true,recurring_consent:true};
@@ -348,6 +351,9 @@ test("fiscal rollover uses Europe/Paris rather than the UTC year at the year bou
  const ctx={country:"FR",now,profile:{year:2027,franchise_fr:true,ledger_complete:true,
   ledger_reviewed_at:new Date(now).toISOString(),fr_previous:0,fr_current:0,eu_previous:0,eu_current:0},
   evidence:{country:"FR",issuer_country:"FR",billing_country:"FR",network_country:"FR",
+   territory:qualifyLaunchTerritory({line1:"1 voie fictive",city:"Ville TEST",postal_code:"75001",country:"FR"},now),
+   territory_address_digest:qualifyLaunchTerritory({line1:"1 voie fictive",city:"Ville TEST",postal_code:"75001",country:"FR"},now).address_digest,
+   audit_id:crypto.randomUUID(),
    verified_by:"stripe-card+vercel-edge",territory_verified:true,valid_until:new Date(now+60000).toISOString()},
   reserved:{fr:0,eu:0}};
  assert.equal(evaluateLaunchTax(ctx).tax_year,2027);

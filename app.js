@@ -5116,7 +5116,11 @@ function syncTestContractUi(){
           const assertCurrent=()=>{if(cloudSession?.user?.id!==current.user.id||
             cloudSession?.access_token!==current.access_token)throw Error("AUTH_CHANGED")};
           assertCurrent();
-          if(!r.ok)throw Error("LAUNCH_REQUEST_FAILED");
+          if(!r.ok){
+            let failure;try{failure=await r.json()}catch{}
+            const code=/^[A-Z][A-Z0-9_]{1,79}$/.test(failure?.error||"")?failure.error:"LAUNCH_REQUEST_FAILED";
+            throw Object.assign(Error(code),{code});
+          }
           if(method==="PDF"){
             if(!(r.headers.get("content-type")||"").startsWith("application/pdf"))throw Error("PDF_REQUIRED");
             const b=await r.blob();assertCurrent();

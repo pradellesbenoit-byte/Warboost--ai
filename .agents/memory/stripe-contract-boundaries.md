@@ -44,3 +44,14 @@ outside the application's precharge guards. A late webhook cannot close that rac
 silently replace app-owned paid invoices with payable provider invoices or
 upgrade the shared Stripe API. Obtain owner approval and new isolated provider
 validation before any commercial promotion; fixtures are not provider proof.
+
+Portal-edited Customer billing details do not necessarily populate the saved
+PaymentMethod's billing_details. Resolve both explicitly and never infer AVS
+from a complete Customer address.
+
+**Why:** A real Android eligibility block persisted despite a complete Customer
+because the saved card still contained only its country. Bank checks describe
+the card's own evidence, not a later declarative Customer edit.
+
+**How to apply:** Refuse contradictory nonempty fields, use the same resolved
+invoice address and fingerprint before debit, and keep off-session AVS separate.

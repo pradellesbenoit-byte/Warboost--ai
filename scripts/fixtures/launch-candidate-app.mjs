@@ -1,7 +1,8 @@
 import {PGlite} from "@electric-sql/pglite";
 import {readFile} from "node:fs/promises";
 import {randomUUID} from "node:crypto";
-export async function launchFixture({migration=true,stripeTransport=null,legacyRows=null}={}){
+import {qualifyLaunchTerritory} from "../../lib/launch-territory.js";
+export async function launchFixture({migration=true,locationAudit=true,stripeTransport=null,legacyRows=null}={}){
  const db=new PGlite();
  await db.exec(`create schema auth;create role anon;create role authenticated;
   create role service_role bypassrls;grant usage on schema public to anon,authenticated,service_role;
@@ -14,6 +15,7 @@ export async function launchFixture({migration=true,stripeTransport=null,legacyR
  const unmarked={...user,id:randomUUID(),app_metadata:{}};
  for(const u of [user,other,unmarked])await db.query("insert into auth.users values($1,$2,$3,$4)",[u.id,u.email,u.email_confirmed_at,JSON.stringify(u.app_metadata||{})]);
  if(migration)await db.exec(await readFile("supabase/migration_v2_5_40_launch_candidate.sql","utf8"));
+ if(migration&&locationAudit)await db.exec(await readFile("supabase/migration_v2_5_41_launch_location_audit.sql","utf8"));
  const previous=globalThis.fetch,network=[],provider=new Map();
  const users=new Map([user,other,unmarked].map(u=>[u.id,u]));
  async function rpc(name,p){
@@ -87,8 +89,10 @@ export async function launchFixture({migration=true,stripeTransport=null,legacyR
    destination_option:false,ledger_complete:true,ledger_reviewed_at:new Date(now).toISOString(),
    fr_previous:0,fr_current:0,eu_previous:0,eu_current:0,...extra};
   await db.query("update wb_launch_policy set profile=$1",[JSON.stringify(profile)]);
+  const territory=qualifyLaunchTerritory({line1:"1 voie fictive",city:"Ville TEST",postal_code:"75001",country},now);
   await rpc("wb_launch_store_evidence",{p_user:who.id,p_evidence:{country,billing_country:country,network_country:country,
-   issuer_country:country,verified_by:"stripe-card+vercel-edge",territory_verified:true,valid_until:new Date(now+86400000).toISOString()}});
+   issuer_country:country,verified_by:"stripe-card+vercel-edge",territory_verified:!!territory.zone,territory,audit_id:randomUUID(),
+   territory_address_digest:territory.address_digest,valid_until:territory.valid_until}});
   return profile;
  }
  return {db,user,other,unmarked,provider,network,rpc,request,accept,eligible,
