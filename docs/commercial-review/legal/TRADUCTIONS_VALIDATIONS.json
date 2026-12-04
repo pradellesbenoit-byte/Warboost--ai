@@ -1,0 +1,32 @@
+{
+  "status": "review_only",
+  "document_set": ["CGV", "mentions_legales", "confidentialite", "informations_precontractuelles", "garanties", "retractation_resiliation", "five_mail_templates"],
+  "locales": [
+    {"locale":"fr","state":"draft_completed_legal_review_required","approved":false},
+    {"locale":"en-GB","state":"commercial_translation_required","approved":false},
+    {"locale":"en-US","state":"commercial_translation_required","approved":false},
+    {"locale":"es","state":"commercial_translation_required","approved":false},
+    {"locale":"it","state":"commercial_translation_required","approved":false},
+    {"locale":"de","state":"commercial_translation_required","approved":false},
+    {"locale":"pt","state":"commercial_translation_required","approved":false},
+    {"locale":"nl","state":"commercial_translation_required","approved":false},
+    {"locale":"zh","state":"commercial_translation_required","approved":false},
+    {"locale":"ja","state":"commercial_translation_required","approved":false},
+    {"locale":"ru","state":"commercial_translation_required","approved":false},
+    {"locale":"ar","state":"commercial_translation_required","approved":false},
+    {"locale":"pl","state":"commercial_translation_required","approved":false},
+    {"locale":"tr","state":"commercial_translation_required","approved":false},
+    {"locale":"ko","state":"commercial_translation_required","approved":false},
+    {"locale":"vi","state":"commercial_translation_required","approved":false},
+    {"locale":"th","state":"commercial_translation_required","approved":false},
+    {"locale":"id","state":"commercial_translation_required","approved":false},
+    {"locale":"uk","state":"commercial_translation_required","approved":false},
+    {"locale":"ro","state":"commercial_translation_required","approved":false},
+    {"locale":"el","state":"commercial_translation_required","approved":false},
+    {"locale":"cs","state":"commercial_translation_required","approved":false},
+    {"locale":"sv","state":"commercial_translation_required","approved":false}
+  ],
+  "reuse": "Traductions CM2C et interface existantes a conserver ; ne pas les confondre avec une traduction du nouveau contrat complet",
+  "release_rule": "Aucune vente dans une langue sans ensemble approuve et archive ; aucune activation dans ce livrable",
+  "legal_reviews": ["Qualification du service et periode de fourniture continue", "Encadre D211-4 et reconduction", "Parcours D221-5 et resiliation electronique", "RGPD et clauses internationales imperatives"]
+}

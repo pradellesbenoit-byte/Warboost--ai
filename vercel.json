@@ -9,7 +9,7 @@
     }
   },
   "functions": {
-    "api/pro.js": {"includeFiles":"server-assets/fonts/**"},
+    "api/pro.js": {"includeFiles":["server-assets/fonts/**","docs/commercial-review/legal/*FR.md"]},
     "api/advice.js": {"includeFiles":"assets/last-war-knowledge.json"},
     "api/scan.js": {"includeFiles":"research/hero-references/**"}
   },

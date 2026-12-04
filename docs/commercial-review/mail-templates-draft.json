@@ -1,0 +1,33 @@
+{
+  "status": "draft_unpublished",
+  "locale": "fr",
+  "version": "commercial-fr-review-2026-12-04",
+  "approved_final": false,
+  "templates": [
+    {
+      "kind": "document",
+      "subject": "WarBoost — Votre contrat accepté",
+      "text": "Votre acceptation a été enregistrée. Le document correspondant à la version et à la langue acceptées est joint pour votre conservation. Ce message ne confirme pas un paiement."
+    },
+    {
+      "kind": "order",
+      "subject": "WarBoost — Confirmation de votre commande PRO",
+      "text": "Le paiement de votre abonnement WarBoost PRO a été confirmé par notre prestataire. Le montant confirmé est indiqué ci-dessous. Votre contrat accepté est joint. Les scans restent gratuits. Les conditions de renouvellement et de résiliation sont celles du contrat joint."
+    },
+    {
+      "kind": "withdrawal",
+      "subject": "WarBoost — Réception de votre demande de rétractation",
+      "text": "Votre demande de rétractation a été enregistrée à la date et à l'heure indiquées ci-dessous. Cet accusé confirme sa réception, pas l'exécution d'une annulation ou d'un remboursement. Leur état sera confirmé séparément. Le document accepté est joint pour votre conservation."
+    },
+    {
+      "kind": "cancellation",
+      "subject": "WarBoost — Votre abonnement a été annulé",
+      "text": "Notre prestataire confirme l'annulation effective de l'abonnement concerné. Ce message ne confirme pas un remboursement. Consultez votre compte pour vos droits restants, notamment tout droit PRO indépendant. Vos données ne sont pas supprimées par cette notification."
+    },
+    {
+      "kind": "refund",
+      "subject": "WarBoost — Votre remboursement est confirmé",
+      "text": "Notre prestataire confirme le remboursement intégral du paiement concerné, pour le montant indiqué ci-dessous. Le délai d'affichage dépend de votre établissement de paiement. Ce message ne prétend pas que les fonds sont déjà visibles auprès de votre banque."
+    }
+  ]
+}

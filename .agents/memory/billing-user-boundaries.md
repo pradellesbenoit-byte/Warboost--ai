@@ -65,3 +65,15 @@ adresse déduite du profil joueur.
 
 **How to apply:** Configurer les secrets uniquement dans Vercel Preview TEST ;
 ne déclencher aucun rattrapage automatique de l'historique à l'activation.
+
+Quand le propriétaire demande une intégration effective TEST, raccorder les
+handlers et événements existants, pas seulement un adaptateur de revue inutilisé.
+Ne pas recompter des tests acquis ni présenter des fixtures comme des preuves fournisseur.
+
+**Why:** Le propriétaire a répété qu'il veut un parcours raccordé plutôt qu'une
+nouvelle livraison de brouillons, en conservant les acquis et limitant les coûts.
+
+**How to apply:** Vérifier les appels réels dans la branche cible, prolonger son
+registre existant et annoncer séparément code raccordé, migration non appliquée,
+transport simulé et validation réelle. Les nouveaux essais restent sans envoi ni
+transaction lorsque telle est l'autorisation.

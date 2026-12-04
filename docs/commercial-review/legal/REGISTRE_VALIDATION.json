@@ -1,0 +1,82 @@
+{
+  "status": "draft_unpublished",
+  "effective_date": null,
+  "approved_final": false,
+  "legal_advice": false,
+  "personal_information_copied": false,
+  "public_pages_changed": false,
+  "known_facts": {
+    "activity": "EI, micro-BIC, édition de logiciels applicatifs, APE 5829C",
+    "french_vat_status": "Franchise en base selon preuve DGFiP rapportée par le propriétaire ; éligibilité à suivre",
+    "intracommunity_number": "attribué, valeur non reproduite, aucune autorisation internationale déduite",
+    "registration": "Immatriculation établie selon confirmation expresse du propriétaire ; identifiants non recopiés ni déduits",
+    "authorized_address": "Adresse de l'activité déjà renseignée et expressément autorisée dans les documents à f5cc639 ; pas de nouvelle autorisation demandée",
+    "professional_contact": "support@warboost.fr",
+    "cm2c_membership": "active selon propriétaire, validité 19/08/2029 ; aucune pièce privée copiée",
+    "monthly_eur_cents": 499,
+    "scans_free": true
+  },
+  "confirmed_sources": {
+    "existing_drafts_base": "f5cc6391657ca9271768c0784732f4e92404a086",
+    "cm2c_commercial_source": "d7a1837595619e40a12e6e442cc7de7d5bd85066",
+    "tested_mail_source": "fedf6e51d183f9530865964cda341c820674aa70",
+    "evidence_type": "existing source documents and explicit owner confirmations, not a new administrative inspection"
+  },
+  "required_administrative_fields": [
+    "Téléphone et modalités de support professionnel ; confirmation du canal RGPD",
+    "Entité, adresse et téléphone requis de l'hébergeur selon contrat réel"
+  ],
+  "document_assembly_inputs": [
+    {
+      "field": "Identité légale, mention EI, responsable de publication et identifiants d'immatriculation",
+      "state": "registration_established_values_not_reproduced",
+      "source": "Confirmation propriétaire ; documents légaux existants et justificatif administratif non copié",
+      "action": "Lier les valeurs officielles connues lors de l'assemblage privé ; aucune nouvelle immatriculation à demander, aucune valeur à inventer",
+      "limitation": "Les brouillons Git examinés ont des emplacements et ne contiennent pas tous ces identifiants ; ce livrable ne prétend pas les avoir vérifiés individuellement"
+    },
+    {
+      "field": "Adresse légale",
+      "state": "known_and_already_authorized",
+      "source": "f5cc639:docs/commercial-drafts/MENTIONS_LEGALES_FR.md, lignes 3, 13 et 16",
+      "action": "Réutiliser sans demander une nouvelle autorisation ; aucune copie personnelle nouvelle dans cette revue"
+    }
+  ],
+  "required_legal_reviews": [
+    "Offre PRO et limites exactes, compatibilité et mises à jour ; scans gratuits préservés",
+    "Projet d'encadré D211-4 et règles mensuelles rédigés ; validation de qualification et rédaction finale, sans nouvelle décision sur le tarif",
+    "Fonctionnalités de résiliation/rétractation et preuve de remise durable sur la version commerciale",
+    "Bases RGPD, prestataires, régions/transferts, durées et traitement des mineurs",
+    "RFB acquise ; application aux opérations/CA/options, référence 2027 et tolérance, territorialité internationale à valider",
+    "CGV, confidentialité, informations précontractuelles et modèles mail approuvés par langue"
+  ],
+  "existing_locales_preserved": [
+    "fr", "en-GB", "en-US", "es", "it", "de", "pt", "nl", "zh", "ja", "ru", "ar",
+    "pl", "tr", "ko", "vi", "th", "id", "uk", "ro", "el", "cs", "sv"
+  ],
+  "commercial_translations_approved": [],
+  "translation_review_matrix": "TRADUCTIONS_VALIDATIONS.json",
+  "technical_delivery": {
+    "mode": "test_application_integrated_capture_only",
+    "bridge": "Handler TEST authentifie existant, webhooks verifies et observations relies a la file par triggers proposes ; jamais un parcours commercial actif",
+    "invoice_binding": "Stockage TEST existant conserve, une commande par contrat ; pas de rattachement automatique de renouvellement",
+    "deferred_processing": "Route existante distincte, lot borne, capture en memoire et journal persistant ; aucun ordonnanceur distant",
+    "schema_comparison": "Interfaces TEST connues et migrations locales v35/v36/v37/v39 ; v34 representee par fixture, schema distant non audite",
+    "parallel_commercial_schema_ported": false,
+    "remote_migration_applied": false,
+    "live_activation": false
+  },
+  "publication_blocked": true,
+  "live_dashboard_owner_observations": {
+    "source": "Description par le propriétaire de ses captures du 4 décembre 2026",
+    "independently_audited_here": false,
+    "existing_product_and_monthly_price": "PRO actif, 499 centimes EUR, récurrent mensuel, inclusif",
+    "tax_category": "AIaaS cloud usage personnel txcd_10105001",
+    "tax_monitoring": "Suivi international gratuit configuré, aucune collecte lancée durant le parcours",
+    "invoicing": "Numérotation séquentielle, prochaine facture production 1, affichage TTC et facture hébergée",
+    "payment_method_consent": "Consentement d'enregistrement du moyen affiché",
+    "support_and_business": "Pied de page support professionnel, adresse support/entreprise et informations fiscales saisies",
+    "account_state": "Paiements/virements actifs, aucune tâche active affichée ; seul Scalapay signalé suspendu parmi les moyens affichés",
+    "legal_urls": "À compléter après publication approuvée",
+    "decision": "Ne rien recréer ou reconfigurer ; aucune conformité mondiale ou garantie applicative LIVE déduite"
+  }
+}
