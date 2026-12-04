@@ -7,7 +7,9 @@
 -- WARBOOST_LAUNCH_WORKER_TOKEN (>=32 chars). Never paste its value into chat/Git.
 -- Verify Vercel deployment protection permits the caller; do not disable it.
 -- Run after v40 + manual TEST deployment + explicit scheduler authorisation.
--- Worker captures only: no SMTP or financial provider call.
+-- Capture remains the default. Operational TEST mail/renewals require their
+-- separate explicit Preview flags, verified owner, reviewed policy and mandate.
+-- Reuses this single job; do not install a second schedule.
 do $$
 begin
  if not exists(select 1 from pg_extension where extname='pg_cron')
@@ -21,13 +23,13 @@ begin
    and length(decrypted_secret)>=32)<>1 then raise exception 'TEST worker configuration missing';end if;
  if exists(select 1 from cron.job where jobname='warboost-launch-capture-worker')
    then raise exception 'Job already exists: review it, do not create a duplicate';end if;
- perform cron.schedule('warboost-launch-capture-worker','*/10 * * * *',
+ perform cron.schedule('warboost-launch-capture-worker','* * * * *',
  $job$
  select net.http_post(
    url := (select decrypted_secret from vault.decrypted_secrets where name='warboost_launch_worker_url'),
    headers := jsonb_build_object('Content-Type','application/json','Authorization','Bearer '||
      (select decrypted_secret from vault.decrypted_secrets where name='warboost_launch_worker_token')),
-   body := '{}'::jsonb,timeout_milliseconds := 10000
+   body := '{}'::jsonb,timeout_milliseconds := 60000
  );
  $job$);
 end $$;

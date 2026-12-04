@@ -1,255 +1,274 @@
-# Candidat commercial intégré — 4 décembre 2026
+# Circuit candidat intégré — validation TEST uniquement
 
-## Références et limites de cette livraison
+## Périmètre et acquis à ne pas rejouer
 
-Base TEST `127e9aa467d6e5f81181bcee8d1b46eac21ebd53`.
-Comparaison sélective : base publique `f5cc6391657ca9271768c0784732f4e92404a086`,
-commerciale `d7a1837595619e40a12e6e442cc7de7d5bd85066`,
-revue `a7fda99ea2c5bbdd7aa08e2f0be9f6480a1a8739`.
-Aucune fusion globale ni reprise des migrations commerciales parallèles anciennes.
-Le SHA final et les traces sont dans le manifeste local généré après commit.
+Cette livraison complète `ea46b3254c1b4703309d87dd199d06919c8fc9ef`, uniquement
+sur `warboost-free-account-preview-20261117`. Les apports sélectifs précédents
+restent inclus. Référence publique stable : `f5cc6391657ca9271768c0784732f4e92404a086` ;
+branche commerciale distante : `d7a1837595619e40a12e6e442cc7de7d5bd85066`.
+Aucune fusion globale, branche distante supplémentaire ou activation commerciale.
 
-Ce n'est plus un registre sans appelant : trois pages publiques sont incluses dans
-`build:web`, accessibles avant connexion depuis l'accueil ; le panneau Compte
-appelle les actions `launch_*` de `/api/pro`, après `requireUser`. Il est limité au
-compte fictif marqué côté serveur dans l'exact Preview/branche/projet TEST connu.
-Les clients ne choisissent ni titulaire, ni destinataire, ni preuve fournisseur.
+Acquis conservés : V39 appliquée sur TEST, sauvegarde du 4 décembre, cinq courriels
+OVH TEST reçus le 3 décembre, paiement/contrat/facture/annulation/remboursement et
+synchronisation historiques, cinq déclenchements RPC fictifs déjà vérifiés.
+Ni ces envois ni ces transactions ni V39 ne sont rejoués.
+Identité professionnelle, adresse autorisée, immatriculation, franchise française
+micro-BIC, numéro intracommunautaire attribué, CM2C et support OVH sont acquis.
+Les éléments absents du dépôt ne sont pas inventés ou redemandés comme si le régime
+fiscal n'avait pas été confirmé. Prix total PRO : 4,99 EUR/mois ; scans gratuits.
 
-**Ce n'est pas une activation commerciale.** Le candidat ne peut faire ni débit,
-ni remboursement, ni annulation Stripe, ni SMTP. Les anciens parcours TEST et
-droits réels restent distincts. `precharge_country_guard=false` et la fermeture
-LIVE n'ont pas été modifiés. Aucune date d'ouverture.
+## Choix d'architecture réellement codé
 
-## Documents réellement utilisés
+L'API Stripe reste **2025-02-24.acacia**. Le nouveau circuit ne crée aucun nouvel
+abonnement Stripe ni aucune Invoice payable. Cela supprime le second chemin
+d'encaissement qui pourrait résulter d'une facture ouverte/portail. Il utilise :
 
-- `conditions-commerciales.html` : informations précontractuelles, prix,
-  périodicité, acceptation, copie, rétractation/formulaire, résiliation, garanties,
-  médiation et clauses internationales.
-- `mentions-commerciales.html` : identité/immatriculation déjà établies, adresse
-  autorisée reprise de f5cc639, Vercel sourcé, contact et CM2C.
-- `confidentialite-commerciale.html` : traitements existants/candidats séparés,
-  fournisseurs, droits et limites de conservation/transferts réellement connus.
+1. Le Customer et la carte enregistrée du titulaire, relus chez Stripe TEST ;
+   appartenance par UID serveur, association de carte, produit/prix existants
+   actifs, 499 centimes EUR mensuels, jamais une référence de paiement libre.
+2. **Un PaymentIntent par période**, `confirmation_method=manual`,
+   `capture_method=manual`, carte uniquement, consentement explicite récurrent.
+3. Garde serveur avant création, confirmation et capture ; seules les écritures
+   Stripe officielles `POST payment_intents`, `POST .../confirm`, `POST .../capture`
+   sont utilisées. Jamais `Invoice.attach_payment` d'une autre version d'API.
+4. Facture **WarBoost TEST acquittée**, PDF Unicode, séquence transactionnelle
+   sans allocation consommée si rollback, émetteur déjà vérifié, client/adresse
+   de facturation, période, total et mention de franchise conditionnelle.
+   Ce n'est pas un PDF Invoice Stripe. Le bouton de facture Stripe historique
+   et le PDF contractuel historique ne sont pas modifiés.
 
-`launch-documents.js` assemble le texte de ces pages ; version/empreinte puis
-texte exact sont archivés par le service. Le SQL interdit une nouvelle empreinte
-sous une version déjà archivée. Une correction ultérieure impose une nouvelle
-version. La copie PDF vient de l'archive ; son téléchargement ne prouve pas une
-remise. Le générateur existant conserve son en-tête TEST par défaut.
+Ce choix de facturation applicative est à approuver avant toute mise en service
+commerciale ; il n'est pas présenté comme une validation juridique/comptable.
 
-Les pages sont des textes commerciaux **à approbation**, pas des CGV déclarées
-juridiquement validées ni le document synthétique TEST. Les liens TEST historiques
-restent disponibles. La fausse absence de CM2C de l'ancienne page CGV est corrigée.
-Les documents français ne sont pas présentés comme traduits juridiquement en
-23 langues. L'interface/les locales existantes sont conservées ; le panneau
-candidat fournit ses explications en français/anglais, titres localisés et noms
-de pays par `Intl.DisplayNames`. Les autres traductions commerciales restent à
-approuver. Aucun téléphone, numéro TVA ou détail administratif absent n'est inventé.
+### Reprise, SCA et paiements hors session
 
-## Circuit persistant et cinq sources
+`launch_pay` passe par `launch-runtime.js` → `launch-payment-engine.js` →
+`launch-stripe.js`, et non par l'ancien simulateur. L'interface Compte appelle
+ce chemin après une confirmation explicite de 4,99 EUR, uniquement pour l'opérateur
+TEST autorisé. `Stripe.js.handleNextAction` traite le challenge ; le serveur
+reconfirme **le même PI**, refait les contrôles, puis capture. Un résultat SDK
+seul n'accorde pas PRO et ne produit pas de facture.
 
-`launch_accept` crée contrat + événement document + file + première période dans
-une transaction. Une commande simulée confirmée par le protocole crée l'événement
-order avec une clé propre à la période ; un renouvellement n'écrase pas le premier.
-`launch_withdraw` enregistre gratuitement la déclaration dans les 14 jours, avec
-confirmation serveur et reçu téléchargeable. `launch_cancel` arrête les périodes
-candidates non engagées ; une demande de rétractation ne prétend pas rembourser.
-Ni l'une ni l'autre ne modifie l'abonnement Stripe historique.
+Le bail, l'intention de création, l'ID du PI, les étapes et clés d'idempotence sont
+persistants. Une réponse de création perdue bloque toute recréation, même après
+expiration de l'idempotence Stripe : liaison explicite du PI exact déjà créé,
+ou rapprochement par webhook signé avec métadonnées strictement concordantes.
+Une opération occupée ne peut être reprise explicitement qu'après cinq minutes.
+Une réponse de capture perdue est relue chez Stripe ; aucune compensation par
+un nouveau paiement. Les signatures sont vérifiées sur les octets bruts.
 
-`launch_verify_refund` est un lecteur fournisseur pour un paiement déjà lié à
-une période : contrôle contrat/titulaire, facture/PI/client, dates, TEST,
-499 EUR centimes et remboursement intégral unique succeeded. Aucun identifiant
-de paiement passé par le navigateur n'est utilisé. Une liaison absente/ambiguë
-ou un remboursement partiel ne confirme rien. Les seules liaisons créées par
-le simulateur portent des IDs `sim_*`, jamais lus chez Stripe. Dans le test
-local de cet observateur, la liaison fournisseur est une fixture SQL explicite,
-pas une transaction réellement générée par l'application.
+Le worker ne prélève jamais automatiquement la première période. Les suivantes
+exigent le mandat persistant actif et un drapeau TEST distinct. Un HTTP 402/SCA
+met la période en attente d'authentification ; le retour connecté reprend le même
+PI. Refus, changement de carte, état inconnu et incohérences restent bloqués
+ou soumis à revue, sans nouvel objet de remplacement. La carte changée au milieu
+d'une opération n'est pas automatiquement substituée.
 
-Les cinq sources alimentent `wb_launch_outbox` par trigger. Réservation avec
-token persistant, pas d'expiration automatique/reprise ambiguë. Le destinataire
-est celui de l'archive issue du courriel Auth confirmé ; sa confirmation actuelle
-est recontrôlée côté serveur, un changement bloque le rendu. Le MIME réutilise
-l'encodeur existant ; contrat PDF joint et reçu PDF selon événement, modèles FR
-`launch-fr-v1`, Message-ID stable. Seul le digest/résultat est journalisé, jamais
-corps SMTP, PDF, carte, adresse de localisation ou secret.
+La résiliation applicative arrête les périodes futures, pas les droits déjà
+payés ; ce n'est ni un remboursement ni une annulation d'abonnement Stripe
+historique. Les paiements réels vérifiés de ce circuit peuvent fournir un droit
+PRO TEST jusqu'au terme, en union avec les droits existants sans les écraser.
+La lecture d'un remboursement intégral unique vérifié peut archiver un avoir,
+retirer ce droit candidat et suspendre le mandat. Un cas partiel/ambigu n'est
+pas transformé en remboursement intégral. Aucune route financière de remboursement
+ou d'annulation Stripe n'a été ajoutée.
 
-Le worker ne dispose d'**aucun appel SMTP**. `simulated` n'est ni `accepted`, ni
-reçu. Un rendu ou résultat d'enregistrement ambigu est bloqué pour revue, sans
-renvoi automatique. Les cinq messages OVH reçus antérieurement ne sont pas rejoués.
+Sources : [confirmation Acacia](https://docs.stripe.com/api/payment_intents/confirm?api-version=2025-02-24.acacia),
+[capture Acacia](https://docs.stripe.com/api/payment_intents/capture?api-version=2025-02-24.acacia),
+[approbation manuelle](https://docs.stripe.com/payments/custom/manual-approval),
+[réutilisation hors session](https://docs.stripe.com/payments/save-and-reuse).
+Ces sources ne remplacent pas une validation fournisseur isolée.
 
-### Traitement automatique préparé, pas seulement bouton manuel
+## Fiscalité : code de garde, pas activation de territoires
 
-POST `/api/pro?action=launch_worker`, bearer dédié
-`WARBOOST_LAUNCH_WORKER_TOKEN` (32 caractères ASCII sûrs minimum), exact Preview
-TEST obligatoire. Une invocation traite au plus un contrat/cinq jobs, hors de la
-requête initiale du client. Le panneau peut aussi capturer explicitement sa file.
+La franchise française et la réponse SIE des 25 novembre / 1er décembre sont
+réutilisées. FR éligible : baseline global complet, N/N-1, marge et preuves ;
+mention CIBS issue de F36244, pas de faux taux à 0 %. UE B2C : seuil **global**
+10 000 EUR HT pour les opérations concernées en N et N-1, établissement unique
+et absence d'option destination à confirmer comme faits, pas à présumer.
+Au-delà/option destination : blocage, qualification OSS ou franchise européenne
+sur demande nécessaire. Le plafond UE 100 000 EUR n'accorde aucune admission
+automatique à un pays.
 
-`supabase/schedule_launch_capture_worker.sql` prépare un cron HTTP toutes les dix
-minutes via **pg_cron + pg_net + Vault existants**. Aucun job/extension installé
-par la migration. Il refuse doublon ou configuration absente ; surveiller à la
-fois exécution cron ET réponse HTTP, pas seulement l'acceptation pg_net.
-La disponibilité et le fonctionnement distants ne sont pas établis ici.
-Si Vercel protège le Preview, le cron nécessite son accès autorisé ; ne pas
-désactiver cette protection. Aucun service payant ou nouvel hébergeur proposé.
+Hors UE : Royaume-Uni (obligation du non-établi), Canada (30 000 CAD/12 mois et
+provinces), Australie (75 000 AUD et périmètre de CA), États-Unis/autres restent
+fermés faute de qualification locale complète. Pas d'autorisation mondiale ni de
+décision commerciale définitive « France seulement ». Les sources officielles
+et raisons de refus sont conservées dans `launch-tax-policy.js`.
 
-## Fiscalité exécutée avant première échéance et renouvellement simulés
+La sélection d'un pays n'est pas une preuve. Initial : banque Stripe + IP edge
+Vercel + adresse cohérente. Le territoire TVA doit avoir été réellement revu et
+lié à l'empreinte de l'adresse (exceptions territoriales). Renouvellement : jamais
+l'IP du cron ; banque et adresse fraîchement relues, contrôles AVS ligne/code
+postal positifs, même empreinte territoriale, politique explicitement approuvée
+`renewal_location_policy=bank-and-avs-address`. Si indisponible, le débit est bloqué.
+Ce mécanisme n'est pas présenté comme une garantie fiscale mondiale de Stripe.
 
-Le circuit candidat ne dépend pas de l'ancien `automatic_tax=true` : pour une
-opération française en franchise effectivement qualifiée il prépare un draft
-privé, `auto_advance=false`, `send_invoice`, prix 499 EUR, pas de taux artificiel,
-pas de lien hébergé ouvert avant décision, mention CIBS contrôlée. Puis
-PaymentIntent à confirmation ET capture manuelles : garde avant confirmation,
-nouvelle garde avant capture et relecture du draft. Un changement de pays, seuil,
-année, consentement arrêté ou preuve expirée bloque. SCA ne signifie pas payé :
-l'état reste réservé pour revue ; **la reprise SCA réelle n'est pas raccordée**.
+Réservations globales atomiques, année fiscale Europe/Paris, CA tous canaux
+N/N-1 à fournir par le propriétaire, sans inventer zéro ni recompter dans le
+baseline les périodes déjà réservées. Le baseline doit rester complet et revu
+depuis moins de 24 h : sinon le renouvellement est volontairement bloqué.
+L'ancien `precharge_country_guard=false` LIVE n'est pas changé ; ce nouveau
+chemin TEST n'utilise pas `automatic_tax` artificiellement pour une franchise.
+L'inscription fiscale et le produit/prix/webhooks LIVE ne sont ni recréés ni lus.
 
-Réservations globales sérialisées + jeton de profil/compteur de réservations :
-deux contrats ne peuvent consommer simultanément la même marge au seuil.
-Les montants sont des entiers en centimes ; les paiements virtuels restent dans
-le budget candidat, jamais dans les droits PRO réels ou les statistiques joueurs.
-Le profil doit contenir un CA global complet initial (tous canaux concernés),
-N/N-1 et date de revue, pas seulement les ventes WarBoost. Ne pas réimporter dans
-ce baseline les périodes déjà ajoutées par la file : cela doublerait leur compte.
-Les seuils français encodés sont ceux de la source officielle consultée en 2026 ;
-revue des règles nécessaire lors d'un changement d'année/régime.
+## Cinq notifications, vrai transport, traitement différé
 
-Deux observations serveur distinctes (pays bancaire Stripe + pays IP Vercel),
-cohérentes avec l'adresse de facturation, sont collectables en lecture seule.
-Le territoire TVA exact doit en plus être revu et lié à l'empreinte de l'adresse ;
-un simple pays ISO ne couvre pas les exceptions territoriales. Le code ne fait
-ni de la sélection ni de l'IP seule une preuve suffisante. Pas de conservation
-d'IP brute/adresse de carte, pas de saisie client d'une attestation validée.
-Un renouvellement sans preuve fraîche est bloqué ; cela n'est pas encore une
-solution fournisseur démontrée pour une collecte autonome hors session.
+Les cinq événements authentifiés créent leur outbox durable dans la transaction
+serveur : document accepté, paiement vérifié, rétractation reçue, arrêt des
+renouvellements, remboursement vérifié. Les nouveaux paiements alimentent l'événement
+`order` par le règlement vérifié, et non par la fixture. Les messages financiers
+refusent une preuve simulée/incomplète. Modèles `launch-fr-v1` ; archive contractuelle
+exacte jointe, reçu selon événement, facture WarBoost jointe à la commande.
 
-### Matrice des règles, pas une activation de pays
+`launch-delivery.js` réutilise **submitOvh** déjà éprouvé : smtp.mail.ovh.net:587,
+STARTTLS obligatoire avant authentification, validation de certificat, TLS ≥1.2.
+Runtime Node Vercel, pas Edge. La compatibilité du transport de base est étayée
+par les cinq envois TEST historiques ; le nouveau raccordement n'a pas fait d'envoi.
 
-| Zone | Règle sourcée | Traitement candidat |
-|---|---|---|
-| France éligible | Franchise confirmée SIE ; source F36244 : services 37 500 EUR N-1, majoré 41 250 N | CIBS conditionnel ; baseline complet, preuve et marge exigés |
-| Autres territoires TVA UE B2C | 10 000 EUR HT GLOBAL ventes à distance concernées + TBE transfrontières, N ET N-1 ; établissement dans un seul État et absence d'option destination | Autorisable dans le simulateur si toutes conditions/proves réunies, pas France seule définitive |
-| UE au-delà/option destination | En principe taxe au lieu client, OSS possible ; franchise européenne sur demande 100 000 EUR UE N/N-1 + seuil/accord local | Fermé : aucun OSS/EX ou pays approuvé supposé ; décision de régime et admission réelle nécessaires |
-| Royaume-Uni | HMRC : non-établi fournissant des services numériques B2C imposables au Royaume-Uni doit s'immatriculer | Fermé, pas de seuil domestique britannique présumé applicable |
-| Canada | ARC : recettes applicables transfrontières >30 000 CAD sur toute période de 12 mois pour fournisseurs concernés ; obligations provinciales distinctes | Fermé tant que province, CA/période, change et obligations locales ne sont pas documentés |
-| Australie | ATO : GST turnover pertinent connecté à l'Australie ≥75 000 AUD ; périmètre agrégé services/produits numériques et biens importés de faible valeur concernés | Fermé faute de CA AUD pertinent et traitement local établi |
-| États-Unis / autres | Aucune règle nationale universelle documentée ici ; obligations état/locales à qualifier | Fermé, jamais ouverture mondiale par défaut |
+Réservation atomique par événement/type, Message-ID stable, empreintes et audit.
+Un `250` SMTP donne `accepted`, jamais une réception prouvée. Un échec certain
+autorise uniquement une reprise explicite ; résultat indéterminé ou mort après
+réservation : pas de renvoi automatique, revue humaine. Même une perte du journal
+après acceptation ne provoque pas de nouvel envoi. SMTP ne fournit pas d'idempotence
+fournisseur garantie.
 
-Hors UE : la réponse SIE « généralement hors TVA française »/absence de DES B2C
-ne tranche ni taxes locales ni référence française exacte du service électronique.
-Aucun footer art. 259-1 n'est donc émis par hypothèse. B2B UE et DES hors offre de
-lancement. Aucun nouvel avis sur les achats Replit, question séparée.
+Le destinataire n'est jamais un champ du navigateur. Relecture de l'Auth confirmé,
+de l'autorisation TEST et de l'email du contrat avant envoi. `capture` est le
+défaut sans SMTP. `ovh_capture` réutilise uniquement la capture TEST existante ;
+`ovh_owner` nécessite des paramètres distincts et un titulaire contrôlé explicitement
+autorisé. Aucun secret TEST repris automatiquement dans un futur mode commercial.
+Les adresses réservées invalid/test sont refusées pour l'envoi titulaire.
+Un seuil temporel obligatoire exclut le rattrapage automatique de l'historique.
 
-### Blocage fournisseur précis, non masqué par les fixtures
+Le client ne fait pas de SMTP dans sa réponse de paiement : le worker existant
+POST `/api/pro?action=launch_worker` traite la file après transaction, ou une
+notification peut être demandée explicitement. Une invocation opérationnelle
+traite un mail, sinon une échéance. Le script optionnel du même lot prévoit
+un tick par minute, pg_cron + pg_net + Vault existants, token dédié et protection
+Preview maintenue. Il ne crée aucun second job si le nom existe.
+**Ordonnanceur non installé ni éprouvé à distance ici.**
 
-`runControlledPeriod` est appelé par l'API candidate, mais le seul adaptateur
-activable ici est en mémoire et signale simulation. Il refuse un adaptateur réel.
-Pour une véritable ouverture, restent à implémenter/démontrer le rattachement
-atomiquement sûr du PI contrôlé à une facture Stripe et la reprise SCA/off-session.
-La finalisation d'une facture ouverte peut exposer un second chemin de paiement
-(portail/lien) : un webhook tardif ne le sécurise pas. Le protocole exige donc
-`invoiceForPayment` après capture, vérifie la liaison, mais aucun mapping HTTP
-Stripe fournisseur de cette étape n'est livré comme fonctionnel.
+## Documents et marchés
 
-La version historique est `2025-02-24.acacia`. La documentation Basil du
-31 mars 2025 change `Invoice.payment_intent` et le modèle de paiements de facture ;
-ne pas simplement copier l'endpoint actuel `attach_payment` ou basculer toute
-l'API. Une validation isolée de la stratégie facture/PI et des chemins portail
-est nécessaire. Ce blocage demande encore du code/une preuve fournisseur,
-**pas seulement une variable à cocher par le propriétaire**.
+Trois pages publiques sont réellement liées à l'accueil et incluses dans le build.
+Elles assemblent la version `lancement-fr-2026-12-04-v2` acceptée/archivée en texte
+exact avec SHA-256 ; changement de texte = nouvelle version obligatoire.
+CGV : précontractuel, prix mensuel total, résiliation et rétractation accessibles,
+garanties continues et encadré adapté de l'annexe D.211-4, CM2C déjà acquis.
+Mentions : données professionnelles autorisées existantes conservées.
+Confidentialité : traitements applicatifs, factures et journal/transport précisés.
 
-## Schéma proposé et configuration minimale
+Ce sont des documents **à approbation du propriétaire**, pas « juridiquement
+validés ». Un marché exige `market_approvals[ISO]` avec version, locale et
+`owner_approved=true`, plus `legal_approved=true`. Les textes commerciaux sont
+FR ; les langues légalement nécessaires aux autres marchés doivent être approuvées,
+pas déduites des 23 locales d'interface préservées. Le panneau nouveau reste FR/EN.
 
-Une seule nouvelle migration commerciale séparée :
-`supabase/migration_v2_5_40_launch_candidate.sql` : huit tables `wb_launch_*`,
-RLS, RPC service_role, pas d'accès anon/authenticated, archives/audit immuables.
-Préconditions : `auth.users(id,email,email_confirmed_at)`, `gen_random_uuid`,
-noms absents (collision = arrêt/rollback transactionnel). V34..39 n'est ni requis
-par cette migration séparée ni réappliqué. Aucune lecture/modification distante
-de schéma ici ; les préconditions doivent être comparées avant accord d'application.
+## Lot d'installation unique proposé — rien exécuté à distance
 
-Réutiliser les sauvegardes existantes et le plan de restauration déjà connu ;
-pas de nouveau test de sauvegarde lancé. Retour applicatif vers 127e9aa possible,
-désactiver uniquement le cron candidat ; conserver archives, audit et réservations,
-pas de suppression de preuves ou réessai automatique d'un cas ambigu.
+Une seule migration non appliquée est consolidée :
+**`supabase/migration_v2_5_40_launch_candidate.sql`** (pas de V41).
+13 tables candidates séparées, RLS et RPC réservés à service_role, archives et
+audit immuables. Aucune conversion de V39, aucun backfill historique.
+Préconditions : noms `wb_launch_*` absents ; `auth.users` avec id/email,
+email_confirmed_at et raw_app_meta_data ; gen_random_uuid ; rôles Supabase existants.
+Transaction complète, collision = arrêt, ne pas relancer sur un schéma partiel.
+Le fixture SQL local reflète ces colonnes ; ce n'est pas une inspection distante.
 
-Pour un déploiement TEST ultérieur : après accord sur V40 et comparaison du schéma,
-application TEST seulement, déploiement manuel du commit, puis si souhaité
-configuration du bearer Preview et des deux entrées Vault du script. Aucun secret
-à donner au chat ; aucun secret TEST transféré à LIVE. Le `includeFiles` Vercel
-reste une chaîne glob et inclut polices, documents FR historiques et trois pages.
-Pas de treizième fonction, pas de `cron` Vercel supposé fonctionner en Preview.
+Script optionnel du même lot : `supabase/schedule_launch_capture_worker.sql`,
+**pas une migration appliquée**. Exige pg_cron, pg_net, Vault présents et accès
+autorisé au Preview ; aucune extension installée automatiquement.
+Vault : `warboost_launch_worker_url` =
+`https://checkout-test.warboost.fr/api/pro?action=launch_worker`,
+`warboost_launch_worker_token` = même token secret que Vercel Preview.
+Conserver la sauvegarde manuelle acquise. Retour arrière : désactiver flags et
+job, revenir à 127e9aa côté application ; conserver les preuves, ne supprimer
+aucune table ni réessayer un traitement ambigu.
 
-## Acquis à ne pas refaire / seuls gestes restant au propriétaire
+### Paramètres Vercel Preview uniquement
 
-Acquis : identité/immatriculation, adresse autorisée, régime FR, CM2C, boîte OVH,
-numéro intra attribué, prix 4,99, scans gratuits ; cinq réceptions SMTP TEST,
-paiement/contrat/facture/annulation/remboursement/sync PRO historiques, sauvegarde,
-V39 et contrôle des cinq triggers déjà réalisés par le propriétaire.
-Produit/prix/webhook LIVE existants et réglages décrits : pas recréés ni audités ici.
+Conserver les paramètres Stripe TEST/Supabase TEST existants sans en extraire les
+valeurs. Aucun changement SMTP Auth Supabase/DNS. Branche/URL/projet exacts
+contrôlés côté serveur ; aucune autorisation LIVE.
 
-1. Approuver les textes candidats ; recopier des pièces déjà détenues les seules
-   valeurs non retrouvées (numéro intra exact, téléphone pro, rapprochement hébergeur),
-   fixer conservation/transferts et finaliser traductions/encadrés réglementaires.
-   Ce n'est pas redemander l'adresse ou la franchise au SIE.
-2. Renseigner baseline CA pertinent N/N-1, options de territorialité et preuves/
-   revue des territoires. Au-delà du seuil UE ou hors UE : régime/obligations réels,
-   pas besoin d'une autorisation générale du SIE.
-3. Autoriser, si voulu, uniquement V40 et le déploiement manuel TEST, puis le
-   planificateur de capture avec paramètres privés dans Vercel/Vault.
+| Variable | Valeur non secrète / geste |
+|---|---|
+| WARBOOST_LAUNCH_STRIPE_TEST_ENABLED | absent/false par défaut ; true seulement pour validation sandbox explicitement autorisée |
+| WARBOOST_LAUNCH_TEST_OPERATOR_UUID | UID Auth du seul compte fictif autorisé, renseigné dans Vercel, pas un JWT |
+| WARBOOST_LAUNCH_TEST_RENEWALS_ENABLED | absent/false ; true seulement après validation et mandat explicite |
+| WARBOOST_LAUNCH_MAIL_MODE | capture par défaut ; ovh_capture pour réutiliser le transport TEST autorisé |
+| WARBOOST_LAUNCH_MAIL_NOT_BEFORE | date ISO choisie à l'activation ; pas de rattrapage historique |
+| WARBOOST_LAUNCH_WORKER_TOKEN | secret dédié ≥32 caractères ASCII ; uniquement Vercel/Vault, jamais chat/Git |
+| WARBOOST_LAUNCH_SMTP_USER | ovh_owner seulement : support@warboost.fr |
+| WARBOOST_LAUNCH_SMTP_PASSWORD | ovh_owner seulement : à saisir comme secret distinct, jamais copié automatiquement |
+| WARBOOST_LAUNCH_TEST_ALLOWED_RECIPIENT | ovh_owner seulement : email confirmé du titulaire TEST réellement contrôlé, jamais example.invalid |
 
-Ces gestes ne résolvent pas à eux seuls le blocage fournisseur ci-dessus. Aucun
-envoi commercial réel ni encaissement LIVE n'est prêt à activer avec ce commit.
+`ovh_capture` réemploie les variables TEST déjà éprouvées :
+WARBOOST_TEST_MAIL_ENABLED=true, WARBOOST_TEST_MAIL_OPERATOR_UUID (même opérateur),
+WARBOOST_TEST_MAIL_CAPTURE_TO (capture contrôlée), WARBOOST_TEST_SMTP_USER
+(support@warboost.fr) et son secret existant. Ne pas les recopier dans une future
+production. Pour le challenge navigateur, conserver la clé publiable Stripe TEST
+existante ; aucune clé privée transmise au client.
 
-## Paramètres d'isolation et contrôles enregistrés le 4 décembre 2026
+### Dépendances et seuls gestes encore nécessaires
 
-Le garde exige `WARBOOST_COMMERCIAL_MODE=test`, `VERCEL_ENV=preview`, la branche
-TEST exacte, `WARBOOST_APP_URL=https://checkout-test.warboost.fr` et l'URL DB TEST
-déjà utilisée par le site. Le compte fictif doit porter le marqueur serveur
-`app_metadata.warboost_contract_test=true`. Ne pas attribuer ce marqueur à des
-joueurs réels ni modifier un profil pour contourner le refus.
+Le profil de configuration est `wb_launch_policy.profile`, jamais fourni par le
+navigateur. Champs à renseigner avec des faits, sans valeurs fictives :
+`year`, `fr_previous`, `fr_current`, `eu_previous`, `eu_current`,
+`ledger_complete`, `ledger_reviewed_at`, `single_establishment_fr`,
+`destination_option`, `renewal_location_policy` et `market_approvals`.
+Les quatre montants `fr_*`/`eu_*` sont des entiers en **centimes EUR**, pas en euros.
+La franchise française est déjà acquise (`franchise_fr=true`), pas à redemander.
+Une approbation de marché lie ISO, `locale=fr`, la version v2 et `owner_approved`.
+`legal_approved` est une approbation explicite du propriétaire, pas un avis juridique.
+La qualification territoriale doit être liée au hash de l'adresse Stripe réellement
+relue par le serveur ; ne pas mettre `territory_verified=true` sans cette revue.
+Nom/adresse de facturation complets et cohérents sont requis pour la facture :
+si la carte TEST ne les fournit pas, aucune valeur n'est inventée et le débit bloque.
 
-- `node --test scripts/verify-launch-candidate.mjs` : **15/15 réussis**.
-  Appels au vrai handler `api/pro.js`, vrai SQL V40 sur PostgreSQL embarqué PGlite,
-  Supabase/Stripe/Auth HTTP remplacés par fixtures ; pas une validation distante.
-- Après ajout du MIME/PDF : reprise ciblée des **4 scénarios concernés, 4/4 réussis**.
-  Deux PDF réellement présents dans le MIME du reçu ; aucun appel SMTP.
-- Après fermeture explicite hors mode TEST : scénario worker/token/destinataire/
-  mode revérifié, **1/1 réussi**. Les suites historiques ne sont pas relancées.
-- `npm run build:web` puis `npm run test:web-build` : réussis ; 12 pages,
-  164 modules navigateur, aucune source privée/native exposée dans le bundle web.
-- `node --check` et `git diff --check` : réussis.
-- Schéma officiel `https://openapi.vercel.sh/vercel.json` consulté :
-  type `includeFiles=string`, glob contrôlé : 2 fichiers polices/licence,
-  5 documents FR existants et 3 nouvelles pages = **10 correspondances**.
-  **12 fonctions API**, pas de nouveau point d'entrée serverless.
-- Capture locale à 390×844 de la page de conditions : texte et navigation sans
-  débordement visible. Seule requête manquante : favicon.ico du serveur statique ;
-  page/CSS en HTTP 200. Le panneau authentifié n'a pas été parcouru sur Android.
-- Aucun build Vercel distant, migration distante, tâche cron distante, transaction,
-  email réel ou déploiement n'a été lancé.
+1. Approuver la version FR/architecture de facture WarBoost et les marchés/langues
+   réellement retenus ; renseigner les chiffres/options non présumables et la
+   qualification territoriale de l'adresse. Pas de nouvel accord général SIE,
+   pas de recréation du numéro TVA/produit/prix/CM2C.
+2. Après revue du lot et des préconditions, appliquer **V40 TEST une fois**,
+   renseigner les paramètres Preview (désactivés au départ), puis **un déploiement
+   TEST manuel** de ce commit. Aucune installation/déploiement par Replit ici.
+3. Réutiliser le webhook TEST existant ; si sa sélection ne les contient pas,
+   prévoir les événements payment_intent.created/succeeded/payment_failed/requires_action
+   et charge.refunded. Pas de nouveau webhook ni modification LIVE. Installer le
+   job optionnel seulement après autorisation/configuration et contrôle HTTP.
+4. Autoriser ensuite une validation fournisseur **nouvelle et ciblée** du nouveau
+   chemin : SCA initiale/hors session, preuve/capture/facture, transport et tick
+   réel avec destinataire contrôlé. Ne pas rejouer l'ancien paiement remboursé,
+   les cinq anciens mails ou les cinq anciens RPC. Une simulation ne démontre
+   ni acceptation Stripe de ces nouveaux paramètres ni fonctionnement du cron.
+5. LIVE reste une décision/qualification séparée : langues, marchés, baselines,
+   conformité documentaire et validations fournisseur. Les réglages LIVE déjà
+   acquis ne sont pas refaits ; aucune ouverture n'est annoncée.
 
-Traces locales ignorées par Git dans `generated-artifacts/launch-candidate/` :
-`tests-initial-15.log`, `mail-final.log`, `mode-guard-final.log`,
-`build-final.log`, `web-build-final.log`, `vercel-check.json`,
-`conditions-mobile.jpg`. Le manifeste final précise le SHA poussé et les fichiers.
+## Preuves de cette intervention et limites
 
-## Sources consultées
+`scripts/verify-launch-operational.mjs` appelle le vrai handler `/api/pro`, les
+vrais adaptateurs/orchestrateurs et V40 sur PGlite avec Auth/Stripe/SMTP fictifs.
+Aucune connexion externe ou socket SMTP réelle. Couvre unicité PI/facture,
+concurrence, perte des réponses création/capture/base, SCA, hors session,
+banque/AVS/autorisation, refus propriétaire/LIVE, numérotation/avoir, droits,
+cinq événements/modèles, journal et absence de renvoi, accès SQL, UI appelante.
+Le simulateur historique n'est pas le fournisseur du nouveau `launch_pay`.
 
-- https://entreprendre.service-public.gouv.fr/vosdroits/F36244 :
-  CIBS « art. L. 223 et s. », ancienne mention 293 B tolérée jusqu'au 31/12/2027.
-- https://www.impots.gouv.fr/professionnel/suis-je-concerne-0 : seuil global UE,
-  année courante/précédente, établissement unique.
-- Réponses SIE 25/11 et 01/12/2026 : faits transmis par le propriétaire ; pas de
-  copie privée publiée, pas de lecture d'un mémento/secret inventée.
-- https://entreprendre.service-public.gouv.fr/vosdroits/F33527
-- https://entreprendre.service-public.gouv.fr/vosdroits/F23455
-- https://entreprendre.service-public.gouv.fr/vosdroits/F37351
-- https://www.gov.uk/guidance/the-vat-rules-if-you-supply-digital-services-to-private-consumers
-- https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/digital-economy-gsthst/find-out-need-register/cross-border-threshold-amounts.html
-- https://www.ato.gov.au/businesses-and-organisations/international-tax-for-business/non-resident-businesses-and-gst
-- https://docs.stripe.com/billing/collection-method
-- https://docs.stripe.com/invoicing/integration/automatic-advancement-collection
-- https://docs.stripe.com/api/payment_intents/create
-- https://docs.stripe.com/changelog/basil/2025-03-31/add-support-for-multiple-partial-payments-on-invoices
-- https://vercel.com/docs/headers/request-headers
-- https://supabase.com/docs/guides/functions/schedule-functions
-- https://vercel.com/legal/terms
+Résultats exacts, horodatage, empreintes et SHA final : manifeste local
+`generated-artifacts/launch-candidate/manifest.json` et traces dans ce dossier.
+Build web + vérification des fichiers générés/configuration Vercel effectués sur
+la livraison ; pas de build cloud ni validation Vercel distante revendiqués.
+`includeFiles` reste une chaîne glob ; maximum **12 fonctions API** conservé.
+Les verrous LIVE, le branchement Git de déploiement désactivé et tous les parcours
+historiques joueurs/alliance demeurent. Aucun déploiement, migration distante,
+transaction, facture payable, SMTP ou modification de production effectué.
+
+**19 nouveaux contrôles validés**, en campagne puis reprise ciblée du fixture
+d'abonnement historique (ses références de mode/catalogue ont été complétées,
+pas le code de droits). Le PDF facture a aussi été relu avec pdftotext.
+Les contrôles déjà passés ne sont pas répétés après cette correction de fixture.
+Les 15 anciens contrôles du candidat et les anciennes campagnes financières/SMTP
+ne sont pas relancés.

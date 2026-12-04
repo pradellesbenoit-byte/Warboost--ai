@@ -31,3 +31,16 @@ key is stable. Stripe can prune keys after 24 hours.
 **How to apply:** Persist the first dispatch time, reconcile the complete
 charge-scoped refund list, and require manual review beyond a conservative
 retry window instead of issuing another refund.
+
+The isolated launch candidate deliberately uses app-owned periods and paid
+WarBoost invoices after a single manually confirmed/captured PaymentIntent.
+This is a TEST architecture choice, not an activated commercial billing model.
+
+**Why:** The pinned Acacia API does not safely provide the later attach-payment
+workflow; opening a payable Stripe invoice can introduce another collection path
+outside the application's precharge guards. A late webhook cannot close that race.
+
+**How to apply:** Keep historical Stripe subscriptions/invoices separate. Do not
+silently replace app-owned paid invoices with payable provider invoices or
+upgrade the shared Stripe API. Obtain owner approval and new isolated provider
+validation before any commercial promotion; fixtures are not provider proof.

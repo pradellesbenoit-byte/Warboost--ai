@@ -1,18 +1,18 @@
 import {PGlite} from "@electric-sql/pglite";
 import {readFile} from "node:fs/promises";
 import {randomUUID} from "node:crypto";
-export async function launchFixture({migration=true}={}){
+export async function launchFixture({migration=true,stripeTransport=null,legacyRows=null}={}){
  const db=new PGlite();
  await db.exec(`create schema auth;create role anon;create role authenticated;
   create role service_role bypassrls;grant usage on schema public to anon,authenticated,service_role;
-  create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+  create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_app_meta_data jsonb);
   create table public.warboost_test_contract_outbox(kind text,state text);
   insert into warboost_test_contract_outbox select x,'accepted' from unnest(array['document','order','withdrawal','cancellation','refund']) x;`);
  const user={id:randomUUID(),email:"holder@warboost.test",email_confirmed_at:new Date().toISOString(),
   app_metadata:{warboost_contract_test:true}};
  const other={...user,id:randomUUID(),email:"other@warboost.test"};
  const unmarked={...user,id:randomUUID(),app_metadata:{}};
- for(const u of [user,other,unmarked])await db.query("insert into auth.users values($1,$2,$3)",[u.id,u.email,u.email_confirmed_at]);
+ for(const u of [user,other,unmarked])await db.query("insert into auth.users values($1,$2,$3,$4)",[u.id,u.email,u.email_confirmed_at,JSON.stringify(u.app_metadata||{})]);
  if(migration)await db.exec(await readFile("supabase/migration_v2_5_40_launch_candidate.sql","utf8"));
  const previous=globalThis.fetch,network=[],provider=new Map();
  const users=new Map([user,other,unmarked].map(u=>[u.id,u]));
@@ -23,7 +23,11 @@ export async function launchFixture({migration=true}={}){
    wb_launch_store_evidence:[["p_user","p_evidence"],["uuid","jsonb"]],
    wb_launch_work:[["p_limit"],["integer"]],
    wb_launch_recipient:[["p_user"],["uuid"]],
-   wb_launch_refund_observed:[["p_user","p_contract","p_proof"],["uuid","uuid","jsonb"]]
+   wb_launch_refund_observed:[["p_user","p_contract","p_proof"],["uuid","uuid","jsonb"]],
+   wb_launch_runtime:[["p_user","p_contract","p_action","p_input"],["uuid","uuid","text","jsonb"]],
+   wb_launch_delivery:[["p_user","p_contract","p_action","p_input"],["uuid","uuid","text","jsonb"]],
+   wb_launch_due:[[],[]],wb_launch_entitlement:[["p_user"],["uuid"]],
+   wb_launch_delivery_work:[["p_not_before"],["timestamptz"]]
   }[name];
   if(!spec)throw Error("UNEXPECTED_RPC");
   const args=spec[0].map((k,i)=>spec[1][i]==="jsonb"?JSON.stringify(p[k]??{}):p[k]??null);
@@ -34,6 +38,8 @@ export async function launchFixture({migration=true}={}){
   network.push({host:u.hostname,path:u.pathname,method});
   const response=x=>new Response(JSON.stringify(x??null),{headers:{"content-type":"application/json"}});
   if(u.origin==="https://api.stripe.com"){
+   if(stripeTransport)return response(await stripeTransport({path:u.pathname.replace("/v1/",""),method,
+    params:Object.fromEntries(new URLSearchParams(options.body||"")),headers:options.headers,query:u.searchParams}));
    if(method!=="GET")throw Error("FINANCIAL_WRITE_FORBIDDEN");
    const item=provider.get(u.pathname.replace("/v1/",""));if(!item)throw Error("UNEXPECTED_PROVIDER_READ");
    return response(item);
@@ -44,7 +50,12 @@ export async function launchFixture({migration=true}={}){
   const body=options.body?JSON.parse(options.body):{};
   try{
    if(u.pathname.startsWith("/rest/v1/rpc/"))return response(await rpc(u.pathname.split("/").at(-1),body));
-   const table=u.pathname.split("/").at(-1);if(!/^wb_launch_[a-z_]+$/.test(table)||method!=="GET")throw Error("UNEXPECTED_REST");
+   const table=u.pathname.split("/").at(-1);
+   if(legacyRows&&["warboost_pro_grants","warboost_subscriptions"].includes(table)&&method==="GET")
+    return response((legacyRows[table]||[]).filter(r=>r.user_id===u.searchParams.get("user_id")?.slice(3)));
+   if(table==="warboost_billing_accounts"&&stripeTransport&&method==="GET")
+    return response([{user_id:u.searchParams.get("user_id")?.slice(3),stripe_customer_id:"cus_fixture"}]);
+   if(!/^wb_launch_[a-z_]+$/.test(table)||method!=="GET")throw Error("UNEXPECTED_REST");
    const args=[],where=[];
    for(const [key,value]of u.searchParams){
     if(["select","order","limit"].includes(key))continue;

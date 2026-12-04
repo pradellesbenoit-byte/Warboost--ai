@@ -1,5 +1,6 @@
 - [Cloud-verified rank access](cloud-rank-authorization.md) — rank controls require verified cloud membership; self-role repair is uniquely linked, CAS-protected, and self-only.
 - [Stripe contract boundaries](stripe-contract-boundaries.md) — refunds require parent-charge mode proof; creation can finalize invoices immediately; expired idempotency needs reconciliation.
+- [PL/pgSQL namespaces](plpgsql-namespace.md) — table aliases must differ from declared composite variables; execute RPC branches to catch runtime ambiguity.
 - [Field freshness boundary](field-freshness-boundary.md) — per-field provenance outranks normalized envelope timestamps; missing fields never erase confirmed observations.
 - [Mobile search rendering](mobile-search-rendering.md) — mobile search fields must filter sibling results asynchronously and preserve focus/selection across access-sensitive repaints.
 - [Cloud-gated roster controls](cloud-gated-roster-controls.md) — visible alliance controls must use the verified cloud predicate, with self-only canonical-role repair before enabling mutations.

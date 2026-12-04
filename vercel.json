@@ -9,7 +9,7 @@
     }
   },
   "functions": {
-    "api/pro.js": {"includeFiles":"{server-assets/fonts/**,docs/commercial-review/legal/*FR.md,*-commerciale*.html}"},
+    "api/pro.js": {"maxDuration":60,"includeFiles":"{server-assets/fonts/**,docs/commercial-review/legal/*FR.md,*-commerciale*.html}"},
     "api/advice.js": {"includeFiles":"assets/last-war-knowledge.json"},
     "api/scan.js": {"includeFiles":"research/hero-references/**"}
   },

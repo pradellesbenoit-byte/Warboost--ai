@@ -2,12 +2,12 @@ import {requireUser} from "../lib/auth.js";
 import {betaAccessForUserAsync} from "../lib/beta-access.js";
 import {entitlementForUser} from "../lib/pro-access.js";
 import {billingRow} from "../lib/billing-store.js";
-import {commercialConfig,commercialStatusForUser,createCheckoutForUser,createPortalForUser,processWebhook,readRawBody,paymentWebhookSignature} from "../lib/commercial-pro.js";
+import {commercialConfig,commercialStatusForUser,createCheckoutForUser,createPortalForUser,processWebhook,readRawBody,paymentWebhookSignature,verifyWebhookSignature} from "../lib/commercial-pro.js";
 import {createTestPaymentSetup,prepareTestSubscriptionPayment,cancelTestPendingSubscription} from "../lib/stripe-test-payment-flow.js";
 import {isStripeTestDiagnosticAdmin,stripeTestAccountDiagnosticAvailable,stripeTestAccountDiagnosticEnabledFor,stripeTestAccountDiagnosticVisibleFor,inspectStripeTestAccount} from "../lib/stripe-test-account-diagnostic.js";
 import {stripeProviderFailurePayload} from "../lib/stripe-provider-diagnostic.js";
 import {handleTestContractRequest} from "../lib/test-contracts.js";
-import {handleLaunchRequest,handleLaunchWorker} from "../lib/launch-candidate.js";
+import {handleLaunchRequest,handleLaunchWorker,handleLaunchVerifiedWebhook} from "../lib/launch-candidate.js";
 
 // Safe Launch defaults to OFF. TEST and LIVE use separate credentials and storage.
 // Preserve the exact signed bytes (Vercel and local server).
@@ -41,6 +41,15 @@ export default async function handler(req,res){
       if(webhookMode==="live"?!commerce.live_webhooks_enabled:commerce.mode!=="test")
         return res.status(403).json({ok:false,error:"SAFE_LAUNCH_PAYMENT_DISABLED",message:"Canal de webhook Stripe désactivé ou non configuré."});
       const raw=await readRawBody(req),signature=paymentWebhookSignature(req);
+      // Preserve all legacy webhook processing. New app-owned periods never
+      // create a Stripe subscription or a payable invoice.
+      let candidateEvent;try{candidateEvent=JSON.parse(raw)}catch{}
+      if(webhookMode==="test"&&candidateEvent?.data?.object?.metadata?.warboost_launch_period){
+        if(!verifyWebhookSignature(raw,signature,Date.now(),"test"))
+          return res.status(400).json({ok:false,error:"INVALID_WEBHOOK_SIGNATURE"});
+        await handleLaunchVerifiedWebhook(candidateEvent);
+        return res.status(200).json({ok:true,candidate:true});
+      }
       const result=await processWebhook(raw,signature,webhookMode);return res.status(200).json(result);
     }
 

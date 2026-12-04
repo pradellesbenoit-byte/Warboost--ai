@@ -5100,6 +5100,12 @@ function syncTestContractUi(){
       const host=document.createElement("div");
       $("#proSection")?.append(host);
       launchCandidateUi=createLaunchCandidateUi({host,getSession:()=>cloudSession,getLocale:()=>locale,
+        authenticate:async secret=>{
+          if(!secret||!/^pk_test_/.test(proTestPublishableKey||""))throw Error("STRIPE_TEST_CLIENT_REQUIRED");
+          await loadStripeJsForTest();
+          const {error}=await window.Stripe(proTestPublishableKey).handleNextAction({clientSecret:secret});
+          if(error)throw Error("AUTHENTICATION_NOT_CONFIRMED");
+        },
         request:async(action,input={},method="POST")=>{
           const current=cloudSession;
           if(!current?.access_token)throw Error("AUTH_REQUIRED");
@@ -5115,7 +5121,7 @@ function syncTestContractUi(){
             if(!(r.headers.get("content-type")||"").startsWith("application/pdf"))throw Error("PDF_REQUIRED");
             const b=await r.blob();assertCurrent();
             const url=URL.createObjectURL(b),a=document.createElement("a");
-            a.href=url;a.download="warboost-contrat-candidat.pdf";a.click();
+            a.href=url;a.download=action==="launch_invoice_pdf"?"facture-warboost-TEST.pdf":"warboost-contrat-candidat.pdf";a.click();
             setTimeout(()=>URL.revokeObjectURL(url),30000);return;
           }
           const result=await r.json();assertCurrent();if(result.ok!==true)throw Error("LAUNCH_REQUEST_FAILED");return result;
