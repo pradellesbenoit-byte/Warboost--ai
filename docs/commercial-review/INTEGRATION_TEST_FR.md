@@ -25,7 +25,9 @@ Aucune fusion globale : les correctifs de la branche TEST et son stockage sont c
 - Les webhooks `invoice.paid` et `invoice.payment_succeeded`, après leurs vérifications
   de signature/mode/compte existantes, peuvent synchroniser la commande d'un unique
   nouveau contrat éligible. La facture est relue, puis client et abonnement avec
-  métadonnées du titulaire. Ambiguïté = refus. Pas de rattachement automatique de
+  métadonnées du titulaire ; une facture antérieure à l'acceptation est refusée
+  explicitement dans le service, sans se reposer sur la seule RPC distante.
+  Ambiguïté = refus. Pas de rattachement automatique de
   renouvellement à un ancien contrat.
 - Les observations d'annulation/remboursement continuent de venir du rapprochement
   existant (actualisation authentifiée et webhook d'abonnement annulé déjà supporté).

@@ -130,6 +130,9 @@ test("bad signatures, LIVE events, wrong owner and amount never produce an order
     sub.metadata.warboost_user_id=owner;
     f.provider.get("invoices/in_localfixture").total=500;
     await assert.rejects(f.webhook(),{code:"TEST_ORDER_NOT_VERIFIED"});
+    f.provider.get("invoices/in_localfixture").total=499;
+    f.provider.get("invoices/in_localfixture").created=Math.floor(Date.now()/1000)-86400;
+    await assert.rejects(f.webhook(),{code:"ORDER_PREDATES_ACCEPTANCE"});
     assert.equal(await count(f,"warboost_test_contract_events","where kind='order'"),0);
     assert.equal(await count(f,"warboost_test_notification_jobs","where kind='order'"),0);
   }finally{await f.close()}

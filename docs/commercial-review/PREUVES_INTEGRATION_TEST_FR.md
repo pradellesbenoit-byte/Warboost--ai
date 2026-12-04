@@ -2,9 +2,9 @@
 
 ## Résultats effectivement exécutés
 
-Passe finale à **14:50 UTC** :
+Passe finale à **14:59 UTC** :
 `node --test scripts/verify-test-notification-integration.mjs` :
-**13 scénarios, 13 réussites, 0 échec**, durée 24,565 secondes.
+**13 scénarios, 13 réussites, 0 échec**, durée 25,263 secondes.
 La ligne récapitulative Node supplémentaire compte le fichier de test, pas un
 quatorzième scénario. Les passes de mise au point ne s'ajoutent pas au total.
 
@@ -19,7 +19,8 @@ Cas couverts :
 4. Deux appels du handler de capture : une réservation et un résultat par job,
    aucune modification de l'acceptation SMTP ou réception ; rejeu sans nouvelle capture.
 5. Cinq anciennes lignes SMTP acceptées préservées octet/logiquement, sans backfill.
-6. Signature erronée, LIVE, métadonnée titulaire et montant incohérents refusés.
+6. Signature erronée, LIVE, métadonnée titulaire et montant incohérents refusés ;
+   facture historique antérieure à l'acceptation refusée avant toute liaison.
 7. Échec d'enqueue annulant contrat/file ensemble ; plusieurs contrats non liés
    refusés plutôt qu'une association arbitraire.
 8. Migration absente explicitement indiquée, sans succès de file inventé.
