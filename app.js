@@ -5093,8 +5093,13 @@ function renderProTestAvailability(blocked){
   button?.setAttribute("aria-describedby","proTestAvailability");
 }
 function renderCommercialPreview(){const box=$("#proCommercialPreview"),price=$("#commercialPreviewPrice"),note=$("#commercialPreviewNote");if(!box)return;if(isNativeWarBoost){box.classList.add("hidden");return}box.classList.remove("hidden");if(price)price.textContent=formatProPrice(proState.plan||{amount:499,currency:"eur"});if(note)note.textContent=proState.mode==="test"?t("pro_test_preview_note"):proState.mode==="live"?t("pro_live_note"):t("commercial_preview_note")}
-var testContractUi,launchCandidateUi;
+var testContractUi,launchCandidateUi,testContractHistory;
 function syncTestContractUi(){
+  if(testContractHistory){
+    testContractHistory.hidden=isNativeWarBoost||proState.mode!=="test"||!cloudSession?.user;
+    testContractHistory.querySelector("summary").textContent=String(locale).startsWith("fr")?
+      "Contrats et factures Stripe TEST historiques":"Historical Stripe TEST contracts and invoices";
+  }
   if(!isNativeWarBoost&&proState.mode==="test"&&cloudSession?.user?.app_metadata?.warboost_contract_test===true){
     if(!launchCandidateUi){
       const host=document.createElement("div");
@@ -5139,7 +5144,11 @@ function syncTestContractUi(){
   if(!testContractUi){
     const host=document.createElement("div");
     const section=$("#proSection");if(!section)return;
-    section.append(host);
+    testContractHistory=document.createElement("details");testContractHistory.className="panel";
+    const summary=document.createElement("summary");
+    summary.textContent=String(locale).startsWith("fr")?"Contrats et factures Stripe TEST historiques":
+      "Historical Stripe TEST contracts and invoices";
+    testContractHistory.append(summary,host);section.append(testContractHistory);
     testContractUi=createTestContractUi({
       host,getSession:()=>cloudSession,getLocale:()=>locale,translate:(key,vars)=>t(key,vars),
       request:async(action,input={},options={})=>{
