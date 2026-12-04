@@ -56,3 +56,17 @@ mtime_ms = 1796361895717
 storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:df6f9d14-738b-4159-af63-583fcdd4375b/4842f424-53de-4818-b0d8-0b15bb7948dd/fc21047f-d2a8-4dca-9147-04ce2d9d27e6"
 storage_version_token = "1796361910828614"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "R2lgYNzHmn_0ldKAV2kRk"
+uri = "file://generated-artifacts/commercial-finalization/README_FR.md"
+type = "text"
+title = "WarBoost — finalisation locale prête pour revue"
+description = "Commit a7fda99, pont contractuel simulé, documents corrigés, 12 tests réussis et patchs locaux. Aucune activation."
+logical_id = "28d2ab03-d182-4a13-b4aa-5fcdc4936db0"
+content_hash = "sha256:57356e038ed825a30849c9c11a72666fe5755be7b59f3ac12237acd7a42c79f3"
+size = 3853
+mtime_ms = 1796363531983
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:df6f9d14-738b-4159-af63-583fcdd4375b/28d2ab03-d182-4a13-b4aa-5fcdc4936db0/c56fcfb7-eb82-4bcd-8593-5fe8f3c59d3b"
+storage_version_token = "1796363541405971"
+content_type = "text/markdown"
