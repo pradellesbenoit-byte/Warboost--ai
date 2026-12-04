@@ -35,6 +35,21 @@ Ne jamais déduire le régime fiscal ni l’autorisation de vendre de la seule f
 
 **How to apply:** Exiger des paramètres fiscaux explicites et une vérification serveur en lecture seule avant toute écriture de consentement ou réservation d’abonnement LIVE.
 
+La franchise française et l'absence de TVA aux particuliers français sont acquises :
+le propriétaire a fourni les réponses officielles du SIE d'Albi des 25 novembre
+et 1er décembre 2026. Le numéro intra est attribué et la demande clôturée.
+Ne plus demander une autorisation générale du SIE ni les confirmations
+administratives déjà établies (adresse autorisée, immatriculation, CM2C).
+L'offre voulue reste internationale B2C, pas France seule par décision implicite.
+
+**Why:** Le propriétaire l'a répété en fournissant la réponse officielle ; ces
+confirmations ne doivent plus bloquer la préparation technique.
+
+**How to apply:** Distinguer ces acquis des conditions du seuil UE, des options
+réellement exercées, du CA global et des obligations locales hors UE. L'avis sur
+les achats Replit n'est pas établi et doit rester une question séparée. Ne
+conserver en mémoire ni coordonnées privées ni valeur du numéro fiscal.
+
 Les essais contractuels utilisent exclusivement le site checkout-test.warboost.fr,
 la base WarBoost-Test et la branche TEST existante. Ne pas fusionner globalement
 la branche commerciale et la branche TEST, qui portent des correctifs distincts.

@@ -1,5 +1,6 @@
 import {LANGUAGES,resolveLanguage,localeFor,dirFor,translator} from "./i18n.js";
 import {createTestContractUi} from "./lib/test-contract-ui.js";
+import {createLaunchCandidateUi} from "./lib/launch-candidate-ui.js";
 import {fetchAuthenticatedTestPdf} from "./lib/test-contract-download.js";
 import {billingCountryOptions} from "./lib/billing-country-labels.js";
 import {createAnalysisIndicator,analysisFailureMessage,beginLoadingButton} from "./lib/analysis-indicator.js";
@@ -5092,8 +5093,36 @@ function renderProTestAvailability(blocked){
   button?.setAttribute("aria-describedby","proTestAvailability");
 }
 function renderCommercialPreview(){const box=$("#proCommercialPreview"),price=$("#commercialPreviewPrice"),note=$("#commercialPreviewNote");if(!box)return;if(isNativeWarBoost){box.classList.add("hidden");return}box.classList.remove("hidden");if(price)price.textContent=formatProPrice(proState.plan||{amount:499,currency:"eur"});if(note)note.textContent=proState.mode==="test"?t("pro_test_preview_note"):proState.mode==="live"?t("pro_live_note"):t("commercial_preview_note")}
-var testContractUi;
+var testContractUi,launchCandidateUi;
 function syncTestContractUi(){
+  if(!isNativeWarBoost&&proState.mode==="test"&&cloudSession?.user?.app_metadata?.warboost_contract_test===true){
+    if(!launchCandidateUi){
+      const host=document.createElement("div");
+      $("#proSection")?.append(host);
+      launchCandidateUi=createLaunchCandidateUi({host,getSession:()=>cloudSession,getLocale:()=>locale,
+        request:async(action,input={},method="POST")=>{
+          const current=cloudSession;
+          if(!current?.access_token)throw Error("AUTH_REQUIRED");
+          const get=method==="GET"||method==="PDF",query=new URLSearchParams({action,...input});
+          const r=await fetch(get?`/api/pro?${query}`:"/api/pro",{
+            method:get?"GET":"POST",headers:authHeaders(get?{}:{"content-type":"application/json"}),
+            ...(!get?{body:JSON.stringify({action,...input})}:{})});
+          const assertCurrent=()=>{if(cloudSession?.user?.id!==current.user.id||
+            cloudSession?.access_token!==current.access_token)throw Error("AUTH_CHANGED")};
+          assertCurrent();
+          if(!r.ok)throw Error("LAUNCH_REQUEST_FAILED");
+          if(method==="PDF"){
+            if(!(r.headers.get("content-type")||"").startsWith("application/pdf"))throw Error("PDF_REQUIRED");
+            const b=await r.blob();assertCurrent();
+            const url=URL.createObjectURL(b),a=document.createElement("a");
+            a.href=url;a.download="warboost-contrat-candidat.pdf";a.click();
+            setTimeout(()=>URL.revokeObjectURL(url),30000);return;
+          }
+          const result=await r.json();assertCurrent();if(result.ok!==true)throw Error("LAUNCH_REQUEST_FAILED");return result;
+        }});
+    }
+    launchCandidateUi.sync();
+  }else launchCandidateUi?.clear();
   if(isNativeWarBoost||proState.mode!=="test"||!cloudSession?.user){
     testContractUi?.clear();return;
   }

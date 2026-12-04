@@ -7,6 +7,7 @@ import {createTestPaymentSetup,prepareTestSubscriptionPayment,cancelTestPendingS
 import {isStripeTestDiagnosticAdmin,stripeTestAccountDiagnosticAvailable,stripeTestAccountDiagnosticEnabledFor,stripeTestAccountDiagnosticVisibleFor,inspectStripeTestAccount} from "../lib/stripe-test-account-diagnostic.js";
 import {stripeProviderFailurePayload} from "../lib/stripe-provider-diagnostic.js";
 import {handleTestContractRequest} from "../lib/test-contracts.js";
+import {handleLaunchRequest,handleLaunchWorker} from "../lib/launch-candidate.js";
 
 // Safe Launch defaults to OFF. TEST and LIVE use separate credentials and storage.
 // Preserve the exact signed bytes (Vercel and local server).
@@ -32,6 +33,8 @@ export default async function handler(req,res){
     return res.status(status).json(payload);
   };
   try{
+    if(req.method==="POST"&&String(req.query?.action||"")==="launch_worker")
+      return await handleLaunchWorker(req,res);
     // TEST and LIVE webhooks are explicitly selected and independently verified.
     if(req.method==="POST"&&String(req.query?.action||"")==="webhook"){
       const webhookMode=String(req.query?.mode||"")==="live"?"live":"test";
@@ -57,6 +60,8 @@ export default async function handler(req,res){
     const user=await requireUser(req);requestAuthenticated=true;
     const parsedBody=req.method==="POST"?await postJsonBody(req):null;
     const contractAction=String(req.method==="GET"?req.query?.action||"":parsedBody?.action||"");
+    if(contractAction.startsWith("launch_"))
+      return await handleLaunchRequest(req,res,user,parsedBody||{});
     if(contractAction.startsWith("contract_test"))
       return await handleTestContractRequest(req,res,user,parsedBody||{});
     const beta=await betaAccessForUserAsync(user);
