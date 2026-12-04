@@ -70,3 +70,59 @@ mtime_ms = 1796363531983
 storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:df6f9d14-738b-4159-af63-583fcdd4375b/28d2ab03-d182-4a13-b4aa-5fcdc4936db0/c56fcfb7-eb82-4bcd-8593-5fe8f3c59d3b"
 storage_version_token = "1796363541405971"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "Gdq6MBCFjoETrbxqAIxtO"
+uri = "file://.local/warboost-contract-test/generated-artifacts/commercial-design/facture-test.pdf"
+type = "pdf"
+title = "Facture — exemple fictif TEST"
+description = "Nouveau rendu, données entièrement fictives. Aucune nouvelle facture distante émise."
+logical_id = "9a33e372-bccd-4f5e-869c-6c16d8910aeb"
+content_hash = "sha256:549c6b3310b7587251a30d2bf026dbb6048a9779b10078a063cca009b8ae4f29"
+size = 452330
+mtime_ms = 1796426420320
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:df6f9d14-738b-4159-af63-583fcdd4375b/9a33e372-bccd-4f5e-869c-6c16d8910aeb/175db151-96f2-4a81-99cc-b42cda608df7"
+storage_version_token = "1796426760984993"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "4_lFQtBXQZPbUPNwezksf"
+uri = "file://.local/warboost-contract-test/generated-artifacts/commercial-design/avoir-test.pdf"
+type = "pdf"
+title = "Avoir — exemple fictif TEST"
+description = "Montants signés et référence d’origine sur données fictives ; aucun remboursement effectué."
+logical_id = "75b3df5c-4607-4978-b7a6-9783d77fa312"
+content_hash = "sha256:98c5e24b966fe5ec1ef1c7f7e8a7ccf9f3dcba6e5321d0bfd33949465755050f"
+size = 452382
+mtime_ms = 1796426420836
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:df6f9d14-738b-4159-af63-583fcdd4375b/75b3df5c-4607-4978-b7a6-9783d77fa312/4911f6fa-8724-4c3b-ac1b-4425f0ded57d"
+storage_version_token = "1796426761699181"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "HMUF4ihKSgjn2mXP6OsNe"
+uri = "file://.local/warboost-contract-test/generated-artifacts/commercial-design/contrat-test.pdf"
+type = "pdf"
+title = "Contrat — exemple fictif TEST"
+description = "Trois pages pour vérifier Unicode, pagination et pièce jointe du texte original. Ce n’est pas votre contrat réel."
+logical_id = "2d8460f5-af1a-4d3d-ae0c-bf0a0def3953"
+content_hash = "sha256:9472915f294ce0e8054fe732cd66b17ada199a9fb3f1b57eaa3590cd81fb008b"
+size = 454237
+mtime_ms = 1796426421332
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:df6f9d14-738b-4159-af63-583fcdd4375b/2d8460f5-af1a-4d3d-ae0c-bf0a0def3953/f28ed5b2-7d52-437d-86c6-2d6302ce8902"
+storage_version_token = "1796426762371955"
+content_type = "application/pdf"
+
+[[outputs]]
+id = "kTmzMXFOxooi13AlafBQS"
+uri = "file://.local/warboost-contract-test/generated-artifacts/commercial-design/manifest-review.html"
+type = "html"
+title = "Manifeste de livraison TEST"
+description = "Commit, fichiers, dix nouveaux contrôles, build, empreintes, limites et absence d’opérations distantes."
+logical_id = "d3e55958-7327-4ea7-8682-a031049d0383"
+content_hash = "sha256:0de29fae3218dc6a33eb466d7911f26b3dfd4917de0f0d5a8e662e7e47eb4208"
+size = 13117
+mtime_ms = 1796426735068
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:df6f9d14-738b-4159-af63-583fcdd4375b/d3e55958-7327-4ea7-8682-a031049d0383/4e6faf50-e8b0-4d12-8ad1-6bae30b51fe3"
+storage_version_token = "1796426763029670"
+content_type = "text/html"
