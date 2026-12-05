@@ -3,13 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import {fileURLToPath} from "node:url";
-import {buildDesertStormPlan,DESERT_STORM_RULESET} from "../lib/desert-storm-plan.js";
+import {buildDesertStormPlan,DESERT_STORM_RULESET,upgradeDesertStormPlanMissions} from "../lib/desert-storm-plan.js";
 import {renderDesertStormPlanInto} from "../lib/desert-storm-plan-ui.js";
 import {renderEventStrategy} from "../lib/event-strategy-ui.js";
 import {publicUiCopy} from "../lib/public-ui-copy.js";
 import {buildEventStrategy} from "../lib/event-strategy.js";
 import {desertStormMemberKeys,normalizeDesertStormSelections,normalizeDesertStormSubstituteSelections} from "../lib/desert-storm-selection.js";
-import {desertStormMissionLabel} from "../lib/desert-storm-labels.js";
+import {desertStormMissionLabel,desertStormFollowupLabel} from "../lib/desert-storm-labels.js";
 import {mergeDesertStormState,desertStormSelectionSignature} from "../lib/cloud-state-recovery.js";
 import {mergeNewest} from "../lib/normalize.js";
 
@@ -104,7 +104,7 @@ function runHandler({throwDuringBuild=false}={}){
     activeAllianceRosterMembers:()=>members,
     normalizeDesertStormSelections,normalizeDesertStormSubstituteSelections,desertStormMemberKeys,
     desertStormAvailabilityCapacity:()=>{throw new Error("unexpected availability fallback")},
-    desertStormMissionLabel,
+    desertStormMissionLabel,desertStormFollowupLabel,upgradeDesertStormPlanMissions,
     buildDesertStormPlan:throwDuringBuild?()=>{throw new Error("moteur de plan indisponible")}:buildDesertStormPlan,
     renderDesertStormPlanInto,renderEventStrategy,buildEventStrategy,DESERT_STORM_RULESET,
     allianceEventMemberKey:member=>member.canonical_member_key,
@@ -121,7 +121,7 @@ function runHandler({throwDuringBuild=false}={}){
     navigator:{clipboard:{writeText:async()=>{}}}
   };
   const names=[
-    "dsLabel","dsMissionLabel","desertStormWarningText","desertStormCopyText",
+    "dsLabel","dsMissionLabel","dsFollowupLabel","dsUncoveredText","desertStormWarningText","desertStormCopyText",
     "desertStormPlanSelection","desertStormCurrentSelectionSignature","clearDesertStormPlanReadyStatus",
     "renderDesertStormPlan","renderDesertStormPlanner","criticalUiRepaintPass",
     "desertStormPlanGenerationError","generateDesertStormPlan"

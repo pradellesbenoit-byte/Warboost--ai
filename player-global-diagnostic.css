@@ -74,4 +74,9 @@
 .upgradePlanReminder{padding:9px;border:1px solid #b58c3d;border-radius:11px;background:rgba(116,82,20,.18)}
 .upgradePlanReminder p{margin:0 0 7px;font-size:12px;line-height:1.45}
 .upgradePlanReminder .buttonRow{display:flex;flex-wrap:wrap;gap:7px}
-.upgradePlanFirstScan p{margin:5px 0 8px}
+.upgradePlanFirstScan p{margin:5px 0 8px}.upgradePlanLevel{margin-top:4px;font-weight:700}
+.upgradePlanFreshness{margin-top:4px;color:#ffd27a!important}
+.upgradePlanDetails{margin-top:6px;font-size:11px}
+.upgradePlanDetails summary{cursor:pointer;color:var(--gd-muted);padding:8px 0;display:list-item;list-style:disclosure-closed inside}
+.upgradePlanDetails[open] summary{list-style:disclosure-open inside}
+.upgradePlanDetails p{margin:4px 0 0;font-size:11px;line-height:1.45}

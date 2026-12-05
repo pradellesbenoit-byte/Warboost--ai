@@ -2147,6 +2147,34 @@ const DS_REGISTRATION_GUARD={
 EN.ds_registration_guard=DS_REGISTRATION_GUARD.en;EN_GB.ds_registration_guard=DS_REGISTRATION_GUARD.en;EN_US.ds_registration_guard=DS_REGISTRATION_GUARD.en;
 for(const [code,text] of Object.entries(DS_REGISTRATION_GUARD)){if(code!=="en"&&packs[code])packs[code].ds_registration_guard=text}
 
+/* Desert Storm — one primary objective per group and phase; follow-ups are sequential and conditional */
+const DS_SINGLE_OBJECTIVE_COPY={
+  en:{ds_followup:"Then, only once {primary} is captured and garrisoned: {target} (if still free).",ds_uncovered:"Not covered (not enough groups): {targets}."},
+  fr:{ds_followup:"Ensuite, seulement quand {primary} est pris et garni : {target} (s’il est encore libre).",ds_uncovered:"Non couvert (pas assez de groupes) : {targets}."},
+  es:{ds_followup:"Después, solo cuando {primary} esté capturado y guarnecido: {target} (si sigue libre).",ds_uncovered:"Sin cubrir (faltan grupos): {targets}."},
+  it:{ds_followup:"Poi, solo quando {primary} è conquistato e presidiato: {target} (se ancora libero).",ds_uncovered:"Non coperto (gruppi insufficienti): {targets}."},
+  de:{ds_followup:"Danach, erst wenn {primary} erobert und besetzt ist: {target} (falls noch frei).",ds_uncovered:"Nicht abgedeckt (zu wenige Gruppen): {targets}."},
+  pt:{ds_followup:"Depois, só quando {primary} estiver capturado e guarnecido: {target} (se ainda estiver livre).",ds_uncovered:"Não coberto (grupos insuficientes): {targets}."},
+  nl:{ds_followup:"Daarna, pas als {primary} veroverd en bezet is: {target} (als het nog vrij is).",ds_uncovered:"Niet gedekt (te weinig groepen): {targets}."},
+  zh:{ds_followup:"随后，仅在{primary}已占领并留有驻军后：{target}（若仍空闲）。",ds_uncovered:"未覆盖（小组不足）：{targets}。"},
+  ja:{ds_followup:"次に、{primary}を占領し駐留を残した後のみ：{target}（まだ空いている場合）。",ds_uncovered:"未担当（グループ不足）：{targets}。"},
+  ru:{ds_followup:"Затем, только когда {primary} захвачен и занят гарнизоном: {target} (если ещё свободен).",ds_uncovered:"Не покрыто (мало групп): {targets}."},
+  ar:{ds_followup:"بعد ذلك، فقط عندما يتم الاستيلاء على {primary} وتحصينه بحامية: {target} (إذا بقي متاحًا).",ds_uncovered:"غير مغطى (عدد المجموعات غير كافٍ): {targets}."},
+  pl:{ds_followup:"Potem, dopiero gdy {primary} jest zajęty i obsadzony: {target} (jeśli nadal wolny).",ds_uncovered:"Nieobsadzone (za mało grup): {targets}."},
+  tr:{ds_followup:"Ardından, yalnızca {primary} ele geçirilip garnizon bırakıldığında: {target} (hâlâ boşsa).",ds_uncovered:"Kapsanmadı (grup yetersiz): {targets}."},
+  ko:{ds_followup:"그다음, {primary} 점령 후 주둔을 남긴 경우에만: {target} (아직 비어 있으면).",ds_uncovered:"미배정 (그룹 부족): {targets}."},
+  vi:{ds_followup:"Sau đó, chỉ khi {primary} đã chiếm và có đồn trú: {target} (nếu còn trống).",ds_uncovered:"Chưa phân công (thiếu nhóm): {targets}."},
+  th:{ds_followup:"จากนั้น เฉพาะเมื่อยึด {primary} และวางกำลังรักษาการณ์แล้ว: {target} (หากยังว่าง)",ds_uncovered:"ยังไม่มีผู้รับผิดชอบ (กลุ่มไม่พอ): {targets}"},
+  id:{ds_followup:"Lalu, hanya setelah {primary} direbut dan dijaga garnisun: {target} (jika masih kosong).",ds_uncovered:"Tidak tercakup (grup kurang): {targets}."},
+  uk:{ds_followup:"Потім, лише коли {primary} захоплено й зайнято гарнізоном: {target} (якщо ще вільний).",ds_uncovered:"Не покрито (замало груп): {targets}."},
+  ro:{ds_followup:"Apoi, doar după ce {primary} este cucerit și are garnizoană: {target} (dacă este încă liber).",ds_uncovered:"Neacoperit (grupuri insuficiente): {targets}."},
+  el:{ds_followup:"Μετά, μόνο όταν το {primary} έχει καταληφθεί και έχει φρουρά: {target} (αν είναι ακόμη ελεύθερο).",ds_uncovered:"Χωρίς κάλυψη (λίγες ομάδες): {targets}."},
+  cs:{ds_followup:"Potom, až když je {primary} dobyto a obsazeno posádkou: {target} (pokud je stále volné).",ds_uncovered:"Nepokryto (málo skupin): {targets}."},
+  sv:{ds_followup:"Sedan, först när {primary} är intagen och bemannad: {target} (om den fortfarande är ledig).",ds_uncovered:"Ej täckt (för få grupper): {targets}."}
+};
+Object.assign(EN,DS_SINGLE_OBJECTIVE_COPY.en);Object.assign(EN_GB,DS_SINGLE_OBJECTIVE_COPY.en);Object.assign(EN_US,DS_SINGLE_OBJECTIVE_COPY.en);
+for(const [code,copy] of Object.entries(DS_SINGLE_OBJECTIVE_COPY)){if(code!=="en"&&packs[code])Object.assign(packs[code],copy)}
+
 // ===== HF8.6 / HF8.6.1 · Roster Scan + Progression + Combat-power planning =====
 const V2528_HF8_6={
   en:{
@@ -3224,7 +3252,7 @@ const UPGRADE_PLAN_COPY={
     upgrade_plan_composition_changed:"The confirmed composition changed.",upgrade_plan_conflict:"An active composition conflict affects {squad}.",
     upgrade_plan_conflict_details_unknown:"Review the names and positions before using this plan.",
     upgrade_plan_duplicate_heroes:"Duplicate heroes",upgrade_plan_composition_stale:"The confirmed squad data is old.",
-    upgrade_plan_data_stale:"One or more priority fields are old or unknown.",upgrade_plan_recalculate:"Relevant account data changed since this plan was saved.",
+    upgrade_plan_data_stale:"One or more priority fields are old or unknown.",upgrade_plan_details:"Details",upgrade_plan_verified:"Verified level: {current}",upgrade_plan_item_stale:"Old data (scan {date}): rescan {squad} before spending.",upgrade_plan_item_unknown:"Scan date unknown: rescan {squad} before spending.",upgrade_plan_recalculate:"Relevant account data changed since this plan was saved.",
     upgrade_plan_no_purchase:"Treat this plan as historical; do not buy from it.",upgrade_plan_needs_review:"Composition review required",
     upgrade_plan_no_saved:"No saved plan for this squad yet. Run its PRO analysis after confirming the five heroes.",
     upgrade_plan_first_scan:"First squad scan required · {squad}",upgrade_plan_detected:"{count}/5 hero identities currently visible in the saved squad.",
@@ -3269,7 +3297,7 @@ const UPGRADE_PLAN_COPY={
     upgrade_plan_composition_changed:"La composition confirmée a changé.",upgrade_plan_conflict:"Un conflit actuel touche la composition de {squad}.",
     upgrade_plan_conflict_details_unknown:"Vérifie les noms et les emplacements avant d’utiliser ce plan.",
     upgrade_plan_duplicate_heroes:"Héros en doublon",upgrade_plan_composition_stale:"Les données confirmées de l’escouade sont anciennes.",
-    upgrade_plan_data_stale:"Au moins un champ de priorité est ancien ou inconnu.",upgrade_plan_recalculate:"Les données utiles du compte ont changé depuis l’enregistrement du plan.",
+    upgrade_plan_data_stale:"Au moins un champ de priorité est ancien ou inconnu.",upgrade_plan_details:"Détails",upgrade_plan_verified:"Niveau vérifié : {current}",upgrade_plan_item_stale:"Donnée ancienne (scan du {date}) : rescanne {squad} avant toute dépense.",upgrade_plan_item_unknown:"Date de scan inconnue : rescanne {squad} avant toute dépense.",upgrade_plan_recalculate:"Les données utiles du compte ont changé depuis l’enregistrement du plan.",
     upgrade_plan_no_purchase:"Considère ce plan comme historique ; n’achète rien sur cette base.",upgrade_plan_needs_review:"Vérification de la composition requise",
     upgrade_plan_no_saved:"Aucun plan n’est encore enregistré pour cette escouade. Lance son analyse PRO après confirmation des cinq héros.",
     upgrade_plan_first_scan:"Premier scan de l’escouade requis · {squad}",upgrade_plan_detected:"{count}/5 identités de héros sont actuellement visibles dans l’escouade enregistrée.",

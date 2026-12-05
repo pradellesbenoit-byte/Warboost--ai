@@ -610,3 +610,7 @@ html[dir="rtl"] .acqOptionHead{direction:rtl}
   #appContent .topbar .languageSelect{grid-column:2;grid-row:2;width:96px;min-width:0;max-width:96px}
   #appContent .topbar .avatarBtn{grid-column:3;grid-row:2}
 }
+/* Desert Storm: one primary objective per phase, optional conditional follow-up */
+.dsMission .dsPrimary{display:block;color:#eaf6ff;font-size:9px;font-weight:800;overflow-wrap:anywhere}
+.dsMission .dsFollowup{display:block;margin-top:4px;padding-top:4px;border-top:1px dashed #2b4262;color:#9fb3c8;font-size:8px;line-height:1.35;overflow-wrap:anywhere}
+.dsUncovered{margin-top:8px;font-size:9px}

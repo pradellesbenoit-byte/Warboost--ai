@@ -85,6 +85,8 @@
     "test:safe-launch-i18n": "node scripts/verify-safe-launch-i18n.mjs",
     "test:desert-storm-selection": "node scripts/verify-desert-storm-selection.mjs",
     "test:desert-storm-plan-ui": "node scripts/verify-desert-storm-plan-ui.mjs",
+    "test:desert-storm-single-objective": "node scripts/verify-desert-storm-structure-labels.mjs && node scripts/verify-desert-storm-single-objective.mjs",
+    "test:upgrade-plan-text": "node scripts/verify-upgrade-plan-text.mjs",
     "test:roster-diagnostic": "node scripts/verify-roster-diagnostic.mjs",
     "test:identity-linking": "node scripts/verify-identity-linking.mjs",
     "test:linked-account-pending": "node scripts/verify-linked-account-pending.mjs",

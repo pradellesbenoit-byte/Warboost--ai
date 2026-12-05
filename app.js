@@ -49,7 +49,7 @@ import {invalidatePendingAccountCacheState} from "./lib/pending-account-cache.js
 import {mergeSharedAllianceRoster,reconcileCanonicalAlliance,activeCanonicalRoster} from "./lib/shared-alliance-roster.js";
 import {playerParticipationInsight,allianceParticipationOverview,allianceParticipationByEvent} from "./lib/alliance-participation-insights.js";
 import {mergeVsState,scoreKnown,vsSituation,vsTrend,personalVsPosition,vsDecisionEngine,vsSnapshotFreshness} from "./lib/vs-live.js";
-import {buildDesertStormPlan,DESERT_STORM_RULESET} from "./lib/desert-storm-plan.js";
+import {buildDesertStormPlan,DESERT_STORM_RULESET,upgradeDesertStormPlanMissions} from "./lib/desert-storm-plan.js";
 import {buildEventStrategy} from "./lib/event-strategy.js";
 import {renderEventStrategy,eventStrategyOrders,toggleEventStrategyGroup} from "./lib/event-strategy-ui.js";
 import {publicUiCopy,publicUiGroup} from "./lib/public-ui-copy.js";
@@ -68,7 +68,7 @@ import {runAuthenticatedIdleResume} from "./lib/session-resume.js?v=hf8630-idle-
 import {createLoadingScreenController,revealExactLoadingArtwork} from "./lib/loading-screen.js?v=warboost-startup-screen-r2";
 import {createReturnViewController} from "./lib/return-view.js?v=warboost-startup-screen-r1";
 import {unlockDesertStormSearchInput} from "./lib/desert-storm-search.js";
-import {desertStormMissionLabel} from "./lib/desert-storm-labels.js";
+import {desertStormMissionLabel,desertStormFollowupLabel} from "./lib/desert-storm-labels.js";
 import {CANYON_STORM_RULESET,buildCanyonPlan,normalizeCanyonState,mergeCanyonState,clearCanyonPreparationSelection} from "./lib/canyon-storm-plan.js";
 import {normalizeAvailabilityRecord,mergeAvailabilityRecords,countAvailabilitySlots,recommendBestSlot,availabilityCapacityRoster} from "./lib/alliance-availability-planner.js";
 import {appendProgressionSnapshot,mergeProgressionSnapshots,progressionComparison,strongestSquadFromState} from "./lib/progression-history.js";
@@ -2909,9 +2909,18 @@ function upgradePlanConflictDetails(squad,id){
     details.push(t("upgrade_plan_composition_changed"));
   return [...new Set(details.filter(Boolean))].slice(0,4).join(" · ")||t("upgrade_plan_conflict_details_unknown",{squad:id});
 }
-function upgradePlanCardHtml(item,index,blocksPurchases){
+function upgradePlanCardHtml(item,index,blocksPurchases,squadLabel=""){
+  // Compact card: title, verified level → next tier, one action, a short
+  // justification made of whole sentences, then optional details.
   const hero=["exclusive","stars","gear","level","awakening"].includes(item.kind)&&String(item.domain).startsWith("hero:")?item.hero:"";
-  return `<article class="upgradePlanCard"><div class="upgradePlanCardHead"><span class="priorityRank">${index+1}</span><b>${esc(item.title)}</b></div><p><strong>${esc(item.action)}</strong></p>${item.why?`<p>${esc(item.why)}</p>`:""}${item.impact?`<small>${esc(item.impact)}</small>`:""}${hero?`<small>${esc(t("upgrade_plan_hero",{hero}))}</small>`:""}${item.current_label||item.next_target?`<small>${esc([item.current_label,item.next_target?`${t("upgrade_plan_next")}: ${item.next_target}`:""].filter(Boolean).join(" · "))}</small>`:""}</article>`;
+  const showHero=hero&&!String(item.title||"").includes(hero);
+  const level=[item.current_label?t("upgrade_plan_verified",{current:item.current_label}):"",item.next_target?`${t("upgrade_plan_next")}${String(lang||"").startsWith("fr")?" : ":": "}${item.next_target}`:""].filter(Boolean).join(" · ");
+  const status=String(item.data_freshness_status||"");
+  const scanDate=item.source_updated_at?new Date(item.source_updated_at).toLocaleDateString(locale||lang):"";
+  const freshness=status==="unknown"||!item.source_updated_at&&item.blocks_paid?t("upgrade_plan_item_unknown",{squad:squadLabel})
+    :status==="stale"||item.blocks_paid?t("upgrade_plan_item_stale",{date:scanDate||"—",squad:squadLabel}):"";
+  const summary=item.why_summary||item.why||"",details=item.why_details||"";
+  return `<article class="upgradePlanCard"><div class="upgradePlanCardHead"><span class="priorityRank">${index+1}</span><b>${esc(item.title)}</b></div>${level?`<small class="upgradePlanLevel">${esc(level)}</small>`:""}<p><strong>${esc(item.action)}</strong></p>${summary?`<p class="upgradePlanWhy">${esc(summary)}</p>`:""}${freshness?`<small class="upgradePlanFreshness" role="note">${esc(freshness)}</small>`:""}${item.impact?`<small>${esc(item.impact)}</small>`:""}${showHero?`<small>${esc(t("upgrade_plan_hero",{hero}))}</small>`:""}${details?`<details class="upgradePlanDetails"><summary>${esc(t("upgrade_plan_details"))}</summary><p>${esc(details)}</p></details>`:""}</article>`;
 }
 function upgradePlanShoppingHtml(view){
   const rows=view.improvements.map((item,index)=>{
@@ -2973,7 +2982,7 @@ function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
     }
     if(status)status.textContent=t(view.historical?"upgrade_plan_saved_history":"upgrade_plan_saved_current");
     const savedDate=new Date(view.saved_at).toLocaleString(locale||lang);
-    const cards=view.improvements.map((item,index)=>upgradePlanCardHtml(item,index,view.blocks_purchases)).join("");
+    const cards=view.improvements.map((item,index)=>upgradePlanCardHtml(item,index,view.blocks_purchases,view.squad_name)).join("");
     const branch=view.technology?.branch;
     const squadTypeLabel=["aircraft","tank","missile"].includes(view.technology?.squad_type)?t(`unit_type_${view.technology.squad_type}`):"";
     const technology=branch
@@ -3730,14 +3739,19 @@ function ensureDesertStormState(){
   return a.desert_storm;
 }
 function desertStormFeatureAccess(){if(!canonicalRosterReady)return false;if(proState.beta!==false)return requireBetaAccess()&&requireBetaConsent();return requirePro()}
-function dsLabel(key){return t(`ds_${key}`)}
+function dsLabel(key,params){return t(`ds_${key}`,params)}
 function dsMissionLabel(code,options={}){return desertStormMissionLabel(code,{...options,translate:dsLabel})}
+function dsFollowupLabel(followup,options={}){return desertStormFollowupLabel(followup,{...options,translate:dsLabel})}
+function dsUncoveredText(plan){
+  const codes=[...new Set(Object.values(plan?.uncovered_objectives||{}).flat().filter(code=>typeof code==="string"))];
+  return codes.length?t("ds_uncovered",{targets:codes.map(code=>dsMissionLabel(code)).join(", ")}):"";
+}
 function desertStormWarningText(w){if(!w)return "";const k=`ds_warning_${w.code}`;return t(k,{count:w.count??0})}
 function desertStormCopyText(plan){
   if(!plan)return "";const head=[t("ds_copy_title"),`${t("ds_team")} ${plan.team}${plan.battle_time?` · ${plan.battle_time}`:""}`];
-   const groups=(plan.groups||[]).map((g,groupIndex)=>{const names=(g.members||[]).map(x=>x.name).filter(Boolean).join(" / "),missionContext={groupIndex};return `G${g.id} ${names}\n${t("ds_opening")}: ${dsMissionLabel(g.mission?.opening,missionContext)} → ${t("ds_center")}: ${dsMissionLabel(g.mission?.center,missionContext)} → ${t("ds_late")}: ${dsMissionLabel(g.mission?.late,missionContext)}`});
+   const groups=(plan.groups||[]).map((g,groupIndex)=>{const names=(g.members||[]).map(x=>x.name).filter(Boolean).join(" / "),missionContext={groupIndex};const line=phase=>{const followup=dsFollowupLabel(g.mission?.followups?.[phase],missionContext);return `${t(`ds_${phase}`)}: ${dsMissionLabel(g.mission?.[phase],missionContext)}${followup?` — ${followup}`:""}`};return `G${g.id} ${names}\n${["opening","center","late"].map(line).join("\n")}`});
   const subs=(plan.substitutes||[]).map(x=>x.name).filter(Boolean);const rules=[t("ds_order_objectives"),t("ds_order_center"),t("ds_order_help")];
-  return [...head,...groups,subs.length?`${t("ds_substitutes")}: ${subs.join(" / ")}`:null,...rules].filter(Boolean).join("\n");
+  return [...head,...groups,dsUncoveredText(plan)||null,subs.length?`${t("ds_substitutes")}: ${subs.join(" / ")}`:null,...rules].filter(Boolean).join("\n");
 }
 function desertStormCurrentSelectionSignature(ds=ensureDesertStormState(),selection=null){
   const selected=selection||desertStormPlanSelection(activeAllianceRosterMembers());
@@ -3821,7 +3835,9 @@ function renderDesertStormPlan(planOverride=null,{scrollIntoView=Boolean(planOve
   if(!plan&&!planOverride&&cached?.signature===signature&&cached.plan){
     plan=cached.plan;ds.plan=plan;ds.updated_at=new Date().toISOString();state.alliance.updated_at=ds.updated_at;saveState({renderUi:false});
   }
-  const rendered=renderDesertStormPlanInto(box,copyBtn,plan,{translate:t,escapeHtml:esc,missionLabel:dsMissionLabel,warningText:desertStormWarningText,copyText:desertStormCopyText,rulesetDate:DESERT_STORM_RULESET.observed_at,scrollIntoView});
+  // Older saved plans used compound objectives; show them with one primary per phase.
+  if(plan)plan=upgradeDesertStormPlanMissions(plan);
+  const rendered=renderDesertStormPlanInto(box,copyBtn,plan,{translate:t,escapeHtml:esc,missionLabel:dsMissionLabel,followupLabel:dsFollowupLabel,uncoveredText:dsUncoveredText,warningText:desertStormWarningText,copyText:desertStormCopyText,rulesetDate:DESERT_STORM_RULESET.observed_at,scrollIntoView});
   if(rendered.ok){
     const starters=new Set((plan.starters||[]).flatMap(desertStormMemberKeys)),subs=new Set((plan.substitutes||[]).flatMap(desertStormMemberKeys));
     const members=activeAllianceRosterMembers().filter(m=>desertStormMemberKeys(m).some(k=>starters.has(k)||subs.has(k)));
