@@ -62,3 +62,4 @@
 - [Shared scan capacity](shared-scan-capacity.md) — scans free and unlimited for all; only shared technical limits (no quota); missing migration fails closed (503).
 - [Display prose integrity](display-prose-integrity.md) — never hard-slice localized advice prose; shorten by whole sentences with optional details.
 - [Desert Storm single objective](desert-storm-single-objective.md) — one primary per group and phase; extras become sequential follow-ups or explicit uncovered items.
+- [Free-launch legal pages](launch-legal-pages.md) — legal/privacy are official French only; cite provider policies, never claim unverified safeguards or durations.

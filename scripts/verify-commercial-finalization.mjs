@@ -4,7 +4,7 @@ import fs from "node:fs";
 import {execFileSync} from "node:child_process";
 import {LANGUAGES} from "../i18n.js";
 import {CM2C_FRENCH_TEXT,CM2C_URL,MEDIATION_TEXT,mediationCopy,mountPrecontractMediation} from "../lib/consumer-mediation.js";
-import {TRUST_PAGE_SOURCE,TRUST_PAGE_COPY} from "../lib/trust-page-copy-data.js";
+import {TRUST_PAGE_KEYS,TRUST_PAGE_SOURCE,TRUST_PAGE_COPY} from "../lib/trust-page-copy-data.js";
 import {prepareFrenchTestInvoice,FR_DECEMBER_2026_VAT_NOTICE} from "../lib/test-invoice-preparation.js";
 import {publicRequestKey} from "../lib/public-static-files.mjs";
 const read=path=>fs.readFileSync(path,"utf8");
@@ -13,7 +13,10 @@ const base="f5cc6391657ca9271768c0784732f4e92404a086";
 const locales=LANGUAGES.map(([code])=>code).filter(code=>code!=="auto");
 for(const locale of locales)test(`${locale}: CM2C public clause and precontract UI update without touching billing`,()=>{
   const copy=mediationCopy(locale);
-  assert.equal(TRUST_PAGE_COPY[locale].legal_22,copy);
+  // The launch legal notice is French-only: French carries the clause verbatim,
+  // other locales get the localized clause in the precontract UI below.
+  if(locale==="fr")assert.ok(TRUST_PAGE_KEYS.legal.some(key=>TRUST_PAGE_COPY.fr[key]===copy));
+  else assert.ok(TRUST_PAGE_KEYS.legal.every(key=>TRUST_PAGE_COPY[locale][key]===undefined));
   assert.ok(copy.includes(CM2C_URL));assert.ok(copy.includes("01 89 47 00 14"));
   assert.ok(copy.includes("49 rue de Ponthieu, 75008 Paris"));
   let active="fr",observerCallback,disconnected=false;
@@ -30,7 +33,7 @@ for(const locale of locales)test(`${locale}: CM2C public clause and precontract 
 test("French wording is verbatim across public/precontract notices and commercial drafts; no English fallback",()=>{
   assert.equal(locales.length,23);
   assert.deepEqual(Object.keys(MEDIATION_TEXT).sort(),[...locales].sort());
-  assert.equal(text(TRUST_PAGE_SOURCE.legal_22),CM2C_FRENCH_TEXT);
+  assert.ok(TRUST_PAGE_KEYS.legal.some(key=>text(TRUST_PAGE_SOURCE[key])===CM2C_FRENCH_TEXT));
   assert.ok(text(read("legal.html")).includes(CM2C_FRENCH_TEXT));
   for(const path of ["docs/commercial-drafts/CGV_FR.md","docs/commercial-drafts/MENTIONS_LEGALES_FR.md"]){
     assert.ok(read(path).includes(CM2C_FRENCH_TEXT));assert.match(read(path),/19\/08\/2029/);

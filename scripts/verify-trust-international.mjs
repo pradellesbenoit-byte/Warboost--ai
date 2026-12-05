@@ -8,7 +8,6 @@ import {TRUST_PAGE_KEYS,TRUST_PAGE_COPY,TRUST_PAGE_SOURCE,TRUST_PAGE_UI} from ".
 import SUPPORT_COPY from "../lib/support-review-copy-data.js";
 import {supportReviewCopy} from "../lib/support-review-copy.js";
 import {renderTrustPage} from "../trust-pages.js";
-import {BETA_FISCAL_COPY} from "../lib/beta-fiscal-copy.js";
 import {legalOperatorAddressCopy} from "../lib/legal-operator-address.js";
 import {mediationCopy} from "../lib/consumer-mediation.js";
 import {mountAccountDeletion,renderAccountDeletionCopy} from "../lib/account-deletion-ui.js";
@@ -43,12 +42,26 @@ function deletionDom(){
   });
   return {elements,texts,getElementById:id=>elements[id],querySelectorAll:()=>texts};
 }
+// legal.html and privacy.html were rewritten in French for the free public
+// launch (5 December 2026); no reviewed translation exists yet. Every other
+// locale must refuse them as a whole and point to the official French text.
+const FRENCH_ONLY_PAGES=["legal","privacy"];
+const TRANSLATED_PAGES=Object.keys(TRUST_PAGE_KEYS).filter(page=>!FRENCH_ONLY_PAGES.includes(page));
 for(const locale of locales){
-  test(`${locale}: all four real policy documents, notices, links, numbers and RTL`,()=>{
-    assert.deepEqual(Object.keys(TRUST_PAGE_COPY[locale]).sort(),Object.keys(sources.messages).sort());
+  test(`${locale}: translated policy documents, notices, links, numbers and RTL; French-only launch pages refused as a whole`,()=>{
+    const expectedPages=locale==="fr"?Object.keys(TRUST_PAGE_KEYS):TRANSLATED_PAGES;
+    assert.deepEqual(Object.keys(TRUST_PAGE_COPY[locale]).sort(),expectedPages.flatMap(page=>TRUST_PAGE_KEYS[page]).sort());
     assert.deepEqual(Object.keys(TRUST_PAGE_UI[locale]).sort(),Object.keys(TRUST_UI).sort());
     assert.deepEqual(Object.keys(SUPPORT_COPY[locale]).sort(),Object.keys(SUPPORT_REVIEW_UI).sort());
-    for(const page of Object.keys(TRUST_PAGE_KEYS)){
+    for(const page of FRENCH_ONLY_PAGES.filter(()=>locale!=="fr")){
+      const dom=pageDom(page);
+      assert.equal(renderTrustPage({doc:dom,locale,page}),false);
+      assert.equal(dom.main.hidden,true);
+      assert.equal(dom.main.previous.children[0].textContent,TRUST_PAGE_UI[locale].unavailable);
+      assert.equal(dom.main.previous.children[1].href,`/${page}.html?lang=fr&official=1`);
+      TRUST_PAGE_KEYS[page].forEach((key,index)=>assert.equal(dom.nodes[index].innerHTML,TRUST_PAGE_SOURCE[key]));
+    }
+    for(const page of expectedPages){
       const dom=pageDom(page);
       assert.equal(renderTrustPage({doc:dom,locale,page}),true);
       assert.equal(dom.documentElement.lang,locale);assert.equal(dom.documentElement.dir,dirFor(locale));
@@ -92,19 +105,30 @@ for(const locale of locales){
     }finally{globalThis.fetch=originalFetch;}
   });
 }
-test("French official text and links stay intact except the approved fiscal notice, operator address and CM2C clause",async()=>{
+test("French official text: translated pages stay intact except approved launch wording; launch pages carry the required facts",async()=>{
   assert.deepEqual(TRUST_PAGE_SOURCE,sources.messages);
   const strip=html=>html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,"");
-  for(const page of Object.keys(TRUST_PAGE_KEYS)){
+  for(const page of TRANSLATED_PAGES){
     const original=execFileSync("git",["--no-optional-locks","show",`678a33d:${page}.html`],{encoding:"utf8"});
-    const previousFiscal="<strong>TVA, montant TTC final et factures : non finalisés pour une vente réelle.</strong> Les factures test ne sont pas présentées comme des factures commerciales définitives.";
-    if(page==="legal")assert.equal(original.split(previousFiscal).length,2,"only the known fiscal paragraph is allowed to change");
-    const previousIdentity="Identité légale du vendeur, forme juridique, adresse, immatriculation/SIREN/SIRET et responsable de publication.";
-    if(page==="legal")assert.equal(original.split(previousIdentity).length,2,"only the known legal identity entry may receive the authorized address");
-    const previousMediation="Médiation, droit applicable et règlement des différends à valider.";
-    if(page==="legal")assert.equal(original.split(previousMediation).length,2);
-    const expected=page==="legal"?original.replace(previousFiscal,BETA_FISCAL_COPY.fr).replace(previousIdentity,previousIdentity+" "+legalOperatorAddressCopy("fr")).replace(previousMediation,mediationCopy("fr")):original;
+    const previousStripe="<strong>Stripe</strong> : préparation TEST seulement, si activée. Cette passe ne change aucun paiement ; pas d’accès au compte Last War.";
+    const launchStripe="<strong>Stripe</strong> : aucun paiement n’est traité aujourd’hui ; Stripe n’interviendra qu’à l’ouverture de l’offre PRO payante. Pas d’accès au compte Last War.";
+    if(page==="security")assert.equal(original.split(previousStripe).length,2,"only the known Stripe TEST entry may change");
+    const expected=page==="security"?original.replace(previousStripe,launchStripe):original;
     assert.equal(strip(await readFile(page+".html","utf8")),strip(expected));
+  }
+  const legal=await readFile("legal.html","utf8"),privacy=await readFile("privacy.html","utf8");
+  for(const fact of ["Benoit Pradelles, entrepreneur individuel (EI), nom commercial WarBoost","SIREN 108855875","SIRET 10885587500010",
+    legalOperatorAddressCopy("fr").match(/<bdi dir="ltr">[^<]+<\/bdi>/)[0],"support@warboost.fr","06 08 22 45 27","+33 6 08 22 45 27",
+    "Directeur de la publication : Benoit Pradelles","Vercel Inc.","440 N Barranca Ave #4133, Covina, CA 91723","4,99 € TTC par mois",
+    "Aucun paiement réel n’est disponible",mediationCopy("fr").replace(/https:\/\/www\.cm2c\.net\/declarer-un-litige\.php$/,""),"ni affilié, ni sponsorisé, ni approuvé par FUNFLY"])
+    assert.ok(legal.includes(fact),`legal notice fact missing: ${fact}`);
+  for(const fact of ["Responsable du traitement","support@warboost.fr","Bases légales","exécution du contrat","intérêt légitime",
+    "Données saisies par les R4/R5 sur les membres","Supabase","Vercel","OpenAI","Durées de conservation","https://www.cnil.fr/fr/plaintes",
+    "portabilité","n’a pas encore vérifié la région effective","indépendant de Last War/FUNFLY"])
+    assert.ok(privacy.toLowerCase().includes(fact.toLowerCase()),`privacy fact missing: ${fact}`);
+  for(const html of [legal,privacy,await readFile("security.html","utf8")])
+    assert.doesNotMatch(html,/Stripe TEST|préparation TEST|Checkout · TEST|À COMPLÉTER AVANT LIVE/);
+  for(const page of Object.keys(TRUST_PAGE_KEYS)){
     const dom=pageDom(page);
     assert.equal(renderTrustPage({doc:dom,locale:"fr",page,official:true}),true);
     TRUST_PAGE_KEYS[page].forEach((key,index)=>assert.equal(dom.nodes[index].innerHTML,TRUST_PAGE_SOURCE[key]));
@@ -130,5 +154,27 @@ test("every visible source text is covered, including standalone warnings and ta
       .replace(/<(strong|th|td|dt|dd|caption|summary)(\s[^>]*)?>([\s\S]*?)<\/\1>/g,"")
       .replace(/<[^>]*>/g,"").trim();
     assert.equal(remainder,"",`uncovered text in ${page}: ${remainder}`);
+  }
+});
+test("sign-up form shows controller information with accessible privacy and legal links in every language",async()=>{
+  const {SIGNUP_PRIVACY_NOTICE,mountSignupPrivacyNotice}=await import("../lib/signup-privacy-notice.js");
+  assert.deepEqual(Object.keys(SIGNUP_PRIVACY_NOTICE).sort(),[...locales].sort());
+  const index=await readFile("index.html","utf8");
+  const template=index.match(/<template id="authLoggedOutTemplate">([\s\S]*?)<\/template>/)[1];
+  assert.match(template,/<p class="privacyText signupPrivacyNotice" data-signup-privacy><span>[^<]+<\/span> <a href="\/privacy.html">[^<]+<\/a> · <a href="\/legal.html">[^<]+<\/a><\/p>/);
+  assert.match(index,/mountSignupPrivacyNotice\(\{doc:document,getLocale:/);
+  for(const locale of locales){
+    const [text,privacy,legal]=SIGNUP_PRIVACY_NOTICE[locale];
+    assert.match(text,/Benoit Pradelles EI\s?[(（]WarBoost[)）]/,locale);assert.ok(privacy&&legal&&privacy!==legal,locale);
+    const made=[];const box={dataset:{},replaceChildren(...nodes){this.children=nodes;}};
+    let lang=locale,callback;
+    const doc={documentElement:{},querySelectorAll:()=>[box],createTextNode:text=>({text}),createElement:tag=>{const node={tag};made.push(node);return node;}};
+    class Observer{constructor(fn){callback=fn;}observe(){}disconnect(){}}
+    mountSignupPrivacyNotice({doc,getLocale:()=>lang,Observer});
+    assert.equal(box.children[0].textContent,text+" ");
+    assert.deepEqual([box.children[1].href,box.children[1].textContent],["/privacy.html",privacy]);
+    assert.deepEqual([box.children[3].href,box.children[3].textContent],["/legal.html",legal]);
+    assert.equal(box.dir,locale==="ar"?"rtl":"ltr");
+    lang="unknown";callback();assert.equal(box.lang,"fr");
   }
 });

@@ -4,27 +4,30 @@ import fs from "node:fs";
 import {execFileSync} from "node:child_process";
 import {LANGUAGES} from "../i18n.js";
 import {LEGAL_OPERATOR_ADDRESS,LEGAL_OPERATOR_ADDRESS_LABELS,legalOperatorAddressCopy} from "../lib/legal-operator-address.js";
-import {TRUST_PAGE_COPY,TRUST_PAGE_SOURCE} from "../lib/trust-page-copy-data.js";
+import {TRUST_PAGE_COPY,TRUST_PAGE_KEYS,TRUST_PAGE_SOURCE} from "../lib/trust-page-copy-data.js";
 import {publicRequestKey} from "../lib/public-static-files.mjs";
 
 const locales=LANGUAGES.map(([code])=>code).filter(code=>code!=="auto");
-for(const locale of locales)test(`${locale}: authorized postal address preserved with localized label and isolated LTR`,()=>{
+for(const locale of locales)test(`${locale}: authorized postal address label preserved and isolated LTR`,()=>{
   const copy=legalOperatorAddressCopy(locale);
   assert.ok(LEGAL_OPERATOR_ADDRESS_LABELS[locale]);
-  assert.ok(TRUST_PAGE_COPY[locale].legal_16.endsWith(copy));
   assert.ok(copy.includes(`<bdi dir="ltr">${LEGAL_OPERATOR_ADDRESS}</bdi>`));
+  // The launch legal notice and privacy policy are French-only for now: no
+  // stale translation may keep an older copy of the operator identity.
+  if(locale!=="fr")for(const key of [...TRUST_PAGE_KEYS.legal,...TRUST_PAGE_KEYS.privacy])assert.equal(TRUST_PAGE_COPY[locale][key],undefined);
 });
 test("exact locale coverage, French source alignment and no silent address-label fallback",()=>{
   assert.equal(locales.length,23);
   assert.deepEqual(Object.keys(LEGAL_OPERATOR_ADDRESS_LABELS).sort(),[...locales].sort());
-  assert.ok(TRUST_PAGE_SOURCE.legal_16.endsWith(legalOperatorAddressCopy("fr")));
+  const address=`<bdi dir="ltr">${LEGAL_OPERATOR_ADDRESS}</bdi>`;
+  assert.ok(TRUST_PAGE_KEYS.legal.some(key=>TRUST_PAGE_SOURCE[key].includes(address)));
+  assert.ok(TRUST_PAGE_KEYS.privacy.some(key=>TRUST_PAGE_SOURCE[key].includes(address)));
   assert.throws(()=>legalOperatorAddressCopy("unavailable"),RangeError);
 });
-test("built address appears only on legal HTML and its dedicated translation resource, never on profile/analytics pages",()=>{
+test("built address appears only on the legal notice and privacy policy (controller identity), never on profile/analytics pages",()=>{
   const files=fs.readdirSync("web-dist",{recursive:true}).map(String);
   const containing=files.filter(path=>/\.(?:html|js)$/.test(path)&&fs.readFileSync("web-dist/"+path,"utf8").includes(LEGAL_OPERATOR_ADDRESS)).sort();
-  assert.deepEqual(containing,["legal.html","lib/legal-operator-address.js"]);
-  assert.ok(fs.readFileSync("web-dist/legal.html","utf8").includes(legalOperatorAddressCopy("fr")));
+  assert.deepEqual(containing,["legal.html","lib/trust-page-copy-data.js","privacy.html"]);
   assert.equal(fs.existsSync("web-dist/docs"),false);
 });
 test("commercial address fields are filled while drafts remain blocked and absent from public routes",()=>{

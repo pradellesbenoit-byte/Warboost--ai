@@ -12,18 +12,18 @@ import {trustPageSources} from "./trust-page-sources.mjs";
 const read=path=>fs.readFileSync(path,"utf8");
 const base="782f7593ae0d45580dd9ad952d8516e3d9bcd9db";
 const draftPaths=["README.md","CGV_FR.md","MENTIONS_LEGALES_FR.md","CONFIDENTIALITE_FR.md"];
-test("public fiscal source and all 23 informative translations stay synchronized",async()=>{
+test("informative fiscal copy stays complete while the launch legal notice states the French VAT franchise",async()=>{
   const locales=LANGUAGES.map(([code])=>code).filter(code=>code!=="auto");
   assert.equal(locales.length,23);
   assert.deepEqual(Object.keys(BETA_FISCAL_COPY).sort(),[...locales].sort());
   const sources=await trustPageSources();
-  assert.equal(sources.messages.legal_13,BETA_FISCAL_COPY.fr);
-  assert.equal(TRUST_PAGE_SOURCE.legal_13,BETA_FISCAL_COPY.fr);
+  assert.ok(sources.pages.legal.some(key=>sources.messages[key].includes("« TVA non applicable, article 293 B du CGI »")));
+  // The former beta/TEST fiscal paragraph must not stay on any public trust page.
+  for(const locale of locales)assert.ok(Object.values(TRUST_PAGE_COPY[locale]).every(text=>text!==BETA_FISCAL_COPY[locale]),locale);
   for(const locale of locales){
     const text=BETA_FISCAL_COPY[locale];
-    assert.equal(TRUST_PAGE_COPY[locale].legal_13,text);
     assert.ok(text.includes("TVA non applicable, article 293 B du CGI"),locale);
-    assert.match(text,/4[,.]99/);assert.match(text,/TEST/);assert.match(text,/LIVE/);
+    assert.match(text,/4[,.]99/);
     assert.doesNotMatch(text,/<script|\{[^}]+\}|mailto:/i);
   }
   assert.match(BETA_FISCAL_COPY.fr,/ni d’une TVA récupérable/);
@@ -31,7 +31,7 @@ test("public fiscal source and all 23 informative translations stay synchronized
 });
 test("price remains exactly 499 EUR cents monthly and the public beta remains non-LIVE",()=>{
   assert.equal(PRO_PLAN.amount,499);assert.equal(PRO_PLAN.currency,"eur");assert.equal(PRO_PLAN.interval,"month");
-  assert.match(read("legal.html"),/sans paiement LIVE/);
+  assert.match(read("legal.html"),/4,99 € TTC par mois/);assert.match(read("legal.html"),/Aucun paiement réel n’est disponible/);
   assert.match(read("docs/COMMERCIAL_FISCAL_READINESS_FR.md"),/Aucune tolérance 2027/);
 });
 test("even fully populated synthetic LIVE flags cannot bypass the precharge guard or call a provider",()=>{
