@@ -20,7 +20,7 @@ async function postJsonBody(req){
   return jsonBody(await readRawBody(req));
 }
 
-export default async function handler(req,res){
+async function handleApiRequest(req,res){
   res.setHeader("Cache-Control","no-store, max-age=0");
   const commerce=commercialConfig();
   const requestStartedAt=Date.now();
@@ -203,3 +203,55 @@ export default async function handler(req,res){
     return res.status(e?.status||500).json({error:e?.code||"pro_error",message:e?.message||"WarBoost PRO error",requirements:e?.requirements||undefined});
   }
 }
+
+// Vercel Web Standard Function entry point. Consume the request body exactly
+// once as bytes before creating any legacy-compatible request fields or parsing
+// JSON. The existing action handler remains shared by every route action.
+export default {
+  async fetch(request){
+    if(!request||typeof request.arrayBuffer!=="function")
+      return Response.json({error:"REQUEST_REQUIRED"},{status:400});
+    const declaredLength=Number(request.headers?.get?.("content-length"));
+    if(Number.isFinite(declaredLength)&&declaredLength>1024*1024)
+      return Response.json({error:"BODY_TOO_LARGE",message:"Corps trop volumineux."},{status:413});
+    let rawBody;
+    try{
+      rawBody=Buffer.from(await request.arrayBuffer());
+    }catch{
+      return Response.json({error:"RAW_BODY_REQUIRED",message:"Corps brut Stripe requis."},{status:400});
+    }
+    if(rawBody.byteLength>1024*1024)
+      return Response.json({error:"BODY_TOO_LARGE",message:"Corps trop volumineux."},{status:413});
+    const url=new URL(request.url);
+    const query={};
+    for(const [key,value] of url.searchParams){
+      if(!(key in query))query[key]=value;
+      else if(Array.isArray(query[key]))query[key].push(value);
+      else query[key]=[query[key],value];
+    }
+    const req={
+      method:request.method,
+      url:request.url,
+      query,
+      headers:Object.fromEntries(request.headers.entries()),
+      rawBody
+    };
+    const headers=new Headers({"Cache-Control":"no-store, max-age=0"});
+    let status=200,response=null;
+    const res={
+      setHeader(name,value){headers.set(name,String(value));return this},
+      status(code){status=Number(code)||500;return this},
+      json(data){
+        if(!headers.has("Content-Type"))headers.set("Content-Type","application/json; charset=utf-8");
+        response=new Response(JSON.stringify(data),{status,headers});
+        return response;
+      },
+      send(data){
+        response=new Response(data,{status,headers});
+        return response;
+      }
+    };
+    const returned=await handleApiRequest(req,res);
+    return returned instanceof Response?returned:response||new Response(null,{status,headers});
+  }
+};

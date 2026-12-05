@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {Readable} from "node:stream";
+import {createHmac} from "node:crypto";
 import {billingFixture,userA,userB,userBeta,userFree,userLive,userCountry} from "./billing-test-fixture.mjs";
 import {commercialConfig,createCheckoutForUser,createPortalForUser,processWebhook,verifyWebhookSignature,subscriptionActive,readRawBody,recordLiveConsent} from "../lib/commercial-pro.js";
 import {entitlementForUser,requireProductUser} from "../lib/pro-access.js";
@@ -15,6 +15,18 @@ const user=id=>({id,email:id===userBeta?"beta@example.test":id===userA?"a@exampl
 const createTestCheckout=(account,options={})=>createCheckoutForUser(account,{billingCountry:"FR",...options});
 const deliver=e=>processWebhook(...fixture.sign(e));
 async function call(handler,id,{method="GET",query={},body=null,parsedOnly=false}={}){
+  if(handler&&typeof handler.fetch==="function"){
+    const url=new URL("https://warboost.test/api/pro");
+    for(const [key,value] of Object.entries(query))
+      for(const item of Array.isArray(value)?value:[value])url.searchParams.append(key,String(item));
+    const headers={authorization:`Bearer ${id}`,"x-warboost-beta-consent":"2026-09-05-safe-launch-v2"};
+    if(method==="POST")headers["content-type"]="application/json";
+    const request=new Request(url,{method,headers,body:method==="POST"?JSON.stringify(body||{}):undefined});
+    const response=await handler.fetch(request);
+    const data=(response.headers.get("content-type")||"").includes("application/json")?
+      await response.json():Buffer.from(await response.arrayBuffer());
+    return {code:response.status,data};
+  }
   let result;
   const req={method,query,headers:{authorization:`Bearer ${id}`,"x-warboost-beta-consent":"2026-09-05-safe-launch-v2"},body:body||{}};
   if(!parsedOnly)req.rawBody=Buffer.from(body?JSON.stringify(body):"");
@@ -22,12 +34,14 @@ async function call(handler,id,{method="GET",query={},body=null,parsedOnly=false
   await handler(req,res);return result;
 }
 async function callWebhook(raw,signature,mode="test"){
-  let result,bodyReads=0;
-  const req=Readable.from([Buffer.from(raw)]);
-  Object.assign(req,{method:"POST",query:{action:"webhook",mode},headers:{"stripe-signature":signature}});
-  Object.defineProperty(req,"body",{get(){bodyReads++;return {parsed:"not the signed payload"}}});
-  const res={setHeader(){},status(n){this.code=n;return this},json(data){result={code:this.code||200,data};return this}};
-  await proHandler(req,res);return {...result,bodyReads};
+  const request=new Request(`https://warboost.test/api/pro?action=webhook&mode=${encodeURIComponent(mode)}`,
+    {method:"POST",headers:{"stripe-signature":signature},body:raw});
+  const arrayBuffer=request.arrayBuffer.bind(request);
+  let rawBytesRead=false,jsonReads=0;
+  request.arrayBuffer=async()=>{rawBytesRead=true;return arrayBuffer()};
+  request.json=async()=>{jsonReads++;throw Error("JSON must not be read before signature verification")};
+  const response=await proHandler.fetch(request);
+  return {code:response.status,data:await response.json(),rawBytesRead,jsonReads};
 }
 try{
   await test("Migrations execute and re-run on isolated PostgreSQL; tables/RPCs are not client-writable",async()=>{
@@ -209,20 +223,26 @@ try{
     await deliver(e);assert.equal((await deliver(e)).duplicate,true);
     assert.equal((await fixture.pg.query("select count(*)::int n from warboost_subscriptions where user_id=$1",[userA])).rows[0].n,1);
   });
-  await test("Vercel webhook consumes signed stream before req.body and preserves signature/deduplication",async()=>{
+  await test("Vercel Web Request.arrayBuffer verifies original bytes and preserves webhook deduplication",async()=>{
     const e=fixture.event("customer.subscription.updated",subscription);
-    const [raw,signature]=fixture.sign(e);
+    e.data.object.description="événement signé";
+    const raw=` \n${JSON.stringify(e)}\n `;
+    const timestamp=Math.floor(Date.now()/1000);
+    const digest=createHmac("sha256","whsec_fixture_only")
+      .update(Buffer.concat([Buffer.from(`${timestamp}.`),Buffer.from(raw,"utf8")])).digest("hex");
+    const signature=`t=${timestamp},v1=${digest}`;
     const first=await callWebhook(raw,signature);
     assert.equal(first.code,200,JSON.stringify(first.data));
-    assert.equal(first.bodyReads,0,"the parsed body must not be inspected before consuming the request stream");
+    assert.equal(first.rawBytesRead,true,"Vercel Request.arrayBuffer() must be used");
+    assert.equal(first.jsonReads,0,"JSON parsing must not precede raw-byte signature validation");
     const duplicate=await callWebhook(raw,signature);
     assert.equal(duplicate.code,200);
     assert.equal(duplicate.data.duplicate,true);
-    assert.equal(duplicate.bodyReads,0);
+    assert.equal(duplicate.rawBytesRead,true);assert.equal(duplicate.jsonReads,0);
     const invalid=await callWebhook(raw,signature.replace(/v1=.*/,"v1="+"0".repeat(64)));
     assert.equal(invalid.code,400);
     assert.equal(invalid.data.error,"INVALID_WEBHOOK_SIGNATURE");
-    assert.equal(invalid.bodyReads,0);
+    assert.equal(invalid.rawBytesRead,true);assert.equal(invalid.jsonReads,0);
     assert.equal((await fixture.pg.query("select count(*)::int n from warboost_billing_events where event_id=$1",[e.id])).rows[0].n,1);
   });
   await test("Parallel delivery of the same event is safe and retryable",async()=>{
