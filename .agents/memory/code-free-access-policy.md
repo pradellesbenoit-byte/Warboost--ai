@@ -20,3 +20,7 @@ FREE AI must remain bounded by per-player, network and deployment-wide limits. T
 **Why:** The owner explicitly rejected a hard-coded global ceiling of 30 FREE scans/day, not budget protection itself.
 
 **How to apply:** Preserve the starting personal quota of three daily scans and independent historical/paid PRO rights. Missing anti-abuse configuration must fail closed, never enable unlimited scans.
+
+Alliance routes (join, invite, alliance-role, sync) require an authenticated, consenting account and refuse only an explicitly revoked beta status; a missing invitation no longer blocks them. R4/R5 authority stays canonical.
+
+**Why:** Dec 2026 audit: new PRO/FREE players were blocked by the old invitation gate.

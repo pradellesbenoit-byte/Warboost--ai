@@ -65,7 +65,8 @@ const source=fs.readFileSync("app.js","utf8");
 function extract(name){const start=source.search(new RegExp(`(?:async )?function ${name}\\(`));
   return source.slice(start,source.indexOf("\n}",start)+2)}
 const context={analysisIndicator:indicator,activeLoadingOperations:0,idleLifecycle:{setBusy(){},noteActivity(){}},
-  state:{},lang:"fr",authHeaders:x=>x,t:translator("fr"),currentVsWeek:()=>1,currentVsDay:()=>1};
+  state:{},lang:"fr",authHeaders:x=>x,t:translator("fr"),currentVsWeek:()=>1,currentVsDay:()=>1,
+  adviceLanguage:()=>"fr",adviceResponseLanguageMatches:()=>true,adviceRequestFailure:x=>({kind:"timeout",...x})};
 vm.createContext(context);
 vm.runInContext(extract("beginActiveLoadingOperation")+"\n"+extract("requestAdvice")+"\n"+extract("fetchWarBoostScan"),context);
 for(const scope of ["player","alliance","vs","season"]){
@@ -75,7 +76,8 @@ for(const scope of ["player","alliance","vs","season"]){
   settle({response:{ok:true},json:{ok:true}});await request;assert.equal(indicator.pending,0);
 }
 context.fetchJsonBounded=async()=>{throw Object.assign(Error("private"),{code:"request_timeout"})};
-assert.equal(await context.requestAdvice("player"),null);
+const timedOutAdvice=await context.requestAdvice("player");
+assert.equal(timedOutAdvice?.ok,false,"player advice timeout becomes a bounded failure, never a crash");
 await assert.rejects(context.fetchWarBoostScan({}),e=>e.code==="SCAN_REQUEST_TIMEOUT"&&!e.message.includes("private"));
 assert.equal(indicator.pending,0);assert.equal(context.activeLoadingOperations,0);
 

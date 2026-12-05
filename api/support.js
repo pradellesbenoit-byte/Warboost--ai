@@ -1,6 +1,6 @@
 import {createHash,randomBytes,timingSafeEqual} from "node:crypto";
 import {requireUser} from "../lib/auth.js";
-import {betaAccessForUserAsync} from "../lib/beta-access.js";
+import {betaAccessForUserAsync,accountAccessFromBeta,BETA_CODE_ACCEPT_UNTIL} from "../lib/beta-access.js";
 import {fetchWithTimeout} from "../lib/http-timeout.js";
 import {activateBetaInvitationAtomic,betaInvitationError} from "../lib/beta-invitation-store.js";
 import accountDeletionHandler from "../lib/account-deletion-handler.js";
@@ -14,7 +14,6 @@ function adminEmails(){return [...new Set(String(process.env.WARBOOST_SUPPORT_AD
 const DEFAULT_BETA_CODE_HASH="13da15f59b83d395f6a637de15953870754436f9069d2819f78becb9a8bf2a32";
 const BETA_CODE_SOURCE="beta-code-hf8.6.5";
 const BETA_CODE_MAX_USERS=25;
-const BETA_CODE_ACCEPT_UNTIL=Date.parse("2026-10-31T23:59:59Z");
 function normalizeBetaCode(v){return String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,80)}
 function betaCodeHash(){const raw=String(process.env.WARBOOST_BETA_CODE_HASH||DEFAULT_BETA_CODE_HASH).trim().toLowerCase();return /^[a-f0-9]{64}$/.test(raw)?raw:DEFAULT_BETA_CODE_HASH}
 function betaCodeMatches(v){const got=createHash("sha256").update(normalizeBetaCode(v)).digest(),want=Buffer.from(betaCodeHash(),"hex");return got.length===want.length&&timingSafeEqual(got,want)}
@@ -191,8 +190,8 @@ export default async function handler(req,res){
     }
 
     if(action==="create"){
-      if(!beta.configured)return res.status(503).json({error:"BETA_INVITES_NOT_CONFIGURED"});
-      if(!beta.allowed)return res.status(403).json({error:"BETA_INVITE_REQUIRED"});
+      // Every authenticated player may contact support; only a revoked account is refused.
+      if(!accountAccessFromBeta(beta).allowed)return res.status(403).json({error:"BETA_INVITE_REVOKED"});
       const category=cleanCategory(req.body?.category),subject=safeText(req.body?.subject,140),description=safeText(req.body?.description,6000),diagnosticsConsented=req.body?.diagnostics_consent===true;
       if(!category)return res.status(400).json({error:"SUPPORT_CATEGORY_REQUIRED"});
       if(subject.length<3||description.length<30)return res.status(400).json({error:"SUPPORT_FIELDS_REQUIRED"});

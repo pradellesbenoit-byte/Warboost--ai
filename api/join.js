@@ -1,5 +1,5 @@
 import {configured,findInvite,findAllianceByScope,getAllianceMembership,getAllianceById,getProfile,joinAlliance} from "../lib/supabase.js";
-import {requireBetaUser} from "../lib/beta-access.js";
+import {requireAccountUser} from "../lib/beta-access.js";
 import {joinProofForAlliance,publicAllianceScope} from "../lib/alliance-scope.js";
 
 function fail(status,code,message){return Object.assign(new Error(message||code),{status,code})}
@@ -11,7 +11,7 @@ export default async function handler(req,res){
   if(!code)return res.status(400).json({error:"invite_code_required"});
   if(!configured())return res.status(503).json({error:"database_not_configured"});
   try{
-    const {user}=await requireBetaUser(req,{consent:true}),target=await findInvite(code);
+    const {user}=await requireAccountUser(req,{consent:true}),target=await findInvite(code);
     if(!target)return res.status(404).json({error:"invite_not_found"});
     if(String(target.server_id||"").trim()&&String(target.tag||"").trim()){const sameScope=await findAllianceByScope(target.server_id,target.tag);if(sameScope.length!==1||String(sameScope[0]?.id||"")!==String(target.id||""))throw fail(409,"alliance_scope_ambiguous_admin_required","This server/alliance scope is ambiguous and must be reviewed before anyone can join.");}
 

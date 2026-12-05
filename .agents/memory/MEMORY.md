@@ -58,3 +58,5 @@
 - [SQL fixture provenance](sql-fixture-provenance.md) — native PostgreSQL passes do not prove Supabase compatibility unless fixtures reflect audited types and keys.
 - [Endgame coach evidence](endgame-coach-policy.md) — separate scan coverage from optional optimization facts; the local coach must not trigger paid AI or unnecessary rescans.
 - [Managed Payments billing](launch-card-lifecycle.md) — new PRO subscriptions use Stripe Managed Payments only; no parallel custom charges, and LIVE stays closed until final-country controls pass.
+- [Billing ledger lineage](billing-ledger-lineage.md) — prod has an earlier LIVE ledger; entitlement reads both ledgers, verifies each row, never rewrites history.
+- [Shared scan capacity](shared-scan-capacity.md) — scans need a shared DB lease; missing migration fails closed (503); FREE limits live in one policy row.

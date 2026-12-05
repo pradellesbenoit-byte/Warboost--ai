@@ -11,7 +11,8 @@ const roleApi=read("api/alliance-role.js"),app=read("app.js"),server=read("serve
 assert.equal(apiFiles.length,12,`Expected 12 Vercel functions, found ${apiFiles.length}`);
 assert.equal(apiFiles.includes("alliance-roster-diagnostic.js"),false);
 assert.match(roleApi,/req\.method==="GET"&&String\(req\.query\?\.action\|\|""\)==="roster_diagnostic"/);
-assert.match(roleApi,/requireBetaUser\(req,\{consent:true\}\)/);
+// Alliance roles need an authenticated, consenting, non-revoked account; R4/R5 is checked canonically.
+assert.match(roleApi,/requireAccountUser\(req,\{consent:true\}\)/);
 assert.match(roleApi,/getAllianceMembership\(user\.id\)/);
 assert.match(roleApi,/getAllianceRoster\(user\.id\)/);
 const diagnosticBlock=roleApi.slice(roleApi.indexOf('action||"")==="roster_diagnostic"'),roleApi.indexOf('if(req.method!=="POST")'));

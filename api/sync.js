@@ -3,9 +3,8 @@ import {reconcileCloudSquads} from "../lib/squad-freshness.js";
 import {syncAllianceRoster} from "../lib/roster-import-sync.js";
 import {rosterImportRequest} from "../lib/roster-sync.js";
 import {configured,userConfigured,getProfile,getProfileForUser,saveProfileIfUnchanged,saveProfileForUserIfUnchanged,insertSnapshot,insertSnapshotForUser,getAllianceRoster,updateAllianceScopeRoster,joinAlliance} from "../lib/supabase.js";
-import {requireBetaUser} from "../lib/beta-access.js";
 import {requireProductUser} from "../lib/pro-access.js";
-import {betaAccessForUserAsync} from "../lib/beta-access.js";
+import {betaAccessForUserAsync,accountAccessFromBeta} from "../lib/beta-access.js";
 import {mergeCloudRosterPreservingManual,mergeCloudRosterWithIdentity,mergeCurrentPlayerActivityIntoRoster} from "../lib/alliance-roster-merge.js";
 import {mergeSharedAllianceRoster} from "../lib/shared-alliance-roster.js";
 import {linkCurrentPlayerIdentityIntoRoster,normalizeServerId,normalizeAllianceTag} from "../lib/alliance-identity.js";
@@ -26,7 +25,7 @@ export default async function handler(req,res){res.setHeader("Cache-Control","no
     const {user}=await requireProductUser(req,{consent:true}),playerId=user.id,access=accessToken(req);
     if(req.body?.operation==="alliance_roster"||
       (!req.body?.operation&&req.body?.state?.alliance?.roster_sync_status==="pending")){
-      const beta=await betaAccessForUserAsync(user);
+      const beta=accountAccessFromBeta(await betaAccessForUserAsync(user));
       // Older roster clients also remain roster-only: never fall through to profile writes.
       const request=req.body.operation==="alliance_roster"?req.body:rosterImportRequest(req.body.state,req.body.locale);
       if(req.body.operation!=="alliance_roster"){
@@ -38,8 +37,9 @@ export default async function handler(req,res){res.setHeader("Cache-Control","no
       return res.status(result.status).json(result.body);
     }
     const userMode=userConfigured()&&Boolean(access),current=normalizeState({...req.body?.state,player_id:playerId}),requestedRosterSync=current.alliance?.roster_sync_status==="pending";let base=current,saved=null,alliancePendingCanonical=false;
-    // Personal synchronization has no legacy code requirement. Alliance paths retain their beta gate.
-    const allianceBeta=await betaAccessForUserAsync(user);
+    // No legacy invitation is required for personal or alliance synchronization.
+    // Only an explicit revocation blocks alliance paths; canonical R4/R5 checks stay below.
+    const allianceBeta=accountAccessFromBeta(await betaAccessForUserAsync(user));
     if(requestedRosterSync&&!allianceBeta.allowed)return res.status(403).json({error:"BETA_INVITE_REQUIRED",roster_confirmation:rosterConfirmation()});
     if(requestedRosterSync&&!configured())throw Object.assign(new Error("Roster cloud service unavailable"),{status:503,code:"roster_cloud_service_unavailable"});
     if(configured()||userMode){

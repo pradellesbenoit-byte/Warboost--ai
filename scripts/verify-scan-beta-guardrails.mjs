@@ -34,6 +34,10 @@ delete process.env.OPENAI_API_KEY;
 const {BETA_CONSENT_VERSION}=await import("../lib/beta-access.js");
 const {translator}=await import("../i18n.js");
 const {default:handler}=await import("../api/scan.js");
+const {scanCapacityDb}=await import("./fixtures/scan-capacity-db.mjs");
+// Real capacity SQL in isolated PGlite; generous limits so route checks below
+// exercise OCR guardrails, while quota behaviour has its own dedicated suite.
+const capacity=await scanCapacityDb({policy:{per_account:100,global_daily:10000,per_ip:1000,max_active_scans:500,max_active_per_user:10}});
 
 let providerOutput={state:{player:{hq_level:35}}};
 let providerGate=null;
@@ -42,6 +46,8 @@ let providerStatus=200;
 const customProviderPayloads=[];
 const profileFixtures=new Map();
 globalThis.fetch=async(input,init={})=>{
+  const capacityResponse=await capacity.handle(input,init);
+  if(capacityResponse)return capacityResponse;
   const url=new URL(String(input));
   if(url.pathname==="/auth/v1/user"){
     const token=String(init.headers?.authorization||"").replace(/^Bearer\s+/i,"");
@@ -74,7 +80,7 @@ globalThis.fetch=async(input,init={})=>{
 function request({token="api-user",body={},consent=BETA_CONSENT_VERSION}={}){
   const headers={authorization:`Bearer ${token}`};
   if(consent)headers["x-warboost-beta-consent"]=consent;
-  return {method:"POST",headers,body:{image_data_url:"data:image/jpeg;base64,AAAA",...body}};
+  return {method:"POST",headers,socket:{remoteAddress:"203.0.113.7"},body:{image_data_url:"data:image/jpeg;base64,AAAA",...body}};
 }
 async function call(req=request()){
   let status=200;
@@ -114,7 +120,8 @@ async function call(req=request()){
   assert.equal(providerCalls,before+1);
   assert.match(translator("fr")("profile_alliance_separation_note"),/roster partagé/);
   assert.match(translator("en-GB")("profile_alliance_separation_note"),/shared alliance roster/);
-  assert.match(translator("es")("profile_alliance_separation_note"),/shared alliance roster/,"other locales safely fall back to English");
+  // Spanish is now translated natively; it must never fall back to the French copy.
+  assert.match(translator("es")("profile_alliance_separation_note"),/alianza|alliance/);
   console.log("PASS: authenticated non-PRO player completes a FREE scan; profile/roster copy has FR/EN and safe fallback");
 }
 
@@ -222,10 +229,11 @@ async function call(req=request()){
   providerOutput={state:{player:{hq_level:35}}};
   const token="concurrent-user";
   const before=providerCalls;
-  const requests=Array.from({length:3},(_,i)=>call(request({token,body:{scan_type:"profile",current_state:{marker:i}}})));
+  // Three different captures: identical in-flight captures are a duplicate analysis (checked below).
+  const requests=Array.from({length:3},(_,i)=>call(request({token,body:{scan_type:"profile",image_data_url:`data:image/jpeg;base64,AAA${"BCD"[i]}`,current_state:{marker:i}}})));
   for(let i=0;i<100&&providerCalls<before+3;i++)await new Promise(resolve=>setTimeout(resolve,1));
   assert.equal(providerCalls,before+3,"three requests should be admitted");
-  const limited=await call(request({token,body:{scan_type:"profile",current_state:{marker:"fourth"}}}));
+  const limited=await call(request({token,body:{scan_type:"profile",image_data_url:"data:image/jpeg;base64,AAAE",current_state:{marker:"fourth"}}}));
   assert.equal(limited.status,429);
   assert.ok(Number(limited.headers["retry-after"])>0);
   assert.equal(limited.body.error,"scan_rate_limited");

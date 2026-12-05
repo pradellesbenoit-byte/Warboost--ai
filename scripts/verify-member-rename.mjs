@@ -110,7 +110,7 @@ assert.equal(linked.roster[0].name,"Nouveau");assert.equal(linked.unlinked_accou
 let actor="manager",actorRole="R4",revision="initial",conflict=false,writes=0,roster=[a,b,manager];
 const alliance=()=>({id:"alliance",server_id:"884",tag:"ALL4",owner_player_id:"owner",roster,updated_at:revision});
 const deps={...rank,...identity,...lifecycle,...canonicalAccess,...authorization,prepareRosterRename,randomUUID,
-  configured:()=>true,requireBetaUser:async()=>({user:{id:actor}}),
+  configured:()=>true,requireBetaUser:async()=>({user:{id:actor}}),requireAccountUser:async()=>({user:{id:actor},access:{allowed:true}}),
   getAllianceMembership:async()=>({alliance_id:"alliance",player_id:actor,role:actorRole}),
   getProfile:async()=>({state:{player:{name:actor==="manager"?"Chef":"Autre",server_id:"884",role:actorRole},alliance:{tag:"ALL4"}}}),
   getAllianceRoster:async()=>({alliance:structuredClone(alliance()),roster:structuredClone(roster),cloud_roster:[],

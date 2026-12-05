@@ -1,4 +1,5 @@
 import test from "node:test";
+import {publicUiCopy} from "../lib/public-ui-copy.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
@@ -17,7 +18,10 @@ function fn(name){
   return source.slice(start-6,start)==="async "?`async ${body}`:body;
 }
 function listener(id,event,optional=true){
-  const start=source.indexOf(`$("#${id}")${optional?"?.":"."}addEventListener("${event}",`);
+  const marker=`$("#${id}")${optional?"?.":"."}addEventListener("${event}",`;
+  let start=source.indexOf(marker);
+  // Skip the one-line profile-avatar draft reset; it shares these controls but is not the scan handler.
+  while(start>=0&&source.startsWith(`${marker}clearPendingProfileAvatarDraft`,start))start=source.indexOf(marker,start+1);
   assert.ok(start>=0,`${id}/${event}`);
   // These application listeners terminate on their own line.
   const end=source.indexOf("\n});",start);
@@ -60,7 +64,7 @@ function setup(type="squad1"){
     imageToDataUrlLimited:async file=>file.data,
     updateScanCaptureMode:()=>ctx.updateTechnologyScanPreview(),
     createScanReviewDraft:()=>({}),state:{squads:[]},
-    requireBetaAccess:()=>true,requireBetaConsent:()=>true,
+    requireBetaAccess:()=>true,requireBetaConsent:()=>true,clearPendingProfileAvatarDraft:()=>{},pendingProfileAvatar:null,profileAvatarCropper:null,publicUiCopy,
     cloudSession:{access_token:"synthetic-not-a-real-token"},
     analyzePlayerCaptureBatch:async()=>null,fetchWarBoostScan:()=>{throw new Error("unexpected request")},
     scanResultHasUsefulData:()=>true,scanReviewEntries:()=>[{}],

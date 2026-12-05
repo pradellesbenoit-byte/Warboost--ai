@@ -13,7 +13,8 @@ function setup(){
   const pending=deferred(),remembered=[],nodes=new Map();
   function node(id){
     if(!nodes.has(id))nodes.set(id,{textContent:"synthetic-private",innerHTML:"synthetic-private",disabled:false,
-      classList:{add(){},remove(){},toggle(){}},addEventListener(_event,cb){this.callback=cb}});
+      classList:{add(){},remove(){},toggle(){}},attributes:{},setAttribute(name,value){this.attributes[name]=String(value)},removeAttribute(name){delete this.attributes[name]},
+      addEventListener(_event,cb){this.callback=cb}});
     return nodes.get(id);
   }
   const state={player_id:"fixture-a",player:{name:"Fixture A",hq_level:9,role:"R4",

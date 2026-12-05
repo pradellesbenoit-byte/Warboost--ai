@@ -36,7 +36,8 @@ function harness(options={}){
       if(options.authError)throw Object.assign(Error("private auth detail"),{status:options.authError==="AUTH_REQUIRED"?401:428,code:options.authError});
       return {user:{id:owner}};
     },
-    betaAccessForUserAsync:async()=>({allowed:!options.noBeta}),
+    // A missing invitation no longer blocks alliance sync; only an explicit revocation does.
+    betaAccessForUserAsync:async()=>({allowed:!options.noBeta,access_status:options.noBeta?"revoked":"accepted"}),
     getProfile:async id=>{assert.equal(id,owner);return {state:copy(cloud),updated_at:revision}},
     getProfileForUser:async(id,token)=>{assert.equal(id,owner);assert.equal(token,"synthetic-token");return {state:copy(cloud),updated_at:revision}},
     getAllianceRoster:async()=>{

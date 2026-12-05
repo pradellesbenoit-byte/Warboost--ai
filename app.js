@@ -653,7 +653,7 @@ async function restorePendingScans(){
     try{
       const techFiles=await loadPendingTechnologyFiles(owner);
       const techImages=[];
-      if(techFiles.length)for(const file of techFiles)techImages.push(await imageToDataUrlLimited(file,1_900_000));
+      if(techFiles.length)for(const file of techFiles)techImages.push(await imageToDataUrlLimited(file,Math.floor(MAX_FORMATION_BATCH_LENGTH/techFiles.length)));
       const pending=techFiles.length?null:await loadPendingSingleScan(owner);
       const files=await loadPendingRosterFiles(owner);
       if(owner!==pendingScanOwner()||scanInputRevision!==inputRevision||scanFileSelectionRevision!==fileRevision)return {ok:true,stale:true};
@@ -4343,7 +4343,11 @@ function beginActiveLoadingOperation(kind="scan"){
 }
 async function fetchWarBoostScan(payload){
   const finishOperation=beginActiveLoadingOperation(payload?.scan_type==="alliance_roster"?"scan:roster":"scan");
-  try{return await fetchJsonBounded("/api/scan",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)},90000)}
+  try{
+    // One id per request lets the server refuse a replayed duplicate on any instance.
+    const body=JSON.stringify({...payload,request_id:payload?.request_id||globalThis.crypto?.randomUUID?.()||undefined});
+    if(body.length>4_000_000)throw Object.assign(new Error(t("roster_scan_error_too_large")),{code:"SCAN_REQUEST_TOO_LARGE"});
+    return await fetchJsonBounded("/api/scan",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body},90000)}
   catch(error){
     if(error?.code==="request_timeout")throw Object.assign(new Error(t("scan_timeout")),
       {code:"SCAN_REQUEST_TIMEOUT",timeout_ms:90000});
@@ -4750,7 +4754,8 @@ $("#scanFile").addEventListener("change",async e=>{
   try{
     await selection.clearPending;if(!selectionIsCurrent())return;
     const multi=scanType==="technology",selected=files;
-    const cap=/^squad[1-4]$/.test(scanType)?Math.floor(MAX_FORMATION_BATCH_LENGTH/selected.length):multi?1_900_000:3_900_000;
+    // One shared request budget keeps every scan body below Vercel's 4.5 MB limit.
+    const cap=Math.floor(MAX_FORMATION_BATCH_LENGTH/selected.length);
     const images=[];for(const file of selected)images.push(await imageToDataUrlLimited(file,cap));
     if(!selectionIsCurrent())return;
     scanImageDataList=images;scanImageData=images[0]||null;
@@ -4820,7 +4825,7 @@ async function analyzeExclusiveScan(){
   try{
     const j=await analyzePlayerCaptureBatch({type:scanType,images:scanImageDataList.length?scanImageDataList:[image],
       isCurrent:()=>scanRequestIsCurrent(request),onProgress:(n,total)=>{status.textContent=`${t("scan_processing")} ${n}/${total}`},
-      request:payload=>fetchWarBoostScan({scan_type:scanType,locale:lang,...payload,...(/^squad[1-4]$/.test(scanType)?{}:{current_state:state})})});
+      request:payload=>fetchWarBoostScan({scan_type:scanType,locale:lang,...payload,...(/^squad[1-4]$/.test(scanType)?{}:{current_state:{player_id:String(state?.player_id||""),alliance:{tag:String(state?.alliance?.tag||"")}}})})});
     if(!j)return;
     const r={ok:true};
     if(!scanRequestIsCurrent(request))return;
@@ -4856,7 +4861,7 @@ async function analyzeReviewedScan(){
   try{
     const j=await analyzePlayerCaptureBatch({type:scanType,images,isCurrent:()=>scanRequestIsCurrent(request),
       onProgress:(n,total)=>{if(scanRequestIsCurrent(request))status.textContent=/^squad[1-4]$/.test(scanType)?t("scan_processing"):`${t("scan_processing")} ${n}/${total}`},
-      request:payload=>fetchWarBoostScan({scan_type:scanType,locale:lang,...payload,current_state:state})});
+      request:payload=>fetchWarBoostScan({scan_type:scanType,locale:lang,...payload,current_state:{player_id:String(state?.player_id||""),alliance:{tag:String(state?.alliance?.tag||"")}}})});
     if(!j)return;
     const r={ok:true};
     if(!scanRequestIsCurrent(request))return;

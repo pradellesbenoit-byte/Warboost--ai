@@ -1,4 +1,5 @@
 import test from "node:test";
+import {publicUiCopy} from "../lib/public-ui-copy.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
@@ -77,7 +78,7 @@ test("actual Player pending notice uses same nonmutating presentation after clou
   const sq={composition_conflict:{scan_pending:JSON.parse(JSON.stringify(pending))}};
   const original=JSON.stringify(sq);
   let notice;
-  const ctx={sq,lang:"fr",uniqueSquadPending:normalize,squadPendingDescription:review.squadPendingDescription,
+  const ctx={sq,lang:"fr",publicUiCopy,uniqueSquadPending:normalize,squadPendingDescription:review.squadPendingDescription,
     document:{createElement:()=>({})},shell:{querySelector:()=>({prepend(node){notice=node}})}};
   vm.createContext(ctx);
   vm.runInContext(code,ctx);

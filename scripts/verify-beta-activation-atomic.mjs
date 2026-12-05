@@ -100,7 +100,7 @@ try{
   assert.ok(current.includes(`const BETA_CODE_SOURCE="${source}";`));
   assert.match(current,/const BETA_CODE_MAX_USERS=25;/);
   assert.equal(Number(await sql("select extract(epoch from accept_until)*1000 from wb1_beta_signup_policy")),
-    Date.parse(current.match(/const BETA_CODE_ACCEPT_UNTIL=Date.parse\("([^"]+)"\)/)[1]));
+    Date.parse(fs.readFileSync("lib/beta-access.js","utf8").match(/export const BETA_CODE_ACCEPT_UNTIL=Date.parse\("([^"]+)"\)/)[1]));
   assert.equal(await sql("select max_users from wb1_beta_signup_policy"),"25");
   // Keep invalid-code coverage independent of the intentionally expired
   // production cohort deadline; the dedicated expiry case below tests closure.
