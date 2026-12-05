@@ -5036,19 +5036,19 @@ async function runStripeTestAccountDiagnostic(){
 }
 function proTestCheckoutError(code,message){
   if(code==="PRO_SUBSCRIPTION_EXISTS")return t("pro_test_subscription_exists");
-  if(code==="BILLING_COUNTRY_REQUIRED"||code==="BILLING_COUNTRY_NOT_APPROVED")return t("pro_country_required");
-  if(["TEST_CHECKOUT_DISABLED","BILLING_COUNTRY_PREFLIGHT_NOT_CONFIGURED","COMMERCIAL_SCHEMA_MISSING","COMMERCIAL_NOT_READY","STRIPE_TEST_KEY_REQUIRED"].includes(code))
+  if(code==="BILLING_COUNTRY_REQUIRED"||code==="BILLING_COUNTRY_NOT_APPROVED"||code==="BILLING_COUNTRY_NOT_COVERED")return t("pro_country_required");
+  if(["TEST_CHECKOUT_DISABLED","TEST_SUBSCRIPTION_CONSENT_REQUIRED","COMMERCIAL_SCHEMA_MISSING","COMMERCIAL_NOT_READY","STRIPE_TEST_KEY_REQUIRED"].includes(code))
     return t("pro_test_checkout_unavailable");
   return message||t("pro_test_checkout_error");
 }
 function renderProLiveConsent(){
   const box=$("#proLiveConsent"),blocked=$("#proLiveBlocked"),live=proState.mode==="live",ready=Boolean(proState.live_payments_enabled);
-  const testCheckout=proState.mode==="test"&&Boolean(proState.test_payment_element_enabled)&&Boolean(proState.test_payments_enabled)&&Boolean(cloudSession?.user)&&!proState.subscription;
+  const testCheckout=proState.mode==="test"&&Boolean(proState.test_managed_checkout_enabled)&&Boolean(proState.test_payments_enabled)&&Boolean(cloudSession?.user)&&!proState.subscription&&!(proState.beta!==false&&proState.active);
   box?.classList.toggle("hidden",!(live&&ready)&&!testCheckout);blocked?.classList.toggle("hidden",!live||ready);
   box?.querySelector("label.voiceToggle")?.classList.toggle("hidden",!live);
   const country=$("#proLiveBillingCountry");
   const allowed=live?(Array.isArray(proState.live_approved_billing_countries)?proState.live_approved_billing_countries:[]):
-    (Array.isArray(proState.test_payment_element_countries)?proState.test_payment_element_countries:[]);
+    (Array.isArray(proState.test_managed_checkout_countries)?proState.test_managed_checkout_countries:[]);
   const countryLabel=box?.querySelector('label[for="proLiveBillingCountry"]');
   if(countryLabel){const key=live?"pro_live_country":"pro_test_countries_available";countryLabel.dataset.i18n=key;countryLabel.textContent=t(key)}
   if(country&&(live&&ready||testCheckout)){
@@ -5060,9 +5060,9 @@ function renderProLiveConsent(){
   let disclaimer=$("#proBillingCountryDisclaimer");
   if(!disclaimer&&country){disclaimer=document.createElement("small");disclaimer.id="proBillingCountryDisclaimer";country.closest(".field")?.after(disclaimer)}
   if(disclaimer){const key=live?"pro_country_disclaimer":"pro_test_country_verification";disclaimer.dataset.i18n=key;disclaimer.classList.toggle("hidden",!(live&&ready||testCheckout));disclaimer.textContent=t(key);country?.setAttribute("aria-describedby","proBillingCountryDisclaimer")}
-  for(const [id,value] of [["proLiveTermsLink",proState.terms_url],["proLivePrivacyLink",proState.privacy_url]]){
+  for(const [id,value] of [["proLiveTermsLink",live?proState.terms_url:"/cgv.html"],["proLivePrivacyLink",live?proState.privacy_url:"/privacy.html"]]){
     const link=$("#"+id);if(!link)continue;
-    try{if(!live)throw new Error();const url=new URL(String(value||""));if(url.protocol!=="https:")throw new Error();link.href=url.href;link.classList.remove("hidden")}
+    try{const url=new URL(String(value||""),location.origin);if(url.protocol!=="https:"||url.origin!==location.origin&& !live)throw new Error();link.href=url.href;link.classList.remove("hidden")}
     catch{link.removeAttribute("href");link.classList.add("hidden")}
   }
 }
@@ -5076,15 +5076,15 @@ function renderProTestAvailability(blocked){
   }
   const serverDiagnosticsVerified=typeof proState.mode==="string"&&
     typeof proState.configured==="boolean"&&typeof proState.test_payments_enabled==="boolean"&&
-    typeof proState.test_payment_element_enabled==="boolean";
+    typeof proState.test_managed_checkout_enabled==="boolean";
   if(serverDiagnosticsVerified){
     const ready=value=>t(value?"pro_test_diag_ready":"pro_test_diag_blocked");
     status.textContent=`${t("pro_test_blocked_notice")} ${t("pro_test_blocked_diagnostic",{
       mode:t(proState.mode==="test"?"pro_test_diag_active":"pro_test_diag_inactive"),
       setup:ready(proState.configured),
       billing:ready(proState.test_payments_enabled),
-      element:ready(proState.test_payment_element_enabled),
-      countries:Array.isArray(proState.test_payment_element_countries)?proState.test_payment_element_countries.length:0
+      element:ready(proState.test_managed_checkout_enabled),
+      countries:Array.isArray(proState.test_managed_checkout_countries)?proState.test_managed_checkout_countries.length:0
     })}`;
   }else{
     status.textContent=t("pro_test_blocked_unverified");
@@ -5214,7 +5214,6 @@ function renderPro(){
   syncTestContractUi();
   const pill=$("#proPill"),btn=$("#proActionBtn"),title=$("#proTitle"),price=$("#proPrice"),section=$("#proSection");
   if(!pill||!btn)return;
-  syncProTestPaymentConfirmButton();
   if(isNativeWarBoost){
      $("#stripeTestAccountDiagnostic")?.classList.add("hidden");
      renderProTestAvailability(false);
@@ -5226,7 +5225,7 @@ function renderPro(){
   }
   let portalBtn=$("#proPortalBtn");
   if(portalBtn&&!portalBtn.dataset.billingBound){portalBtn.addEventListener("click",()=>openProAction(true));portalBtn.dataset.billingBound="true"}
-   const live=proState.mode==="live",testEnabled=Boolean(proState.test_payments_enabled),testCheckoutEnabled=proState.mode==="test"&&Boolean(proState.test_payment_element_enabled)&&testEnabled,liveEnabled=Boolean(proState.live_payments_enabled);
+   const live=proState.mode==="live",testEnabled=Boolean(proState.test_payments_enabled),testCheckoutEnabled=proState.mode==="test"&&Boolean(proState.test_managed_checkout_enabled)&&testEnabled,liveEnabled=Boolean(proState.live_payments_enabled);
   if(portalBtn){portalBtn.classList.toggle("hidden",!proState.can_manage_billing||safeLaunchBetaMode()||Boolean(proState.subscription));portalBtn.disabled=live?!proState.live_provider_ready:!testEnabled;portalBtn.textContent=live?t("pro_live_cancel"):"Portail client · TEST"}
   const logged=Boolean(cloudSession?.user),beta=safeLaunchBetaMode(),included=Boolean(beta&&logged&&proState.active);
   const diagnosticUi=ensureStripeTestAccountDiagnosticUi(),diagnosticButton=$("#stripeTestAccountDiagnosticBtn"),diagnosticAllowed=logged&&proState.stripe_test_account_diagnostic_visible===true;
@@ -5234,24 +5233,21 @@ function renderPro(){
   diagnosticUi?.classList.toggle("hidden",!diagnosticAllowed);
   if(!diagnosticAllowed){const diagnosticStatus=$("#stripeTestAccountDiagnosticStatus");if(diagnosticStatus){diagnosticStatus.textContent="";diagnosticStatus.classList.add("hidden")}}
   section?.classList.toggle("betaIncluded",beta);renderCommercialPreview();renderProLiveConsent();
-   $("#proTestConsent")?.classList.toggle("hidden",!(logged&&testCheckoutEnabled&&!proState.subscription));
+   $("#proTestConsent")?.classList.toggle("hidden",!(logged&&testCheckoutEnabled&&!proState.subscription&&!(proState.beta!==false&&proState.active)));
   pill.textContent=included?"BÊTA GRATUITE":proState.active?(live?"PRO · LIVE":"PRO · TEST"):"FREE";
   pill.classList.toggle("active",Boolean(proState.active));
    if(!logged){renderProTestAvailability(false);title.textContent="WarBoost PRO";price.textContent=t("connect_for_pro");btn.textContent=t("login");btn.disabled=false;return}
    if(included){
      title.textContent=t("beta_pro_included");price.textContent="Accès PRO gratuit conservé pendant la phase bêta.";
-     const testCheckout=testCheckoutEnabled&&!proState.subscription;
-       const testCheckoutBlocked=!live&&!proState.subscription&&!testCheckoutEnabled;
-       btn.textContent=testCheckout?t("pro_test_setup_button"):testCheckoutBlocked?t("pro_test_blocked_button"):proState.can_manage_billing?(live?t("pro_live_cancel"):"Portail client · TEST"):t("beta_pro_included");
-      btn.disabled=testCheckout?false:testCheckoutBlocked?true:!proState.can_manage_billing||(live?!proState.live_provider_ready:!testEnabled);
-      renderProTestAvailability(testCheckoutBlocked);
+     btn.textContent=t("beta_pro_included");btn.disabled=true;
+     renderProTestAvailability(false);
      return
    }
   title.textContent=proState.active?(live?"WarBoost PRO":"WarBoost PRO · TEST"):"WarBoost PRO — 4,99 € / mois";
   price.textContent=proState.subscription?.cancel_at_period_end?`Résiliation prévue à l’échéance : ${proState.subscription.current_period_end||"à confirmer"}`:proState.active?(live?t("pro_live_active"):"Abonnement TEST actif — aucun débit réel."):"Abonnement mensuel préparé. Aucun paiement réel disponible.";
    const manage=Boolean(proState.subscription);
      const testCheckoutBlocked=!live&&!manage&&!testCheckoutEnabled;
-     btn.textContent=manage?(live?t("pro_live_cancel"):"Portail client · TEST"):live?t("pro_live_checkout"):testCheckoutBlocked?t("pro_test_blocked_button"):t("pro_test_setup_button");
+     btn.textContent=manage?(live?t("pro_live_cancel"):"Portail client · TEST"):live?t("pro_live_checkout"):testCheckoutBlocked?t("pro_test_blocked_button"):t("pro_test_checkout_button");
    btn.disabled=manage?(live?!proState.live_provider_ready:!testEnabled):(live?!liveEnabled:!testCheckoutEnabled);
     renderProTestAvailability(testCheckoutBlocked);
 }
@@ -5716,40 +5712,40 @@ async function openProAction(portalOnly=false){
   if(!cloudSession?.user){openDrawer("account");return}
   if(proActionBusy){proMessage(t("commercial_payment_not_ready"));return}
   const live=proState.mode==="live",mode=live?"live":"test",hasSubscription=Boolean(proState.subscription);
-  const testCheckout=mode==="test"&&portalOnly!==true&&!hasSubscription;
-  const action=portalOnly===true||hasSubscription||(live&&safeLaunchBetaMode()&&proState.can_manage_billing)?"portal":testCheckout?"test_setup_intent":"checkout";
-  if(proState.beta!==false&&!proState.can_manage_billing&&action!=="test_setup_intent"){proMessage(t("beta_payment_disabled"),true);return}
+  const action=portalOnly===true||hasSubscription?"portal":"checkout";
+  if(proState.beta!==false&&proState.active&&!hasSubscription){proMessage(t("beta_payment_disabled"),true);return}
   const ready=action==="portal"?(live?Boolean(proState.live_provider_ready):Boolean(proState.test_payments_enabled)):
-    action==="test_setup_intent"?Boolean(proState.test_payment_element_enabled&&proState.test_payments_enabled):Boolean(proState.live_payments_enabled);
-  if(!ready){proMessage(action==="test_setup_intent"?t("pro_test_checkout_unavailable"):t("commercial_payment_not_ready"));return}
+    live?Boolean(proState.live_payments_enabled):Boolean(proState.test_managed_checkout_enabled&&proState.test_payments_enabled);
+  if(!ready){proMessage(!live&&action==="checkout"?t("pro_test_checkout_unavailable"):t("commercial_payment_not_ready"));return}
   const liveConsent=$("#proLiveConsentAccepted"),billingCountry=$("#proLiveBillingCountry"),country=String(billingCountry?.value||"").trim().toUpperCase();
   if(live&&action==="checkout"&&liveConsent?.checked!==true){proMessage(t("pro_live_consent"));return}
-  if(action==="test_setup_intent"){
-    const allowed=Array.isArray(proState.test_payment_element_countries)?proState.test_payment_element_countries:[];
+  if(action==="checkout"){
+    const allowed=live?(Array.isArray(proState.live_approved_billing_countries)?proState.live_approved_billing_countries:[]):
+      (Array.isArray(proState.test_managed_checkout_countries)?proState.test_managed_checkout_countries:[]);
     if(!/^[A-Z]{2}$/.test(country)||!allowed.includes(country)){proMessage(t("pro_country_required"));return}
-    if($("#proTestConsentAccepted")?.checked!==true){proMessage(t("pro_test_consent"),true);return}
-    const btn=$("#proActionBtn");proActionBusy=true;if(btn){btn.disabled=true;btn.textContent="…"}
-    try{await beginProTestSetup(country)}
-    finally{proActionBusy=false;renderPro()}
-    return;
-  }else if(action==="checkout"&&!/^[A-Z]{2}$/.test(country)){proMessage(t("pro_country_required"));return}
+    if(!live&&$("#proTestConsentAccepted")?.checked!==true){proMessage(t("pro_test_consent"),true);return}
+  }
   const btn=$("#proActionBtn");proActionBusy=true;if(btn){btn.disabled=true;btn.textContent="…"}
-  if(action==="checkout_test_beta")proMessage(t("pro_test_checkout_starting"),true);
+  if(!live&&action==="checkout")proMessage(t("pro_test_checkout_starting"),true);
   try{
     const payload={action};
-    if(action==="checkout_test_beta"){payload.confirm_test_only=true;payload.billing_country=country}
-    else if(action==="checkout"){payload.billing_country=country;if(live)Object.assign(payload,{commercial_consent_accepted:true,commercial_consent_version:proState.commercial_consent_version})}
+    if(action==="checkout"){
+      payload.billing_country=country;
+      if(live)Object.assign(payload,{commercial_consent_accepted:true,commercial_consent_version:proState.commercial_consent_version});
+      else Object.assign(payload,{confirm_test_only:true,test_subscription_consent:true,
+        test_subscription_consent_version:proState.test_subscription_consent_version});
+    }
     const {response:r,json:j}=await fetchJsonBounded("/api/pro",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)},15000);
     const url=new URL(String(j.url||""),"https://invalid.test"),code=String(j.error||j.code||"");
     if(!r.ok){
-      const message=action==="checkout_test_beta"?proTestCheckoutError(code,j.message):j.message||j.error||t("commercial_payment_not_ready");
+      const message=!live?proTestCheckoutError(code,j.message):j.message||j.error||t("commercial_payment_not_ready");
       throw Object.assign(new Error(message),{code,serverResponse:true});
     }
     if(j.mode!==mode||(live?j.live!==true:j.test!==true)||url.protocol!=="https:"||!["checkout.stripe.com","billing.stripe.com"].includes(url.hostname))
-      throw Object.assign(new Error(action==="checkout_test_beta"?t("pro_test_checkout_error"):t("commercial_payment_not_ready")),{serverResponse:true});
+      throw Object.assign(new Error(!live?t("pro_test_checkout_error"):t("commercial_payment_not_ready")),{serverResponse:true});
     location.href=url.href
   }catch(e){
-    proMessage(action==="checkout_test_beta"&&!e?.serverResponse?t("pro_test_checkout_network_error"):e.message||t("commercial_payment_not_ready"))
+    proMessage(!live&&!e?.serverResponse?t("pro_test_checkout_network_error"):e.message||t("commercial_payment_not_ready"))
   }finally{proActionBusy=false;renderPro()}
 }
 $("#betaConsent")?.addEventListener("change",async e=>{const key=betaConsentStorageKey();if(!key){e.target.checked=false;return}if(e.target.checked){localStorage.setItem(key,"1");if(cloudSession?.access_token){resetBootstrapDiagnostics("consent");const pulled=await restoreAuthenticatedProfile(safeClone(state),{reason:"consent"});/* legacy: await pullServerState(safeClone(state),{fastRestore:true}) */if((pulled?.ok||pulled?.cloud_empty)&&betaAccessAllowed()&&hasMeaningfulCore(state))void pushServerState();void refreshPro()}}else{localStorage.removeItem(key);betaState={...betaState,restore_error:null};render();renderBeta();renderPro()}});

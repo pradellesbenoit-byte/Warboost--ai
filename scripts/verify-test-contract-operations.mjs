@@ -17,6 +17,18 @@ import {fetchAuthenticatedTestPdf} from "../lib/test-contract-download.js";
 import {providerRequest} from "../lib/stripe-test.js";
 import handler from "../api/pro.js";
 
+async function callApi({method="GET",query={},headers={},body}={}){
+  const url=new URL("https://warboost.test/api/pro");
+  for(const [key,value] of Object.entries(query))url.searchParams.set(key,String(value));
+  const request=new Request(url,{method,headers,
+    ...(method==="GET"?{}:{body:JSON.stringify(body||{})})});
+  const response=await handler.fetch(request);
+  const contentType=response.headers.get("content-type")||"";
+  const result=contentType.includes("application/pdf")?
+    Buffer.from(await response.arrayBuffer()):await response.json();
+  return {response,result};
+}
+
 const owner={id:randomUUID(),email:scope.email,app_metadata:{warboost_contract_test:true}};
 const other={id:randomUUID(),email:"other@example.invalid",app_metadata:{warboost_contract_test:true}};
 const contract={id:scope.contract_id,user_id:owner.id,terms_version:SYNTHETIC_TERMS.version,
@@ -385,11 +397,9 @@ test("real HTTP auth routes refuse PDF/operation requests without owner marker o
     return new Response(JSON.stringify({...owner,app_metadata:{}}),{headers:{"content-type":"application/json"}});
   };
   async function http(token,action,method){
-    let status=200,result;
-    await handler({method,query:{action,contract_id:scope.contract_id},body:{action,...input},
-      headers:token?{authorization:`Bearer ${token}`}:{contact:"unused"}},
-      {setHeader(){},status(n){status=n;return this},json(j){result=j}});
-    return {status,result};
+    const {response,result}=await callApi({method,query:{action,contract_id:scope.contract_id},
+      body:{action,...input},headers:token?{authorization:`Bearer ${token}`}:{contact:"unused"}});
+    return {status:response.status,result};
   }
   try{
     for(const action of ["contract_test_pdf","contract_test_invoice_pdf","contract_test_invoice_link","contract_test_operations"]){
@@ -505,24 +515,23 @@ test("authenticated HTTP PDF routes send real PDF bytes, no-store headers and no
     throw new Error("UNEXPECTED_EXTERNAL_NETWORK");
   };
   async function request(action){
-    let status=200,body;const headers={};
-    await handler({method:"GET",query:{action,contract_id:scope.contract_id,invoice_id:"in_attacker"},
-      headers:{authorization:"Bearer synthetic"}},
-      {setHeader(k,v){headers[k]=v},status(n){status=n;return this},send(b){body=b},json(b){body=b}});
-    return {status,body,headers};
+    const {response,result:body}=await callApi({method:"GET",
+      query:{action,contract_id:scope.contract_id,invoice_id:"in_attacker"},
+      headers:{authorization:"Bearer synthetic"}});
+    return {status:response.status,body,headers:response.headers};
   }
   try{
     for(const action of ["contract_test_pdf","contract_test_invoice_pdf"]){
       const result=await request(action);
       assert.equal(result.status,200);assert.equal(result.body.subarray(0,5).toString(),"%PDF-");
-      assert.equal(result.headers["Content-Type"],"application/pdf");
-      assert.match(result.headers["Content-Disposition"],/attachment; filename="[^"]+\.pdf"/);
-      assert.match(result.headers["Cache-Control"],/no-store/);
-      assert.equal(result.headers["X-Content-Type-Options"],"nosniff");
+      assert.equal(result.headers.get("Content-Type"),"application/pdf");
+      assert.match(result.headers.get("Content-Disposition"),/attachment; filename="[^"]+\.pdf"/);
+      assert.match(result.headers.get("Cache-Control"),/no-store/);
+      assert.equal(result.headers.get("X-Content-Type-Options"),"nosniff");
     }
     const hosted=await request("contract_test_invoice_link");
     assert.equal(hosted.status,200);assert.equal(hosted.body.url,invoice().hosted_invoice_url);
-    assert.match(hosted.headers["Cache-Control"],/no-store/);
+    assert.match(hosted.headers.get("Cache-Control"),/no-store/);
     assert.ok(!seen.some(u=>u.includes("in_attacker")));
     actor=other;const before=seen.filter(u=>u.startsWith("https://api.stripe.com")).length;
     assert.equal((await request("contract_test_invoice_pdf")).status,404);

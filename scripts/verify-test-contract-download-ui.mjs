@@ -116,7 +116,7 @@ for(const locale of CONTRACT_LOCALES){
     assert.ok(buttons().some(n=>n.textContent===copy.invoiceView));
     assert.ok(!buttons().some(n=>n.textContent===copy.operatorExecute));
     assert.ok(f.host.textContent.includes(copy.cancelUnknown));
-    assert.ok(f.host.textContent.includes(copy.mailBlocked));
+    assert.ok(f.host.textContent.includes(mailCopy(locale).blocked_configuration));
     assert.ok(!f.host.textContent.includes(old.refundConfirmed));
     assert.ok(!f.host.textContent.includes(contractId));
     buttons().find(n=>n.textContent===copy.pdf).click();await settle();

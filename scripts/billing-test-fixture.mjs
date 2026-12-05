@@ -139,7 +139,7 @@ export async function billingFixture(){
     }
     if(path==="prices/price_pro_test")out=fixture.price();
     else if(path==="prices/price_pro_live_fixture")out=fixture.price("live");
-    else if(path==="products/prod_pro_test")out={id:"prod_pro_test",object:"product",livemode:false,active:true,...fixture.productOverride};
+    else if(path==="products/prod_pro_test")out={id:"prod_pro_test",object:"product",livemode:false,active:true,tax_code:"txcd_10105001",...fixture.productOverride};
     else if(path==="products/prod_pro_live_fixture")out={id:"prod_pro_live_fixture",object:"product",livemode:true,active:true,tax_code:"txcd_fixture",...fixture.productOverride};
     else if(path==="customers"){
       const id=`cus_${liveRequest?"live":"test"}_${fixture.customers.size+1}`;

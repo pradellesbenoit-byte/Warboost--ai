@@ -20,15 +20,13 @@ Internet, un compte WarBoost et un navigateur compatible sont nécessaires. **À
 
 L'OCR et l'IA peuvent produire des erreurs ; le joueur vérifie les valeurs et offres du jeu et conserve la décision de confirmation de ses données. Cet avertissement ne réduit pas les garanties légales ni les obligations du professionnel.
 
-## 3. Prix, taxe et factures
+## 3. Prix, taxes et factures
 
-Pour une opération française effectivement éligible à la franchise en base : **4,99 EUR par mois, prix total payé par le consommateur, sans TVA facturée**. Il ne s'agit ni d'une TVA à 0 % ni d'une TVA récupérable. Aucun supplément fiscal ou frais de service non expressément accepté n'est ajouté.
+Prix cible : **4,99 EUR par mois, taxes comprises dans le prix en EUR**, renouvellement mensuel ; les scans restent gratuits. Stripe Managed Payments agit comme marchand officiel pour les achats traités par ce parcours et gère les taxes applicables dans les marchés couverts. Une conversion locale peut être affichée avant confirmation ; le prix de référence demeure 4,99 EUR/mois. Aucun frais WarBoost distinct n'est ajouté.
 
-En décembre 2026, pour les seules opérations éligibles, la mention prévue est : **« TVA non applicable, article 293 B du CGI »**. Le régime et les seuils doivent rester applicables au moment de l'opération. La transition de référence légale en 2027 et toute tolérance de libellé doivent être confirmées avant les factures concernées. Le numéro intracommunautaire ne prouve ni une inscription OSS ni une exonération mondiale.
+La couverture fiscale Managed Payments ne vaut ni ouverture mondiale ni validation des obligations propres à l'activité de WarBoost. Le sélecteur de pays WarBoost est un préfiltre : Checkout demande l'adresse finale et peut permettre au client de la modifier. **Les ventes LIVE restent bloquées** jusqu'à ce qu'une restriction effective du pays final couvert soit démontrée et que les obligations fiscales du vendeur envers Stripe/Link soient validées. La Serbie reste exclue tant que l'inscription locale éventuelle du vendeur n'est pas vérifiée.
 
-Hors de ce cas, territorialité, obligations, preuves et prix total doivent être validés avant engagement et encaissement. Aucune mention française n'est apposée indistinctement sur une facture étrangère taxable. Le prix total, la devise, la fréquence et le traitement fiscal doivent être affichés avant le bouton impliquant paiement.
-
-L'historique de facture payé n'est pas réécrit. La facture officielle doit être accessible uniquement au titulaire par un lien serveur contrôlé ; l'existence du lien/PDF TEST ne prouve pas une facturation commerciale conforme. **Identité complète, numérotation, date, période, mentions et archivage de facture à vérifier avant LIVE.**
+Pour les transactions Managed Payments, Stripe/Link remet les reçus et factures au client en tant que marchand officiel. WarBoost ne génère pas de facture de paiement parallèle pour ces abonnements. La fiscalité de la relation fournisseur entre WarBoost et Stripe/Link, les pièces comptables à conserver et tout document distinct dû par WarBoost doivent être confirmés avant LIVE. Une facture ou un PDF d'un ancien parcours TEST n'est pas transformé en facture Managed Payments ; les archives et montants historiques ne sont pas réécrits.
 
 ## 4. Conclusion, acceptation et confirmation durable
 
@@ -36,29 +34,29 @@ Avant la commande : offre complète, version/langue des CGV, informations préco
 
 La preuve lie le titulaire authentifié, l'offre, le prix, le document exact et son empreinte, sa langue/version, la date et l'heure serveur et la transaction correspondante. Une nouvelle version ne remplace jamais rétroactivement la version acceptée.
 
-Une confirmation sans retard injustifié doit être remise sur support durable avec les informations requises, notamment document PDF accepté, vendeur, prix/période, références du contrat, rétractation et résiliation. **Un lien modifiable ou un téléchargement proposé seul ne prouve pas la remise.** L'acceptation SMTP ne prouve pas la réception.
+La confirmation de commande, le reçu et la facture de transaction sont remis par Stripe/Link dans le cadre de son rôle de marchand officiel. Les CGV WarBoost et informations sur le service restent accessibles à l'acheteur avant la commande. L'activation PRO est réservée à un webhook signé et à une preuve serveur de paiement réussi ; le retour du navigateur ne suffit pas.
 
 Les cinq types de notification disposent d'un raccordement de développement simulé avec journal/file persistants et verrou anti-doublon. Aucun document commercial définitif n'est approuvé ou envoyé. Le raccordement commercial réel, l'archivage du PDF final et l'exploitation du worker restent bloqués.
 
 ## 5. Durée, renouvellement et changement de situation
 
-Projet de règle : abonnement mensuel reconduit, avec une période et une date de prochaine échéance indiquées dans la confirmation de commande et le compte, d'après les preuves fournisseur. L'acceptation versionnée est enregistrée avant commande ; le droit PRO payé ne s'active qu'après confirmation serveur du paiement correspondant. Une simple souscription active chez Stripe sans facture payée ne suffit pas. La première période et chaque renouvellement sont identifiés distinctement ; aucune facturation supplémentaire implicite. Cette rédaction et l'information légale de reconduction doivent être validées juridiquement pour le service effectivement fourni.
+L'abonnement de 4,99 EUR/mois est reconduit par Stripe/Link selon les échéances affichées au Checkout. Stripe/Link gère les paiements initiaux et récurrents ; WarBoost ne tente pas de prélever ni de facturer les mêmes périodes en parallèle. Le droit PRO payé ne s'active qu'après confirmation serveur d'un paiement vérifié. Une simple souscription active ou un retour navigateur sans facture payée ne suffit pas. L'information légale de reconduction et la confirmation des conditions doivent encore être validées pour le service effectivement fourni.
 
 Une résiliation à échéance conserve les droits payés jusqu'au terme selon le statut réel et les autres droits indépendants. Une annulation immédiate consécutive à une rétractation/remboursement vérifié a des conséquences différentes : elles doivent être explicites. Aucune suppression des données de jeu n'est déduite du seul arrêt de PRO.
 
-Un changement de résidence, de preuve, de seuil, de règle ou de prix impose un nouvel examen **avant le débit suivant**, y compris tentatives automatiques. Un ancien pays déclaré ne suffit pas. Tout nouveau prix requiert l'information et les droits légaux applicables ; aucune modification rétroactive d'une période payée.
+Stripe/Link gère l'échéance, la relance, l'état de facturation et le moyen de paiement de la souscription Managed Payments. WarBoost ne lance pas de débit de renouvellement manuel en parallèle. Tout changement de prix exige l'information et les droits légaux applicables ; aucune modification rétroactive d'une période payée.
 
 ## 6. Résiliation en ligne
 
 Résiliation, rétractation et suppression de compte sont distinctes. Le consommateur doit pouvoir accéder facilement à une fonction de résiliation électronique, identifier son contrat, connaître les conséquences et confirmer ; un accusé durable indique la prise en compte et la date d'effet.
 
-Le portail Stripe et les états TEST antérieurs sont réutilisables. **La conformité du parcours commercial, de sa configuration et de son information doit être vérifiée sur la version à publier ; elle n'est pas acquise par ce texte.** Les modalités de régularisation des impayés restent à préciser, sans frais ou suppression de données inventés.
+Le client peut gérer le moyen de paiement ou demander l'arrêt du renouvellement depuis Link ou le portail Stripe proposé par le marchand officiel. La résiliation met fin aux échéances futures selon la date confirmée par Stripe/Link ; elle ne vaut pas, à elle seule, demande de remboursement. L'accès déjà payé dépend du statut et de la période confirmés par Stripe. Les droits gratuits/bêta, le compte et les données de jeu restent distincts. **Le parcours et les informations affichés doivent être revérifiés sur la version à publier.**
 
 ## 7. Rétractation et exécution du service
 
-En principe, le consommateur dispose de **14 jours à compter de la conclusion** d'un abonnement de service numérique à distance pour notifier sa rétractation sans motif, sous réserve des règles impératives et des conséquences d'un défaut d'information.
+En principe, le consommateur dispose de **14 jours à compter de la conclusion** d'un abonnement de service numérique à distance pour notifier sa rétractation sans motif, sous réserve des règles impératives et des conséquences d'un défaut d'information. La procédure reste distincte de la résiliation du renouvellement.
 
-Pour les contrats concernés, la fonctionnalité gratuite « Renoncer au contrat ici » reste visible et directement et facilement accessible pendant tout le délai. Le consommateur fournit ou confirme son nom/prénom, le contrat et le moyen électronique de réception de l'accusé ; il soumet sa déclaration par « Confirmer la rétractation ». Un accusé est adressé dans un délai raisonnable sur support durable avec le contenu, la date et l'heure d'envoi. Ces libellés sont tirés de D221-5, applicable depuis le 19 juin 2026. L'adaptateur de revue enregistre ces informations et la source de notification atomiquement ; son existence ne prouve pas l'exposition du parcours sur le site commercial. Les autres modalités légales restent possibles.
+La demande peut être transmise à WarBoost via le support ou à Stripe/Link depuis le reçu/compte de commande. WarBoost traite les demandes relatives au service et coordonne avec Stripe/Link le traitement financier et l'accusé de réception durable. Le canal final, les informations réglementaires, les libellés requis et leur disponibilité pendant tout le délai doivent être confirmés avant ouverture. Les autres modalités légales restent possibles.
 
 **Aucune renonciation automatique** à la rétractation du seul fait de l'activation PRO, d'un scan ou d'une analyse. Une demande expresse d'exécution anticipée doit être distincte et prouvée si elle est retenue. Aucun prorata n'est prélevé sans vérification des conditions légales ; un abonnement de service numérique n'est pas automatiquement assimilé à un contenu téléchargé ou un service pleinement exécuté.
 
@@ -66,7 +64,7 @@ Formulaire préparatoire : « À l'attention de l'exploitant EI WarBoost, à l'i
 
 ## 8. Remboursement
 
-Après rétractation, remboursement dans le délai légal, en principe 14 jours après information de la décision, par le moyen d'origine sauf accord exprès pour un autre moyen sans frais. Aucun avoir imposé. Le traitement éventuel d'un service commencé respecte les conditions légales précédentes.
+Après rétractation, le remboursement dû est exécuté par Stripe/Link comme marchand officiel, dans le délai légal et en principe par le moyen d'origine, sauf accord exprès pour un autre moyen sans frais. Aucun avoir n'est imposé. WarBoost distingue demande reçue, décision et preuve de remboursement ; un accusé de demande n'est pas la preuve que le remboursement a été exécuté. Le traitement éventuel d'un service commencé respecte les conditions légales.
 
 Le registre doit distinguer demande reçue, examen, remboursement confirmé et annulation effective. Un remboursement externe déjà vérifié ne déclenche jamais un second remboursement. Une réponse ambiguë n'est pas un succès ; elle exige rapprochement avant reprise. Les essais TEST acquis ne donnent aucune autorisation d'opération LIVE.
 

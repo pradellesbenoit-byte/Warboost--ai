@@ -97,7 +97,7 @@ body{min-height:100vh}.app{width:min(100%,560px);margin:auto;padding:18px 16px 3
 
 /* V1.2.5 — Optional Squad 4 + PRO Squad Intelligence */
 .proPriorityPanel{border-color:#5b4b1e;background:linear-gradient(145deg,#12100a,#0b111e 58%,#09131a)}
-.proTestPaymentFlow{display:grid;gap:10px;margin:12px 0;padding:12px;border:1px solid #354c6d;border-radius:14px;background:#0a1422}
+.proTestPaymentFlow{display:none!important}
 .proTestPaymentFlow>p,.proTestPaymentFlow small{margin:0;color:#becde0;font-size:12px;line-height:1.5}
 .proTestPaymentElement{min-height:48px;padding:12px;border:1px solid #344663;border-radius:10px;background:#101a2b}
 .proTestPaymentFlow .buttonRow{display:flex;flex-wrap:wrap;gap:8px}
