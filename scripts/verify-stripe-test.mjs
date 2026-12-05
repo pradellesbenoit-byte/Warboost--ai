@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import {Readable} from "node:stream";
 import {billingFixture,userA,userB,userBeta,userFree,userLive,userCountry} from "./billing-test-fixture.mjs";
 import {commercialConfig,createCheckoutForUser,createPortalForUser,processWebhook,verifyWebhookSignature,subscriptionActive,readRawBody,recordLiveConsent} from "../lib/commercial-pro.js";
 import {entitlementForUser,requireProductUser} from "../lib/pro-access.js";
@@ -21,10 +22,12 @@ async function call(handler,id,{method="GET",query={},body=null,parsedOnly=false
   await handler(req,res);return result;
 }
 async function callWebhook(raw,signature,mode="test"){
-  let result;
-  const req={method:"POST",query:{action:"webhook",mode},headers:{"stripe-signature":signature},rawBody:Buffer.from(raw)};
+  let result,bodyReads=0;
+  const req=Readable.from([Buffer.from(raw)]);
+  Object.assign(req,{method:"POST",query:{action:"webhook",mode},headers:{"stripe-signature":signature}});
+  Object.defineProperty(req,"body",{get(){bodyReads++;return {parsed:"not the signed payload"}}});
   const res={setHeader(){},status(n){this.code=n;return this},json(data){result={code:this.code||200,data};return this}};
-  await proHandler(req,res);return result;
+  await proHandler(req,res);return {...result,bodyReads};
 }
 try{
   await test("Migrations execute and re-run on isolated PostgreSQL; tables/RPCs are not client-writable",async()=>{
@@ -205,6 +208,22 @@ try{
     const e=fixture.event("customer.subscription.updated",subscription);
     await deliver(e);assert.equal((await deliver(e)).duplicate,true);
     assert.equal((await fixture.pg.query("select count(*)::int n from warboost_subscriptions where user_id=$1",[userA])).rows[0].n,1);
+  });
+  await test("Vercel webhook consumes signed stream before req.body and preserves signature/deduplication",async()=>{
+    const e=fixture.event("customer.subscription.updated",subscription);
+    const [raw,signature]=fixture.sign(e);
+    const first=await callWebhook(raw,signature);
+    assert.equal(first.code,200,JSON.stringify(first.data));
+    assert.equal(first.bodyReads,0,"the parsed body must not be inspected before consuming the request stream");
+    const duplicate=await callWebhook(raw,signature);
+    assert.equal(duplicate.code,200);
+    assert.equal(duplicate.data.duplicate,true);
+    assert.equal(duplicate.bodyReads,0);
+    const invalid=await callWebhook(raw,signature.replace(/v1=.*/,"v1="+"0".repeat(64)));
+    assert.equal(invalid.code,400);
+    assert.equal(invalid.data.error,"INVALID_WEBHOOK_SIGNATURE");
+    assert.equal(invalid.bodyReads,0);
+    assert.equal((await fixture.pg.query("select count(*)::int n from warboost_billing_events where event_id=$1",[e.id])).rows[0].n,1);
   });
   await test("Parallel delivery of the same event is safe and retryable",async()=>{
     const e=fixture.event("customer.subscription.updated",subscription);
