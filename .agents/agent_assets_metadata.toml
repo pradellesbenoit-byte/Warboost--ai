@@ -126,3 +126,17 @@ mtime_ms = 1796426735068
 storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:df6f9d14-738b-4159-af63-583fcdd4375b/d3e55958-7327-4ea7-8682-a031049d0383/4e6faf50-e8b0-4d12-8ad1-6bae30b51fe3"
 storage_version_token = "1796426763029670"
 content_type = "text/html"
+
+[[outputs]]
+id = "hb4_67-WjJW7yISnie0Nt"
+uri = "file://.local/warboost-managed-payments-test/docs/commercial-review/MANAGED_PAYMENTS_TEST_FR.md"
+type = "text"
+title = "Rapport Managed Payments TEST"
+description = "Résultats des vérifications locales et blocages avant toute vente LIVE."
+logical_id = "c6a0bdb1-29ee-4b14-871b-cc0a181546a5"
+content_hash = "sha256:e9f919882defd65ace101d9bdf4733b52c18c1ac89b4e0e9f3a67a3666341f2a"
+size = 6652
+mtime_ms = 1796468518233
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:df6f9d14-738b-4159-af63-583fcdd4375b/c6a0bdb1-29ee-4b14-871b-cc0a181546a5/0a0aad1f-c4c1-4d38-b1a8-49f328d7567d"
+storage_version_token = "1796468654830566"
+content_type = "text/markdown"

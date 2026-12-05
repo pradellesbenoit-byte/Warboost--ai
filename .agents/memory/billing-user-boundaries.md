@@ -16,11 +16,11 @@ La phase de préparation Stripe demandée est TEST uniquement : aucun paiement r
 
 **How to apply:** Une réussite avec fournisseurs simulés ne prouve ni un paiement Stripe test réel ni une autorisation LIVE. Signaler séparément les résultats simulés, les essais Stripe encore nécessaires et la préparation LIVE.
 
-Ne jamais déduire le régime fiscal ni l’autorisation de vendre de la seule forme juridique du marchand (y compris micro-entreprise). Garder LIVE désactivé tant que le pays fiscal explicite, les paramètres Stripe Tax et le code fiscal produit ne sont pas vérifiés, en plus des validations légales.
+Ne jamais déduire le régime fiscal ni l’autorisation de vendre de la seule forme juridique du marchand (y compris micro-entreprise). Les nouveaux abonnements utilisent Managed Payments, pas Stripe Tax ni un prélèvement personnalisé parallèle. Garder LIVE désactivé tant que le pays final couvert peut être imposé avant paiement et que les obligations propres de WarBoost sont vérifiées, en plus des validations légales.
 
-**Why:** L’utilisateur a explicitement interdit toute déduction fiscale à partir du statut de micro-entreprise et exige une fermeture par défaut.
+**Why:** L’utilisateur a explicitement choisi Managed Payments et interdit toute déduction fiscale à partir du statut de micro-entreprise ; le Checkout hébergé peut permettre à l’acheteur de changer son pays.
 
-**How to apply:** Exiger des paramètres fiscaux explicites et une vérification serveur en lecture seule avant toute écriture de consentement ou réservation d’abonnement LIVE.
+**How to apply:** N’ouvrir aucun paiement LIVE tant qu’une restriction effective du pays final couvert et les obligations de WarBoost ne sont pas validées. Le sélecteur pays WarBoost seul ne suffit pas.
 
 Ne pas assimiler un calcul Stripe Tax terminé, un pays déclaré ou une facture préparée à une validation indépendante du pays avant débit. Distinguer le premier débit contrôlé par l'application des renouvellements autonomes du fournisseur.
 

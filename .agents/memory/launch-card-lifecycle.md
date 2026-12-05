@@ -1,10 +1,10 @@
 ---
-name: Launch card lifecycle policy
-description: Rules for TEST recurring consent, per-contract card replacement and renewal fail-closed behaviour.
+name: Managed Payments billing policy
+description: New PRO subscriptions use Stripe Managed Payments with no parallel custom charging system.
 ---
 
-Cards are bound per contract via SetupIntent; never change the Stripe customer default. Activation requires a server re-read with card billing details complete, AVS line1+postal `pass`, and card/address/contract country equal. A customer-level address never substitutes for AVS. Signed webhooks may only bind a SetupIntent, never activate. Insufficient evidence keeps the previous card. Renewals refused before any provider call are parked as review_required (no worker loop); off-session SCA never returns a client secret.
+New PRO subscriptions use Stripe Managed Payments hosted Checkout only. Do not create a parallel WarBoost card-on-file, SetupIntent, off-session charge, renewal or customer invoice flow for these subscriptions. Stripe/Link manages the covered transaction taxes, payment methods, invoices, renewals, cancellation and transaction refunds. WarBoost grants access only after a verified paid event and preserves signature validation, idempotency and TEST/LIVE isolation.
 
-**Why:** the user required fail-closed renewals with no new payment, TEST only, renewal flags off and mail in capture mode.
+**Why:** the user chose Stripe Managed Payments as the merchant-of-record billing path and explicitly prohibited running the custom debit system alongside it.
 
-**How to apply:** any change to the consent text changes its SHA, which is pinned in the V2.5.42 SQL; update both together. The older launch-candidate suite already had 13 failing tests on the base commit; compare against the base before calling something a regression.
+**How to apply:** keep historical custom-payment records intact but disable new custom charges and card updates. Existing subscriptions are not automatically convertible. Keep LIVE disabled until the final billing country can be restricted to covered markets and WarBoost's own tax/legal obligations are validated. A browser-selected country is only a prefilter.
