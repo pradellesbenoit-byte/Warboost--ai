@@ -60,3 +60,5 @@
 - [Managed Payments billing](launch-card-lifecycle.md) — new PRO subscriptions use Stripe Managed Payments only; no parallel custom charges, and LIVE stays closed until final-country controls pass.
 - [Billing ledger lineage](billing-ledger-lineage.md) — prod has an earlier LIVE ledger; entitlement reads both ledgers, verifies each row, never rewrites history.
 - [Shared scan capacity](shared-scan-capacity.md) — scans free and unlimited for all; only shared technical limits (no quota); missing migration fails closed (503).
+- [Display prose integrity](display-prose-integrity.md) — never hard-slice localized advice prose; shorten by whole sentences with optional details.
+- [Desert Storm single objective](desert-storm-single-objective.md) — one primary per group and phase; extras become sequential follow-ups or explicit uncovered items.
