@@ -3,6 +3,7 @@ import {betaAccessForUserAsync} from "../lib/beta-access.js";
 import {entitlementForUser} from "../lib/pro-access.js";
 import {billingRow} from "../lib/billing-store.js";
 import {handleTestContractRequest} from "../lib/test-contracts.js";
+import {isPublicLaunchHost} from "../lib/public-offer.js";
 import {commercialConfig,commercialStatusForUser,createCheckoutForUser,createPortalForUser,processWebhook,readRawBody,paymentWebhookSignature} from "../lib/commercial-pro.js";
 
 // Safe Launch defaults to OFF. TEST and LIVE use separate credentials and storage.
@@ -16,9 +17,19 @@ async function postJsonBody(req){
   return jsonBody(await readRawBody(req));
 }
 
+// Host the request was addressed to. Any public launch host among the
+// candidates wins: spoofed forwarding headers can only make the guard stricter.
+export function requestHosts(req){
+  const h=req?.headers||{},get=name=>h[name]??h[name.toLowerCase()];
+  return [get("host"),get("x-forwarded-host"),get("x-vercel-forwarded-host")].flatMap(v=>String(v||"").split(",")).map(v=>v.trim()).filter(Boolean);
+}
+export function publicLaunchRequest(req){return requestHosts(req).some(isPublicLaunchHost)}
+
 export async function handleApiRequest(req,res){
   res.setHeader("Cache-Control","no-store, max-age=0");
-  const commerce=commercialConfig();
+  const publicHost=publicLaunchRequest(req);
+  const commerce=commercialConfig({requestHost:publicHost?"warboost.fr":""});
+  const testRefused={ok:false,error:"TEST_COMMERCE_NOT_AVAILABLE",message:"Les parcours Stripe TEST ne sont pas disponibles sur ce site."};
   try{
     // TEST and LIVE webhooks are explicitly selected and independently verified.
     if(req.method==="POST"&&String(req.query?.action||"")==="webhook"){
@@ -31,11 +42,11 @@ export async function handleApiRequest(req,res){
 
     const user=await requireUser(req);
     if(req.method==="GET"&&String(req.query?.action||"").startsWith("contract_test"))
-      return await handleTestContractRequest(req,res,user);
+      return commerce.mode==="test"?await handleTestContractRequest(req,res,user):res.status(403).json(testRefused);
     // Parse once: the endpoint keeps raw-body parsing for signed webhooks.
     const postBody=req.method==="POST"?await postJsonBody(req):null;
     if(req.method==="POST"&&String(postBody?.action||"").startsWith("contract_test_"))
-      return await handleTestContractRequest(req,res,user,postBody);
+      return commerce.mode==="test"?await handleTestContractRequest(req,res,user,postBody):res.status(403).json(testRefused);
     const beta=await betaAccessForUserAsync(user);
     if(req.method==="GET"){
       const entitlement=await entitlementForUser(user,{beta});

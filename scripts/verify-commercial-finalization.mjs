@@ -7,6 +7,7 @@ import {CM2C_FRENCH_TEXT,CM2C_URL,MEDIATION_TEXT,mediationCopy,mountPrecontractM
 import {TRUST_PAGE_KEYS,TRUST_PAGE_SOURCE,TRUST_PAGE_COPY} from "../lib/trust-page-copy-data.js";
 import {prepareFrenchTestInvoice,FR_DECEMBER_2026_VAT_NOTICE} from "../lib/test-invoice-preparation.js";
 import {publicRequestKey} from "../lib/public-static-files.mjs";
+import {PUBLIC_LEGAL_NOTICE_URL,publicOfferCopy} from "../lib/public-offer.js";
 const read=path=>fs.readFileSync(path,"utf8");
 const text=html=>html.replace(/<[^>]*>/g,"");
 const base="f5cc6391657ca9271768c0784732f4e92404a086";
@@ -21,12 +22,17 @@ for(const locale of locales)test(`${locale}: CM2C public clause and precontract 
   assert.ok(copy.includes("49 rue de Ponthieu, 75008 Paris"));
   let active="fr",observerCallback,disconnected=false;
   const section={children:[],append(p){this.children.push(p);}};
-  const doc={documentElement:{},getElementById(id){return id==="proSection"?section:null;},createElement(){return {remove(){this.removed=true;}};}};
+  const doc={documentElement:{},getElementById(id){return id==="proSection"?section:null;},createElement(tag){return {tag,children:[],replaceChildren(...nodes){this.children=nodes;},remove(){this.removed=true;}};}};
   class Observer{constructor(callback){observerCallback=callback;}observe(root,options){assert.equal(root,doc.documentElement);assert.deepEqual(options.attributeFilter,["lang"]);}disconnect(){disconnected=true;}}
   const stop=mountPrecontractMediation({doc,getLocale:()=>active,Observer});
   active=locale;observerCallback();
   assert.equal(section.children.length,1);
-  assert.equal(section.children[0].innerHTML,copy);
+  // The account panel carries a compact link to the official legal notice,
+  // which holds the full clause (verified for French above and below).
+  const [link]=section.children[0].children;
+  assert.equal(section.children[0].children.length,1);assert.equal(link.tag,"a");
+  assert.equal(link.href,PUBLIC_LEGAL_NOTICE_URL);assert.equal(link.textContent,publicOfferCopy(locale).legal);
+  assert.equal(section.children[0].innerHTML,undefined);
   assert.equal(section.children[0].lang,locale);assert.equal(section.children[0].dir,locale==="ar"?"rtl":"ltr");
   stop();assert.equal(disconnected,true);assert.equal(section.children[0].removed,true);
 });

@@ -13,6 +13,7 @@ const PUBLIC_RULE_COPY=Object.fromEntries(Object.entries(PUBLIC_UI_COPY_DATA).ma
     ...Object.fromEntries(["event_canyon_storm","alliance_event_canyon_storm","event_canyon"].map(key=>[key,copy["ui.canyon"]]))}]));
 import {SEASON7_DOMAIN_COPY,SEASON7_DOMAIN_INVARIANTS} from "./lib/season7-domain-copy.js";
 import {BETA_INVITATION_COPY} from "./lib/beta-invitation-copy.js";
+import {PUBLIC_OFFER_COPY} from "./lib/public-offer.js";
 import {IDENTITY_ONBOARDING_COPY,IDENTITY_ONBOARDING_KEYS} from "./lib/identity-onboarding-copy.js";
 import technologyI18nCjk from "./lib/technology-i18n-cjk.js";
 import technologyI18nEast from "./lib/technology-i18n-east.js";
@@ -530,7 +531,7 @@ export function canonicalLanguage(value){
 export function translationEntry(locale,key){
   const code=canonicalLanguage(locale);
   if(!code)return {locale:null,key,status:"missing",text:null};
-  const selected=GEAR_ROLE_TRANSLATIONS[code]?.[key]??PUBLIC_RULE_COPY[code]?.[key]??SEASON7_DOMAIN_COPY[code]?.[key]??FRESHNESS_COPY[code]?.[key]??API_COPY_TRANSLATIONS[code]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS[code]?.[key]??INTERNATIONAL_COPY[code]?.[key]??COMPLETED_LOCALES[code]?.[key]??
+  const selected=PUBLIC_LAUNCH_COPY?.[code]?.[key]??GEAR_ROLE_TRANSLATIONS[code]?.[key]??PUBLIC_RULE_COPY[code]?.[key]??SEASON7_DOMAIN_COPY[code]?.[key]??FRESHNESS_COPY[code]?.[key]??API_COPY_TRANSLATIONS[code]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS[code]?.[key]??INTERNATIONAL_COPY[code]?.[key]??COMPLETED_LOCALES[code]?.[key]??
     BETA_INVITATION_COPY[code]?.[key]??packs[code]?.[key]??(code.startsWith("en")?EN[key]:undefined);
   if(typeof selected!=="string")return {locale:code,key,status:"missing",text:null};
   const baseline=GEAR_ROLE_TRANSLATIONS["en-GB"]?.[key]??PUBLIC_RULE_COPY["en-GB"]?.[key]??SEASON7_DOMAIN_COPY["en-GB"]?.[key]??FRESHNESS_COPY["en-GB"]?.[key]??API_COPY_TRANSLATIONS["en-GB"]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS["en-GB"]?.[key]??COMPLETED_LOCALES["en-GB"]?.[key]??BETA_INVITATION_COPY["en-GB"]?.[key]??packs["en-GB"]?.[key]??EN[key];
@@ -3444,3 +3445,18 @@ for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?{
   pro_test_country:EN.pro_test_country,pro_country_required:EN.pro_country_required,
   pro_country_disclaimer:EN.pro_country_disclaimer
 });
+
+// ===== Public FREE launch: no invitation, PRO announced as coming soon =====
+// Highest-precedence layer (see translationEntry): replaces the beta-era
+// "after the beta / invite only" wording in every locale and every earlier
+// copy layer, without touching invitation or beta-grant messages.
+var PUBLIC_LAUNCH_COPY=Object.fromEntries(Object.keys(packs).filter(code=>PUBLIC_OFFER_COPY[code]).map(code=>{
+  const offer=PUBLIC_OFFER_COPY[code];
+  const version=String(translationEntry(code,"tagline").text||"").match(/^V[\d.]+(?:\s+HF[\d.]+)?/)?.[0];
+  return [code,Object.freeze({
+    commercial_preview_title:`WarBoost PRO · ${offer.status}`,commercial_preview_note:offer.note,
+    commercial_payment_not_ready:offer.unavailable,beta_payment_disabled:offer.unavailable,
+    beta_release_label:offer.release,beta_pro_short:offer.status,beta_access_title:offer.access,
+    ...(version?{tagline:`${version} · ${offer.release}`}:{})
+  })];
+}));
