@@ -57,3 +57,4 @@
 - [Code-free FREE access](code-free-access-policy.md) — personal access needs no beta code or alliance; keep PRO and manager authority independent and verified.
 - [SQL fixture provenance](sql-fixture-provenance.md) — native PostgreSQL passes do not prove Supabase compatibility unless fixtures reflect audited types and keys.
 - [Endgame coach evidence](endgame-coach-policy.md) — separate scan coverage from optional optimization facts; the local coach must not trigger paid AI or unnecessary rescans.
+- [Launch card lifecycle](launch-card-lifecycle.md) — per-contract SetupIntent cards, AVS pass required, webhooks bind only, renewals park before provider calls.
