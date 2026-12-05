@@ -93,8 +93,8 @@ export async function billingFixture(){
     }else if(path==="subscriptions"){
       out={object:"list",has_more:false,data:[...fixture.subscriptions.values()].filter(s=>s.customer===u.searchParams.get("customer"))};
     }else if(path.startsWith("subscriptions/"))out=fixture.subscriptions.get(path.split("/")[1]);
-    else if(path==="billing_portal/configurations/bpc_live_fixture")
-      out={id:"bpc_live_fixture",object:"billing_portal.configuration",livemode:true,features:{customer_update:{enabled:false,allowed_updates:[]}}};
+    else if(path==="billing_portal/configurations/bpc_livefixture")
+      out={id:"bpc_livefixture",object:"billing_portal.configuration",livemode:true,features:{customer_update:{enabled:false,allowed_updates:[]}}};
     else if(path==="checkout/sessions"){
       const id=`cs_${liveRequest?"live":"test"}_${fixture.sessions.size+1}`;out={id,object:"checkout.session",livemode:liveRequest,url:`https://checkout.stripe.com/c/pay/${id}`,
         customer:params.get("customer"),client_reference_id:params.get("client_reference_id"),status:"open"};
@@ -109,8 +109,8 @@ export async function billingFixture(){
     return json(out);
   };
   fixture.event=(type,obj,created=Math.floor(Date.now()/1000),id=`evt_test_${crypto.randomUUID().replaceAll("-","")}`,livemode=false)=>({id,type,created,livemode,data:{object:obj}});
-  fixture.sign=(event,signingLive=event.livemode)=>{
-    const raw=JSON.stringify(event),t=Math.floor(Date.now()/1000);
+  fixture.sign=(event,signingLive=event.livemode,rawOverride=null)=>{
+    const raw=rawOverride??JSON.stringify(event),t=Math.floor(Date.now()/1000);
     const secret=signingLive?"whsec_live_fixture_only":"whsec_fixture_only";
     return [raw,`t=${t},v1=${crypto.createHmac("sha256",secret).update(`${t}.${raw}`).digest("hex")}`];
   };

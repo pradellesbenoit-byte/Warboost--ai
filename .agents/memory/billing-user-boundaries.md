@@ -39,3 +39,9 @@ CM2C est le médiateur confirmé par le propriétaire depuis son espace adhéren
 **Why:** Le propriétaire a fourni une confirmation d'adhésion et le texte public à reproduire, mais pas une autorisation de publier ses pièces contractuelles.
 
 **How to apply:** Conserver le libellé français fourni et ses coordonnées publiques, traduire les informations sans inventer de conditions. L'adhésion seule n'autorise ni vente LIVE ni affirmation que rétractation, facture et remise durable fonctionnent.
+
+Le 5 décembre 2026, le propriétaire indique que le compte Stripe LIVE est prêt à l'emploi et que le produit est éligible à Managed Payments ; cette déclaration n'a pas été vérifiée dans Stripe au cours du travail.
+
+**Why:** Le propriétaire a explicitement donné ce statut de compte, mais l'intégration ne possède aucune preuve indépendante de l'activation des réglages de compte.
+
+**How to apply:** Traiter ce statut comme une information communiquée, pas comme une autorisation de vente. Vérifier le blocage natif des pays non couverts, le verrouillage d'adresse du portail, la fiscalité et les documents avant tout déverrouillage LIVE.

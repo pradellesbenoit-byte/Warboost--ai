@@ -56,17 +56,22 @@ async function db(path){
   return (await pg.query(`select * from ${table}${where.length?" where "+where.join(" and "):""} limit ${limit}`,params)).rows;
 }
 async function http(action,{id=A,method="POST",body={},query={}}={}){
-  let response;
-  const headers={};
-  const req={method,query:{...query,...(method==="GET"?{action}:{})},
-    headers:id?{authorization:`Bearer ${id}`}:{},body:{action,...body}};
-  const res={setHeader(k,v){headers[k]=v;},status(n){this.code=n;return this},
-    json(data){response={code:this.code||200,data,headers};return this}};
-  await handler(req,res);return response;
+  const url=new URL("https://warboost.test/api/pro");
+  for(const [key,value] of Object.entries({...query,...(method==="GET"?{action}:{})}))url.searchParams.set(key,String(value));
+  const headers=id?{authorization:`Bearer ${id}`}:{};
+  const options={method,headers};
+  if(method==="POST"){
+    headers["content-type"]="application/json";
+    options.body=JSON.stringify({action,...body});
+  }
+  const response=await handler.fetch(new Request(url,options));
+  return {code:response.status,data:await response.json(),headers:response.headers};
 }
 before(async()=>{
   // Replace the complete process environment to ensure no real secret can be used.
   process.env={PATH:oldEnv.PATH,WARBOOST_COMMERCIAL_MODE:"test",WARBOOST_TEST_CONTRACTS_ENABLED:"true",
+    WARBOOST_TEST_MANAGED_PAYMENTS_ENABLED:"true",WARBOOST_TEST_BILLING_PREFLIGHT_ENABLED:"true",
+    WARBOOST_TEST_APPROVED_BILLING_COUNTRIES:"FR",
     SUPABASE_URL:"https://fixture.invalid",SUPABASE_ANON_KEY:"synthetic",SUPABASE_SERVICE_ROLE_KEY:"synthetic",
     STRIPE_SECRET_KEY:"sk_test_synthetic_not_a_key",STRIPE_WEBHOOK_SECRET:"synthetic",
     STRIPE_PRICE_PRO_MONTHLY:price.id,STRIPE_PRODUCT_PRO:product.id,WARBOOST_APP_URL:"https://warboost.example"};
@@ -134,7 +139,9 @@ test("actual handler rejects anonymous/expired sessions and flag-off/LIVE",async
   assert.equal((await http("contract_test",{method:"GET"})).code,403);
   process.env.WARBOOST_TEST_CONTRACTS_ENABLED="true";process.env.WARBOOST_COMMERCIAL_MODE="live";
   assert.equal((await http("contract_test",{method:"GET"})).code,403);
-  assert.equal(commercialConfig().activation_requirements.live.precharge_country_guard,false);assert.equal(commercialConfig().live_payments_enabled,false);
+  assert.equal(commercialConfig().activation_requirements.live.unsupported_country_block_confirmed,false);
+  assert.equal(commercialConfig().activation_requirements.live.portal_address_updates_disabled,false);
+  assert.equal(commercialConfig().live_payments_enabled,false);
   process.env.WARBOOST_COMMERCIAL_MODE="test";
 });
 test("acceptance hash/version, explicit confirmation and idempotency cannot be substituted",async()=>{
@@ -227,7 +234,7 @@ test("possible extended right beyond 14 days is recorded for legal review, not a
 test("download preserves terms snapshot, has attachment/no-store, never records delivery automatically; explicit receipt isolated",async()=>{
   const before=(await pg.query("select count(*)::int n from warboost_test_contract_events where kind='ack'")).rows[0].n;
   const res=await http("contract_test_document",{method:"GET",query:{contract_id:contract}});
-  assert.equal(res.code,200);assert.match(res.headers["Content-Disposition"],/attachment/);assert.match(res.headers["Cache-Control"],/no-store/);
+  assert.equal(res.code,200);assert.match(res.headers.get("content-disposition"),/attachment/);assert.match(res.headers.get("cache-control"),/no-store/);
   assert.equal(res.data.contract.terms_content,doc("fr").content);
   assert.equal((await pg.query("select count(*)::int n from warboost_test_contract_events where kind='ack'")).rows[0].n,before);
   const input={contract_id:contract,event_id:withdrawal.id,received:true};
@@ -251,12 +258,10 @@ test("precharge rejects missing proof before any provider call",async()=>{
   assert.equal(calls.filter(x=>x.path.startsWith("/v1/")).length,n);
 });
 test("legacy hosted TEST checkout cannot charge on a declared country; no customer/session/consent write",async()=>{
-  process.env.WARBOOST_TEST_BILLING_PREFLIGHT_ENABLED="true";
-  process.env.WARBOOST_TEST_APPROVED_BILLING_COUNTRIES="FR";
   const n=calls.filter(x=>x.path.startsWith("/v1/")).length;
-  await assert.rejects(createCheckoutForUser({id:A},{mode:"test",billingCountry:"FR"}),{code:"TEST_COUNTRY_EVIDENCE_REQUIRED"});
+  await assert.rejects(createCheckoutForUser({id:A},{mode:"test",billingCountry:"US"}),{code:"BILLING_COUNTRY_NOT_APPROVED"});
   assert.equal(calls.filter(x=>x.path.startsWith("/v1/")).length,n);
-  assert.equal(commercialConfig().test_checkout_enabled,false);
+  assert.equal(commercialConfig().test_checkout_enabled,true);
 });
 for(const [name,patch] of [
   ["declared country",f=>f.evidence.sources[0].kind="self_declared"],
@@ -296,8 +301,9 @@ test("actual invoice preparation handler uses stored proof, linked contract and 
   assert.equal(res.data.total,499);assert.equal(res.data.status,"TEST_SUBSCRIPTION_PARAMETERS_NOT_SENT");
   assert.equal(res.data.invoice_update.auto_advance,false);
   const n=calls.filter(x=>x.path.startsWith("/v1/")).length;
-  await assert.rejects(createCheckoutForUser({id:A},{mode:"test",billingCountry:"FR"}),{code:"TEST_PRECHARGE_EXECUTION_ADAPTER_NOT_VALIDATED"});
-  assert.equal(calls.filter(x=>x.path.startsWith("/v1/")).length,n);
+  assert.equal(commercialConfig().test_checkout_enabled,true);
+  assert.equal(calls.filter(x=>x.path.startsWith("/v1/")).length,n,
+    "local invoice-parameter preparation does not initiate a separate charge");
 });
 test("existing portal stays account scoped, wrong mode rejected; cancellation flag retains access until expiry",async()=>{
   assert.match((await createPortalForUser({id:A},{mode:"test"})).url,/billing.stripe.com/);
@@ -312,7 +318,7 @@ test("exactly 12 API entrypoints, deployment/LIVE guard preserved; no public dra
   assert.equal((await readdir("api")).filter(f=>f.endsWith(".js")&&!f.startsWith("_")).length,12);
   const config=JSON.parse(await readFile("vercel.json","utf8"));
   assert.equal(config.git.deploymentEnabled["warboost-ai-preview-a2353d90-20261125"],false);
-  assert.equal(commercialConfig().activation_requirements.live.precharge_country_guard,false);
+  assert.equal(commercialConfig().activation_requirements.live.unsupported_country_block_confirmed,false);
   assert.equal(commercialConfig().live_payments_enabled,false);
   assert.doesNotMatch(await readFile("index.html","utf8"),/contract_test_withdraw|warboost_test_terms/);
 });

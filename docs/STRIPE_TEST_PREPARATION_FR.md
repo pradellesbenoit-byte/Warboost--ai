@@ -2,7 +2,7 @@
 
 ## Limites
 Branche commerciale existante : warboost-ai-preview-a2353d90-20261125. Push seulement après contrôles et autorisation ; aucun déploiement automatique. Ne jamais modifier demo-lastwar-presentation.
-Le checkout LIVE reste bloqué par le verrou pays ; le canal TEST refuse les clés LIVE et événements `livemode=true`. Les fonctions LIVE de portail et de webhook déjà préparées gardent leurs contrôles distincts : elles ne prouvent pas l'ouverture des ventes. Aucun secret n'est envoyé au navigateur.
+Le checkout LIVE reste bloqué jusqu'à la confirmation par Stripe Support du blocage natif des pays sans couverture fiscale, la désactivation des modifications d'adresse dans le portail, l'approbation des documents commerciaux et la vérification des autres contrôles. Le canal TEST refuse les clés LIVE et événements `livemode=true`. Les fonctions LIVE de portail et de webhook déjà préparées gardent leurs contrôles distincts : elles ne prouvent pas l'ouverture des ventes. Aucun secret n'est envoyé au navigateur.
 Le mode par défaut reste OFF : les modifications ne configurent aucun secret, aucune variable ni aucun compte Stripe.
 
 ## Migrations — application MANUELLE seulement
@@ -22,16 +22,16 @@ L'absence des migrations préserve la bêta actuelle en OFF (raison beta_migrati
 ## Dashboard Stripe TEST — à faire manuellement
 - Sélectionner le mode TEST / sandbox Stripe ; ne fournir/configurer aucune clé live.
 - Ne pas recréer de produit/prix : l'inspection TEST transmise par le propriétaire signale déjà Warboost pro, prix actif récurrent de 499 centimes EUR/mois, tax_behavior inclusive et tax_code renseigné. Compte TEST FR, Tax settings actif mais zéro inscription TEST. Ces éléments sont déclarés comme inspection externe fournie, non revérifiés par cette intervention ; ils ne prouvent aucune inscription réelle ni conformité LIVE.
-- Configurer le portail TEST : résiliation en fin de période, reprise avant échéance, modification du moyen de paiement, affichage des factures test. Ne pas autoriser de changement vers un prix non prévu.
+- Configurer le portail TEST : résiliation en fin de période, reprise avant échéance, modification du moyen de paiement, affichage des factures test. Désactiver les modifications de l'adresse de facturation et ne pas autoriser de changement vers un prix non prévu.
 - Configurer une destination TEST HTTPS `/api/pro?action=webhook` sur le bon environnement bêta.
 - Événements : checkout.session.completed, checkout.session.async_payment_succeeded, customer.subscription.created/updated/deleted, invoice.paid, invoice.payment_succeeded, invoice.payment_failed.
-- API requêtes épinglée : 2025-02-24.acacia ; choisir si possible cette version pour l'endpoint. Le lecteur accepte aussi l'échéance portée par l'item d'abonnement.
+- API requêtes épinglée : `2025-03-31.basil`, compatible avec Managed Payments. Le Checkout existant envoie `managed_payments[enabled]=true` et n'envoie pas les paramètres incompatibles `automatic_tax[enabled]` ou `expires_at`.
 - Remboursements/litiges ne révoquent pas arbitrairement PRO : politique et traitement à compléter avant LIVE.
 
 Dans le gestionnaire sécurisé de l'hébergement TEST, configurer manuellement les noms suivants (jamais les valeurs dans le chat ou le dépôt) :
 - STRIPE_SECRET_KEY : clé TEST uniquement ; STRIPE_WEBHOOK_SECRET : secret du webhook TEST.
 - STRIPE_PRICE_PRO_MONTHLY, STRIPE_PRODUCT_PRO : références non secrètes du produit/prix TEST.
-- WARBOOST_COMMERCIAL_MODE=test.
+- WARBOOST_COMMERCIAL_MODE=test ; activer explicitement `WARBOOST_TEST_MANAGED_PAYMENTS_ENABLED=true` et le préfiltre pays TEST uniquement après configuration du parcours simulé.
 - WARBOOST_APP_URL : URL HTTPS permanente du domaine bêta, sans query/fragment/identifiants. Domaine demo refusé.
 - SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY : base TEST correspondante.
 Les conditions légales complètes ne sont pas requises pour les simulations TEST, mais LIVE est indisponible même si tous les champs sont renseignés.
@@ -65,7 +65,7 @@ Utiliser exclusivement les moyens de paiement documentés par Stripe pour TEST ;
 ## Avant LIVE — non prêt
 Voir [préparation fiscale et commerciale](COMMERCIAL_FISCAL_READINESS_FR.md) et les [brouillons non publiés](commercial-drafts/README.md). France éligible : 4,99 EUR/mois est le prix total consommateur, sans TVA facturée sous franchise en base ; ce n'est pas un taux zéro. Mention de décembre 2026 : « TVA non applicable, article 293 B du CGI ». Ne jamais généraliser cette mention aux opérations étrangères taxables.
 
-Le portail de résiliation ne remplace pas la fonctionnalité gratuite de rétractation en ligne obligatoire depuis le 19 juin 2026. Aucun parcours complet de rétractation avec accusé durable horodaté et remboursement n'est implémenté/attesté ici : blocage LIVE. Le verrou serveur `precharge_country_guard=false` est volontaire et reste inchangé.
+Le portail de résiliation ne remplace pas la fonctionnalité gratuite de rétractation en ligne obligatoire depuis le 19 juin 2026. Aucun parcours complet de rétractation avec accusé durable horodaté et remboursement n'est implémenté/attesté ici : blocage LIVE. Le verrou logiciel exige maintenant la confirmation du réglage natif Stripe de blocage des pays sans couverture, du verrouillage d'adresse dans le portail et de l'approbation des documents. Le sélecteur WarBoost reste un préfiltre et ne remplace pas la décision Stripe.
 
 Les champs encore manquants de la section À COMPLÉTER de legal.html : identité/immatriculation, support/hébergeur, CGV/preuve d'acceptation, renouvellement/résiliation/rétractation/remboursement/litiges, TVA/factures et privacy/conservation. L'adresse autorisée est déjà renseignée ; l'adhésion CM2C est désormais confirmée active jusqu'au 19/08/2029 et son texte fourni est intégré. Ne pas réinscrire le marchand.
 

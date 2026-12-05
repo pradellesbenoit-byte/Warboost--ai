@@ -3375,14 +3375,14 @@ Object.assign(EN,{
   pro_live_country_placeholder:"Choose a country",
   pro_live_terms:"Terms",
   pro_live_privacy:"Privacy policy",
-  pro_live_blocked:"LIVE checkout is unavailable until the merchant, tax, legal, country and security requirements are verified.",
+  pro_live_blocked:"LIVE checkout stays closed until Stripe confirms its native tax-country block, address changes are disabled in the billing portal, and commercial documents are approved.",
   pro_live_cancel:"Manage or cancel subscription",
   pro_live_checkout:"Subscribe · LIVE",
   pro_live_active:"LIVE subscription active. Access is confirmed by signed server webhook.",
-  pro_live_note:"Target price €4.99 per month. LIVE remains disabled until all merchant, legal, tax and country checks are approved.",
+  pro_live_note:"Planned PRO price: €4.99 per month; scans stay free. When enabled, Stripe Managed Payments/Link handles covered indirect taxes, invoices, renewals and payment methods as merchant of record.",
   pro_test_country:"Billing country for the TEST simulation",
   pro_country_required:"Choose an allowed billing country before continuing.",
-  pro_country_disclaimer:"The selected country is a self-declared prefilter, not proof of tax residence. LIVE payments remain disabled until authoritative pre-charge checks are available."
+  pro_country_disclaimer:"The selected country is only a prefilter, not verified tax residence. Stripe checks the final billing address; its native block must reject countries outside tax coverage. LIVE stays closed until the block, portal address lock and commercial documents are verified."
 });
 Object.assign(FR,{
   pro_live_consent:"J’accepte l’abonnement de 4,99 € par mois, son renouvellement automatique, ainsi que les Conditions et la Politique de confidentialité liées. Je peux résilier depuis le portail client.",
@@ -3390,14 +3390,14 @@ Object.assign(FR,{
   pro_live_country_placeholder:"Choisir un pays",
   pro_live_terms:"Conditions",
   pro_live_privacy:"Politique de confidentialité",
-  pro_live_blocked:"Le paiement LIVE reste indisponible tant que les prérequis marchand, fiscaux, légaux, pays et sécurité ne sont pas vérifiés.",
+  pro_live_blocked:"Le paiement LIVE reste fermé tant que Stripe n’a pas confirmé son blocage natif des pays sans couverture fiscale, que la modification d’adresse est désactivée dans le portail et que les documents commerciaux ne sont pas approuvés.",
   pro_live_cancel:"Gérer ou résilier l’abonnement",
   pro_live_checkout:"S’abonner · LIVE",
   pro_live_active:"Abonnement LIVE actif. L’accès est confirmé par un webhook serveur signé.",
-  pro_live_note:"Prix cible : 4,99 € par mois. LIVE reste désactivé tant que les contrôles marchand, légaux, fiscaux et pays ne sont pas approuvés.",
+  pro_live_note:"Prix PRO prévu : 4,99 € par mois ; les scans restent gratuits. Une fois activé, Stripe Managed Payments/Link gère les taxes indirectes couvertes, les factures, renouvellements et moyens de paiement en tant que marchand officiel.",
   pro_test_country:"Pays de facturation pour la simulation TEST",
   pro_country_required:"Choisissez un pays de facturation autorisé avant de continuer.",
-  pro_country_disclaimer:"Le pays choisi est un préfiltre déclaratif, pas une preuve de résidence fiscale. Les paiements LIVE restent bloqués tant qu’un contrôle préalable autoritatif n’est pas disponible."
+  pro_country_disclaimer:"Le pays choisi n’est qu’un préfiltre, pas une résidence fiscale vérifiée. Stripe contrôle l’adresse de facturation finale ; son blocage natif doit refuser les pays hors couverture fiscale. LIVE reste fermé tant que ce blocage, le verrou d’adresse du portail et les documents commerciaux ne sont pas vérifiés."
 });
 for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?{
   pro_live_consent:FR.pro_live_consent,pro_live_country:FR.pro_live_country,

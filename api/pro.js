@@ -66,7 +66,7 @@ export async function handleApiRequest(req,res){
       if(action==="checkout"){
         const entitlement=await entitlementForUser(user,{beta});
         if(entitlement.source==="beta")return res.status(409).json({ok:false,error:"BETA_PRO_INCLUDED",message:"Votre accès PRO bêta reste gratuit. Aucun abonnement nécessaire."});
-        if(commerce.mode==="test"&&commerce.test_payments_enabled)
+        if(commerce.mode==="test"&&commerce.test_checkout_enabled)
           return res.status(200).json({ok:true,...await createCheckoutForUser(user,{mode:"test",billingCountry:body.billing_country})});
         if(commerce.mode==="live"&&commerce.live_payments_enabled)
           return res.status(200).json({ok:true,...await createCheckoutForUser(user,{mode:"live",commercialConsent:body,billingCountry:body.billing_country})});
@@ -110,4 +110,11 @@ async function fetchHandler(request){
   return response||new Response(null,{status:204,headers:responseHeaders});
 }
 
-export default {fetch:fetchHandler};
+// Vercel's Web Handler entry point uses the standard Request/Response shape.
+// Retain the Node-style adapter for existing local callers and regression tests.
+async function apiHandler(request,response){
+  if(request&&typeof request.arrayBuffer==="function")return fetchHandler(request);
+  return handleApiRequest(request,response);
+}
+apiHandler.fetch=fetchHandler;
+export default apiHandler;
