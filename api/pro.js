@@ -9,14 +9,14 @@ import {commercialConfig,commercialStatusForUser,createCheckoutForUser,createPor
 // Preserve the exact signed bytes (Vercel and local server).
 export const config={api:{bodyParser:false}};
 
-function jsonBody(raw){try{return raw?JSON.parse(raw):{}}catch{return {}}}
+function jsonBody(raw){try{return raw?JSON.parse(Buffer.isBuffer(raw)?raw.toString("utf8"):raw):{}}catch{return {}}}
 async function postJsonBody(req){
   const parsed=req.body;
   if(parsed&&typeof parsed==="object"&&!Buffer.isBuffer(parsed)&&!Array.isArray(parsed))return parsed;
   return jsonBody(await readRawBody(req));
 }
 
-export default async function handler(req,res){
+export async function handleApiRequest(req,res){
   res.setHeader("Cache-Control","no-store, max-age=0");
   const commerce=commercialConfig();
   try{
@@ -84,3 +84,30 @@ export default async function handler(req,res){
     return res.status(e?.status||500).json({error:e?.code||"pro_error",message:e?.message||"WarBoost PRO error",requirements:e?.requirements||undefined});
   }
 }
+
+async function fetchHandler(request){
+  // Vercel's Web Standard runtime exposes the original request bytes here.
+  // Consume them before constructing any parsed body or dispatching JSON APIs.
+  const rawBody=Buffer.from(await request.arrayBuffer());
+  if(rawBody.length>1024*1024)
+    return new Response(JSON.stringify({error:"BODY_TOO_LARGE",message:"Corps trop volumineux."}),{
+      status:413,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store, max-age=0"}
+    });
+  const url=new URL(request.url),headers=Object.fromEntries(request.headers.entries());
+  const req={method:request.method.toUpperCase(),query:Object.fromEntries(url.searchParams.entries()),headers,rawBody};
+  let status=200,response=null;
+  const responseHeaders=new Headers();
+  const res={
+    setHeader(name,value){responseHeaders.set(name,String(value));return this},
+    status(code){status=code;return this},
+    json(data){
+      responseHeaders.set("content-type","application/json; charset=utf-8");
+      response=new Response(JSON.stringify(data),{status,headers:responseHeaders});
+      return response;
+    }
+  };
+  await handleApiRequest(req,res);
+  return response||new Response(null,{status:204,headers:responseHeaders});
+}
+
+export default {fetch:fetchHandler};
