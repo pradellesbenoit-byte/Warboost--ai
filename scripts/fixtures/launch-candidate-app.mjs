@@ -2,7 +2,7 @@ import {PGlite} from "@electric-sql/pglite";
 import {readFile} from "node:fs/promises";
 import {randomUUID} from "node:crypto";
 import {qualifyLaunchTerritory} from "../../lib/launch-territory.js";
-export async function launchFixture({migration=true,locationAudit=true,stripeTransport=null,legacyRows=null}={}){
+export async function launchFixture({migration=true,locationAudit=true,lifecycle=false,stripeTransport=null,legacyRows=null}={}){
  const db=new PGlite();
  await db.exec(`create schema auth;create role anon;create role authenticated;
   create role service_role bypassrls;grant usage on schema public to anon,authenticated,service_role;
@@ -16,6 +16,7 @@ export async function launchFixture({migration=true,locationAudit=true,stripeTra
  for(const u of [user,other,unmarked])await db.query("insert into auth.users values($1,$2,$3,$4)",[u.id,u.email,u.email_confirmed_at,JSON.stringify(u.app_metadata||{})]);
  if(migration)await db.exec(await readFile("supabase/migration_v2_5_40_launch_candidate.sql","utf8"));
  if(migration&&locationAudit)await db.exec(await readFile("supabase/migration_v2_5_41_launch_location_audit.sql","utf8"));
+ if(migration&&locationAudit&&lifecycle)await db.exec(await readFile("supabase/migration_v2_5_42_launch_lifecycle.sql","utf8"));
  const previous=globalThis.fetch,network=[],provider=new Map();
  const users=new Map([user,other,unmarked].map(u=>[u.id,u]));
  async function rpc(name,p){
@@ -28,7 +29,7 @@ export async function launchFixture({migration=true,locationAudit=true,stripeTra
    wb_launch_refund_observed:[["p_user","p_contract","p_proof"],["uuid","uuid","jsonb"]],
    wb_launch_runtime:[["p_user","p_contract","p_action","p_input"],["uuid","uuid","text","jsonb"]],
    wb_launch_delivery:[["p_user","p_contract","p_action","p_input"],["uuid","uuid","text","jsonb"]],
-   wb_launch_due:[[],[]],wb_launch_entitlement:[["p_user"],["uuid"]],
+   wb_launch_due:[[],[]],wb_launch_card:[["p_user","p_contract","p_action","p_input"],["uuid","uuid","text","jsonb"]],wb_launch_entitlement:[["p_user"],["uuid"]],
    wb_launch_delivery_work:[["p_not_before"],["timestamptz"]]
   }[name];
   if(!spec)throw Error("UNEXPECTED_RPC");

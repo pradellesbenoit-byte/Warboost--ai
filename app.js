@@ -5111,6 +5111,40 @@ function syncTestContractUi(){
           const {error}=await window.Stripe(proTestPublishableKey).handleNextAction({clientSecret:secret});
           if(error)throw Error("AUTHENTICATION_NOT_CONFIRMED");
         },
+        // Card entry stays inside Stripe Elements; WarBoost only receives the
+        // SetupIntent outcome and re-verifies everything server-side.
+        setupCard:async({publishable_key,client_secret,locale:lang})=>{
+          if(!/^pk_test_[A-Za-z0-9]+$/.test(publishable_key||"")||!/^seti_[A-Za-z0-9]+_secret_/.test(client_secret||""))
+            throw Error("LAUNCH_TEST_SETUP_CLIENT_REQUIRED");
+          await loadStripeJsForTest();
+          const fr=String(lang).startsWith("fr"),stripe=window.Stripe(publishable_key);
+          const elements=stripe.elements({clientSecret:client_secret,locale:String(lang).split("-")[0]||"auto"});
+          const dialog=document.createElement("dialog");dialog.className="wb-card-dialog";
+          dialog.setAttribute("aria-label",fr?"Modifier ma carte TEST":"Change my TEST card");
+          dialog.style.cssText="max-width:min(480px,94vw);width:100%;border-radius:18px;padding:18px";
+          const title=document.createElement("h3");title.textContent=fr?"Nouvelle carte (Stripe TEST)":"New card (Stripe TEST)";
+          const address=document.createElement("div"),card=document.createElement("div"),err=document.createElement("p");
+          err.setAttribute("role","alert");
+          const ok=document.createElement("button"),cancel=document.createElement("button");
+          ok.type=cancel.type="button";ok.textContent=fr?"Enregistrer cette carte":"Save this card";cancel.textContent=fr?"Annuler":"Cancel";
+          dialog.append(title,address,card,err,ok,cancel);document.body.append(dialog);
+          // Billing address is required for AVS; Stripe attaches it to billing_details.
+          elements.create("address",{mode:"billing"}).mount(address);
+          elements.create("payment").mount(card);
+          dialog.showModal();
+          try{
+            return await new Promise(resolve=>{
+              cancel.onclick=()=>resolve("canceled");dialog.oncancel=e=>{e.preventDefault();resolve("canceled")};
+              ok.onclick=async()=>{
+                ok.disabled=true;err.textContent="";
+                const r=await stripe.confirmSetup({elements,redirect:"if_required",
+                  confirmParams:{return_url:`${location.origin}/?billing=launch-card-return`}});
+                if(r.error){err.textContent=r.error.message||"";ok.disabled=false;return}
+                resolve(r.setupIntent?.status==="succeeded"?"succeeded":"not_confirmed");
+              };
+            });
+          }finally{dialog.close();dialog.remove()}
+        },
         request:async(action,input={},method="POST")=>{
           const current=cloudSession;
           if(!current?.access_token)throw Error("AUTH_REQUIRED");

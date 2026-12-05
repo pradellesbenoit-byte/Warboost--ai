@@ -44,7 +44,8 @@ export default async function handler(req,res){
       // Preserve all legacy webhook processing. New app-owned periods never
       // create a Stripe subscription or a payable invoice.
       let candidateEvent;try{candidateEvent=JSON.parse(raw)}catch{}
-      if(webhookMode==="test"&&candidateEvent?.data?.object?.metadata?.warboost_launch_period){
+      if(webhookMode==="test"&&(candidateEvent?.data?.object?.metadata?.warboost_launch_period||
+        candidateEvent?.data?.object?.metadata?.warboost_launch_setup)){
         if(!verifyWebhookSignature(raw,signature,Date.now(),"test"))
           return res.status(400).json({ok:false,error:"INVALID_WEBHOOK_SIGNATURE"});
         await handleLaunchVerifiedWebhook(candidateEvent);

@@ -80,7 +80,8 @@ async function fixture(options={}){
   territory_address_digest:qualifyLaunchTerritory(pm.billing_details.address).address_digest,
   valid_until:new Date(Date.now()+60000).toISOString()}});
  const p=(await f.db.query("select id from wb_launch_periods where contract_id=$1",[c.id])).rows[0];
- const input={contract_id:c.id,period_id:p.id,confirmed:true,recurring_consent:true};
+ const {CARD_CONSENT_SHA}=await import("../lib/launch-card.js");
+ const input={contract_id:c.id,period_id:p.id,confirmed:true,recurring_consent:true,recurring_consent_sha:CARD_CONSENT_SHA};
  const closeFixture=f.close;
  return Object.assign(f,{calls,intents,pm,c,p,input,terms,
   pay:extra=>f.request("launch_pay",{...input,...extra}),inspect:()=>f.request("launch_reconcile",input),
