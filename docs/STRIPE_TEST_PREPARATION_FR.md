@@ -2,7 +2,7 @@
 
 ## Limites
 Branche commerciale existante : warboost-ai-preview-a2353d90-20261125. Push seulement après contrôles et autorisation ; aucun déploiement automatique. Ne jamais modifier demo-lastwar-presentation.
-Le checkout LIVE reste bloqué jusqu'à la confirmation par Stripe Support du blocage natif des pays sans couverture fiscale, la désactivation des modifications d'adresse dans le portail, l'approbation des documents commerciaux et la vérification des autres contrôles. Le canal TEST refuse les clés LIVE et événements `livemode=true`. Les fonctions LIVE de portail et de webhook déjà préparées gardent leurs contrôles distincts : elles ne prouvent pas l'ouverture des ventes. Aucun secret n'est envoyé au navigateur.
+Le checkout LIVE reste bloqué jusqu'à la confirmation officielle du dossier Stripe `sco_Vko05D0liEdFwK`, la vérification des renouvellements lorsque l'adresse change via Link, la désactivation des modifications d'adresse dans le portail et l'approbation des documents commerciaux. Le blocage Stripe ne s'applique qu'aux nouvelles commandes ; la documentation indique que Link peut modifier l'adresse après Checkout et que les renouvellements peuvent alors sortir de la couverture. Le canal TEST refuse les clés LIVE et événements `livemode=true`. Aucun secret n'est envoyé au navigateur.
 Le mode par défaut reste OFF : les modifications ne configurent aucun secret, aucune variable ni aucun compte Stripe.
 
 ## Migrations — application MANUELLE seulement
@@ -38,10 +38,10 @@ Les conditions légales complètes ne sont pas requises pour les simulations TES
 
 ## Politique serveur
 - BETA_FREE : grant bêta actif, prioritaire, sans abonnement nécessaire.
-- PRO_PAID : abonnement TEST active/trialing, prix/produit attendus, échéance valide et future.
+- PRO_PAID : abonnement TEST actif après paiement vérifié, prix/produit attendus, échéance valide et future. Un abonnement `trialing` non payé ne donne pas PRO.
 - FREE : pas de droit ; past_due/unpaid/canceled/incomplete/incomplete_expired/paused ou échéance invalide/passée n'ouvrent pas PRO.
 - cancel_at_period_end ne retire pas PRO avant l'échéance si le statut reste actif ; suppression/canceled retire le droit Stripe.
-- Le compte personnel/cloud est accessible avec authentification et consentement. Les API scan/advice exigent un droit PRO serveur.
+- Le compte personnel/cloud est accessible avec authentification et consentement. Les scans restent gratuits ; l'accès à l'analyse IA/conseils exige un droit PRO serveur.
 - Les invitations, associations, rôles R4/R5 et contrôles d'alliance ne sont pas remplacés par Stripe.
 - Retour Checkout : message seulement, aucune mutation de droits. Recharger le statut serveur après livraison du webhook.
 - Pas de grace period past_due. Le portail reste utilisable pour rétablir le paiement test.
@@ -65,7 +65,7 @@ Utiliser exclusivement les moyens de paiement documentés par Stripe pour TEST ;
 ## Avant LIVE — non prêt
 Voir [préparation fiscale et commerciale](COMMERCIAL_FISCAL_READINESS_FR.md) et les [brouillons non publiés](commercial-drafts/README.md). France éligible : 4,99 EUR/mois est le prix total consommateur, sans TVA facturée sous franchise en base ; ce n'est pas un taux zéro. Mention de décembre 2026 : « TVA non applicable, article 293 B du CGI ». Ne jamais généraliser cette mention aux opérations étrangères taxables.
 
-Le portail de résiliation ne remplace pas la fonctionnalité gratuite de rétractation en ligne obligatoire depuis le 19 juin 2026. Aucun parcours complet de rétractation avec accusé durable horodaté et remboursement n'est implémenté/attesté ici : blocage LIVE. Le verrou logiciel exige maintenant la confirmation du réglage natif Stripe de blocage des pays sans couverture, du verrouillage d'adresse dans le portail et de l'approbation des documents. Le sélecteur WarBoost reste un préfiltre et ne remplace pas la décision Stripe.
+Le portail de résiliation ne remplace pas la fonctionnalité gratuite de rétractation en ligne obligatoire depuis le 19 juin 2026. Aucun parcours complet de rétractation avec accusé durable horodaté et remboursement n'est implémenté/attesté ici : blocage LIVE. Le verrou logiciel exige la confirmation du dossier de Support, une confirmation séparée du contrôle des renouvellements après mise à jour d'adresse Link, le réglage natif Stripe, le verrouillage d'adresse dans le portail et l'approbation des documents. Les nouvelles variables de confirmation ne prouvent pas elles-mêmes une réponse officielle ; ne pas les renseigner avant vérification.
 
 Les champs encore manquants de la section À COMPLÉTER de legal.html : identité/immatriculation, support/hébergeur, CGV/preuve d'acceptation, renouvellement/résiliation/rétractation/remboursement/litiges, TVA/factures et privacy/conservation. L'adresse autorisée est déjà renseignée ; l'adhésion CM2C est désormais confirmée active jusqu'au 19/08/2029 et son texte fourni est intégré. Ne pas réinscrire le marchand.
 

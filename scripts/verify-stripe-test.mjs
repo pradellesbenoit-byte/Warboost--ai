@@ -217,9 +217,9 @@ try{
     assert.equal((await entitlementForUser(user(userA))).active,false);
   });
   let clock=Math.floor(Date.now()/1000)+20;
-  await test("Renewal, failed payment, unpaid, trialing, recovery and cancellation at period end",async()=>{
+  await test("Renewal, failed payment, unpaid trial, recovery and cancellation at period end",async()=>{
     for(const [status,eventType,expected] of [["active","invoice.paid",true],["past_due","invoice.payment_failed",false],["unpaid","customer.subscription.updated",false],
-      ["trialing","customer.subscription.updated",true],["active","invoice.payment_succeeded",true]]){
+      ["trialing","customer.subscription.updated",false],["active","invoice.payment_succeeded",true]]){
       subscription={...subscription,status,current_period_end:Math.floor(Date.now()/1000)+172800};fixture.subscriptions.set(subscription.id,subscription);
       const eventObject=eventType.startsWith("invoice.")?
         {object:"invoice",status:eventType==="invoice.payment_failed"?"open":"paid",paid:eventType!=="invoice.payment_failed",
@@ -239,7 +239,7 @@ try{
   await test("Active subscription prevents another Checkout; expired/mismatched price never grants PRO",async()=>{
     await assert.rejects(createTestCheckout(user(userA)),{code:"PRO_SUBSCRIPTION_EXISTS"});
     const row=(await fixture.pg.query("select * from warboost_subscriptions where user_id=$1",[userA])).rows[0];
-    for(const bad of [{current_period_end:null},{current_period_end:"bad"},{stripe_price_id:"price_other"},{stripe_product_id:"prod_other"},{livemode:true},{plan:"free"}])
+    for(const bad of [{current_period_end:null},{current_period_end:"bad"},{stripe_price_id:"price_other"},{stripe_product_id:"prod_other"},{livemode:true},{plan:"free"},{status:"trialing"}])
       assert.equal(subscriptionActive({...row,...bad}),false);
   });
   await test("Portal belongs to authenticated account; missing customer gets clean error",async()=>{
@@ -341,6 +341,14 @@ try{
     Object.assign(process.env,{WARBOOST_LIVE_UNSUPPORTED_COUNTRY_BLOCK_CONFIRMED:"true",
       WARBOOST_LIVE_PORTAL_ADDRESS_UPDATES_DISABLED:"true",STRIPE_LIVE_BILLING_PORTAL_CONFIGURATION_ID:"bpc_livefixture",
       WARBOOST_COMMERCIAL_DOCS_APPROVED:"true"});
+    assert.equal(commercialConfig().live_payments_enabled,false,
+      "checkout country block and portal lock alone do not establish renewal coverage after Link address changes");
+    // Synthetic fixture only: this does not verify or modify the real Stripe support case.
+    Object.assign(process.env,{WARBOOST_LIVE_COUNTRY_BLOCK_SUPPORT_CASE_ID:"sco_wrong_fixture",
+      WARBOOST_LIVE_RENEWAL_COUNTRY_CONTROLS_CONFIRMED:"true"});
+    assert.equal(commercialConfig().live_payments_enabled,false,"a different support case cannot satisfy the required case gate");
+    Object.assign(process.env,{WARBOOST_LIVE_COUNTRY_BLOCK_SUPPORT_CASE_ID:"sco_Vko05D0liEdFwK",
+      WARBOOST_LIVE_RENEWAL_COUNTRY_CONTROLS_CONFIRMED:"true"});
     assert.equal(commercialConfig().live_payments_enabled,true,JSON.stringify(commercialConfig().activation_requirements.live));
     const version=commercialConfig().commercial_consent_version;
     const invalidConsent=await call(proHandler,userLive,{method:"POST",body:{action:"checkout",commercial_consent_accepted:true,
