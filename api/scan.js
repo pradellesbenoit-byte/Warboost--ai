@@ -1,4 +1,4 @@
-import {requireProductUser,entitlementForUser} from "../lib/pro-access.js";
+import {requireProductUser} from "../lib/pro-access.js";
 import {beginSharedScan,scanRequestId} from "../lib/scan-capacity.js";
 import {canonicalHeroName,catalogHeroName,canonicalExclusiveWeaponHeroName} from "../lib/heroes.js";
 import {sanitizeGear} from "../lib/gear.js";
@@ -460,11 +460,10 @@ export default async function handler(req,res){
     const slot=scanAbuseGuard.acquire(user?.id);
     if(!slot.allowed){res.setHeader("Retry-After",String(slot.retryAfterSeconds));return res.status(429).json({error:"scan_rate_limited",code:"SCAN_RATE_LIMITED",message:"Trop d’analyses rapprochées. Réessaie dans un instant.",retry_after_seconds:slot.retryAfterSeconds})}
     releaseGuard=slot.release;
-    // Shared, cross-instance admission: concurrency, duplicate analyses and the
-    // FREE daily budget. PRO/beta rights skip the FREE quota but not concurrency.
-    let paidAccess=false;
-    try{paidAccess=(await timing.measure("entitlement",()=>entitlementForUser(user))).active===true}catch{paidAccess=false}
-    const lease=await timing.measure("capacity",()=>beginSharedScan({req,userId:user.id,requestId:scanRequestId(req.body?.request_id),scanType,images,free:!paidAccess}));
+    // Scans are free and unlimited for every authorised user (FREE, PRO, beta).
+    // Shared, cross-instance technical admission only: concurrency, duplicates,
+    // burst guard. Identical for everyone; no daily quota, no subscription check.
+    const lease=await timing.measure("capacity",()=>beginSharedScan({userId:user.id,requestId:scanRequestId(req.body?.request_id),scanType,images}));
     if(!lease.ok){res.setHeader("Retry-After",String(lease.retry_after_seconds));return res.status(lease.status).json({error:"scan_capacity_refused",code:lease.code,message:lease.message,retry_after_seconds:lease.retry_after_seconds,capture_kept:true})}
     const priorRelease=releaseGuard;let providerResult=false;
     releaseGuard=()=>{priorRelease();return lease.finish({refund:!providerResult})};

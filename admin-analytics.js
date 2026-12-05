@@ -22,7 +22,7 @@ function show(data) {
     ['registrations', 'Inscriptions', 'Profils créés sur la période'],
     ['updated_cloud_profiles', 'Profils cloud actualisés', 'Ce ne sont pas des connexions uniques'],
     ['ai_counter_uses', 'Usages IA comptabilisés', 'Compteur existant, couverture partielle possible'],
-    ['reserved_free_scans', 'Réservations scans gratuits', 'Pas un nombre de scans réussis']
+    ['reserved_free_scans', 'Scans lancés', 'Mesure de coût OCR, pas un nombre de scans réussis']
   ];
   const cards = get('#statsCards');
   cards.replaceChildren();

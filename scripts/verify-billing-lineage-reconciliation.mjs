@@ -50,7 +50,7 @@ await pg.query("insert into wb1_free_scan_usage(user_id,request_id) values('exis
 const chain=["supabase/migration_v2_5_28_hf8_commercial_readiness.sql","supabase/migration_v2_5_32_stripe_test_01.sql",
   "supabase/migration_v2_5_32_stripe_test_02_beta_cohort.sql","supabase/migration_v2_5_33_live_billing_preparation.sql",
   "supabase/migration_v2_5_34_test_contracts.sql","supabase/migration_v2_5_35_shared_scan_capacity.sql",
-  "supabase/migration_v2_5_36_billing_lineage_reconciliation.sql"];
+  "supabase/migration_v2_5_36_billing_lineage_reconciliation.sql","supabase/migration_v2_5_37_free_unlimited_scans.sql"];
 for(const file of chain){
   try{await pg.exec(fs.readFileSync(file,"utf8"))}catch(error){throw new Error(`${file} failed on production-shaped schema: ${error.message}`)}
 }

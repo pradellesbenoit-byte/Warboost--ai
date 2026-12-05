@@ -39,6 +39,8 @@ with expected(kind,name,migration) as (values
   ('function','wb1_reserve_free_scan_v2','migration_v2_5_35_shared_scan_capacity.sql'),
   ('function','wb1_begin_scan','migration_v2_5_35_shared_scan_capacity.sql'),
   ('function','wb1_finish_scan','migration_v2_5_35_shared_scan_capacity.sql'),
+  ('table','wb1_scan_starts','migration_v2_5_37_free_unlimited_scans.sql'),
+  ('column','wb1_free_budget_policy.max_starts_per_user_per_minute','migration_v2_5_37_free_unlimited_scans.sql'),
   ('column','warboost_subscriptions.livemode','migration_v2_5_32_stripe_test_01.sql'),
   ('column','warboost_subscriptions.stripe_product_id','migration_v2_5_32_stripe_test_01.sql'),
   ('column','warboost_billing_accounts.stripe_live_customer_id','migration_v2_5_33_live_billing_preparation.sql')
@@ -61,5 +63,7 @@ order by present, e.migration, e.kind, e.name;
 -- migration_v2_5_36_billing_lineage_reconciliation.sql after v2_5_32..v2_5_35.
 -- select to_regclass('public.warboost_live_subscriptions'),to_regclass('public.warboost_live_billing_accounts');
 
--- Current FREE/capacity policy (only if the table exists; otherwise this errors harmlessly).
+-- Scans have no daily quota once v2_5_37 is applied (after v2_5_35): the
+-- per_account / per_ip / global_daily columns are historical and not enforced.
+-- Current capacity policy (only if the table exists; otherwise this errors harmlessly).
 -- select * from public.wb1_free_budget_policy;

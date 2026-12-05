@@ -8,7 +8,8 @@ import {PGlite} from "@electric-sql/pglite";
 
 const chain=["supabase/migration_v2_5_28_hf8_commercial_readiness.sql","supabase/migration_v2_5_32_stripe_test_01.sql",
   "supabase/migration_v2_5_32_stripe_test_02_beta_cohort.sql","supabase/migration_v2_5_33_live_billing_preparation.sql",
-  "supabase/migration_v2_5_34_test_contracts.sql","supabase/migration_v2_5_35_shared_scan_capacity.sql"];
+  "supabase/migration_v2_5_34_test_contracts.sql","supabase/migration_v2_5_35_shared_scan_capacity.sql",
+  "supabase/migration_v2_5_37_free_unlimited_scans.sql"];
 const pg=new PGlite();
 await pg.exec(`create schema auth;create role anon;create role authenticated;create role service_role bypassrls;
   create table auth.users(id uuid primary key,email text,created_at timestamptz default now());
@@ -26,8 +27,8 @@ await pg.query("insert into wb1_free_scan_daily values(current_date,1)");
 await pg.query("insert into auth.users(id,email) values('10000000-0000-4000-8000-000000000003','beta@example.test')");
 await pg.query("insert into wb1_beta_invites(email,status,accepted_user_id) values('beta@example.test','accepted','10000000-0000-4000-8000-000000000003')");
 for(const file of chain)await pg.exec(fs.readFileSync(file,"utf8"));
-// Idempotency: the new capacity migration can be re-run safely.
-await pg.exec(fs.readFileSync(chain.at(-1),"utf8"));
+// Idempotency: both capacity migrations can be re-run safely, in order.
+for(const file of chain.slice(-2))await pg.exec(fs.readFileSync(file,"utf8"));
 
 const audit=(await pg.query(fs.readFileSync("supabase/audit_billing_and_scan_capacity.sql","utf8"))).rows;
 const missing=audit.filter(r=>!r.present).map(r=>r.name);
@@ -56,13 +57,15 @@ console.log(`PASS code/schema: ${referenced.length} referenced billing/capacity 
 assert.equal((await pg.query("select count(*)::int n from wb1_free_scan_usage")).rows[0].n,1);
 assert.equal((await pg.query("select reserved from wb1_free_scan_daily")).rows[0].reserved,1);
 assert.equal((await pg.query("select count(*)::int n from wb1_beta_invites")).rows[0].n,1);
-// The relaxed constraints: a brand-new player without a saved profile can reserve.
-const r=(await pg.query("select public.wb1_begin_scan('brand-new-player','22222222-2222-4222-8222-222222222222',$1,$2,true) j",["a".repeat(64),"b".repeat(64)])).rows[0].j;
-assert.equal(r.reserved,true);
-await pg.query("update wb1_free_budget_policy set global_daily=500");
-await pg.query("update wb1_free_scan_daily set reserved=120");
-const raised=(await pg.query("select public.wb1_begin_scan('brand-new-player-2','33333333-3333-4333-8333-333333333333',$1,$2,true) j",["c".repeat(64),"d".repeat(64)])).rows[0].j;
-assert.equal(raised.reserved,true,"global budget above the old hard-coded 30 is adjustable");
+// No daily quota: even with the historical policy at 0 and p_free=true, a
+// brand-new player scans and no FREE quota unit is reserved.
+await pg.query("update wb1_free_budget_policy set per_account=0,per_ip=0,global_daily=0,enabled=false");
+for(const [i,id] of ["22222222-2222-4222-8222-222222222222","33333333-3333-4333-8333-333333333333"].entries()){
+  const r=(await pg.query("select public.wb1_begin_scan($1,$2,$3,$4,true) j",[`brand-new-player-${i}`,id,"a".repeat(64),String(i).repeat(64).replace(/\d/g,"b")])).rows[0].j;
+  assert.equal(r.reserved,true);assert.equal(r.free_counted,false);
+}
+assert.equal((await pg.query("select count(*)::int n from wb1_free_scan_usage")).rows[0].n,1,"no new FREE quota row");
+assert.equal((await pg.query("select reserved from wb1_free_scan_daily")).rows[0].reserved,3,"daily counter kept as cost measure");
 // Clients can never call the capacity functions directly.
 for(const role of ["anon","authenticated"])
   assert.equal((await pg.query(`select has_function_privilege('${role}','public.wb1_begin_scan(text,uuid,text,text,boolean)','execute') ok`)).rows[0].ok,false);
@@ -70,5 +73,6 @@ for(const role of ["anon","authenticated"])
 const migrationText=chain.map(f=>fs.readFileSync(f,"utf8")).join("\n");
 assert.doesNotMatch(fs.readFileSync(chain.at(-1),"utf8"),/warboost_|drop table|truncate|delete from public\.wb1_(profiles|alliance|beta)/i);
 assert.ok(migrationText.length>0);
-console.log("PASS data preservation, relaxed new-player constraints, adjustable budget, service-role-only RPCs");
+assert.doesNotMatch(fs.readFileSync(chain.at(-2),"utf8"),/drop table|truncate/i);
+console.log("PASS data preservation, no daily quota enforced, cost counter kept, service-role-only RPCs");
 console.log("Billing/capacity schema consistency verified (isolated PGlite; real TEST/LIVE databases not queried).");

@@ -1,20 +1,22 @@
 // Shared scan capacity: real migration SQL in isolated PGlite, mocked provider.
+// Scans are free and have NO daily quota for FREE, PRO or beta users; only
+// technical, non-discriminatory protections remain.
 // SIMULATION ONLY: no OpenAI/paid provider call, no real Supabase, no network.
 import assert from "node:assert/strict";
 import {scanCapacityDb} from "./fixtures/scan-capacity-db.mjs";
 
 Object.assign(process.env,{SUPABASE_URL:"https://capacity.test.invalid",SUPABASE_ANON_KEY:"anon-test",
   SUPABASE_SERVICE_ROLE_KEY:"service-test-key-for-digest-derivation",WARBOOST_BETA_EMAILS:"",WARBOOST_SUPPORT_ADMINS:"",
-  WARBOOST_VISION_ENDPOINT:"https://vision.test.invalid/scan",WARBOOST_VISION_SECRET:"vision-test"});
+  WARBOOST_VISION_ENDPOINT:"https://vision.test.invalid/scan",WARBOOST_VISION_SECRET:"vision-test",
+  STRIPE_LIVE_PRICE_PRO_MONTHLY:"price_live_fixture",STRIPE_LIVE_PRODUCT_PRO:"prod_live_fixture",WARBOOST_COMMERCIAL_MODE:"off"});
 delete process.env.OPENAI_API_KEY;delete process.env.WARBOOST_FREE_IP_HASH_SECRET;delete process.env.VERCEL;
 const {BETA_CONSENT_VERSION}=await import("../lib/beta-access.js");
 const {default:handler,validateScanImageBatch,MAX_SCAN_REQUEST_IMAGE_LENGTH,VERCEL_REQUEST_BODY_LIMIT}=await import("../api/scan.js");
 const {MAX_FORMATION_BATCH_LENGTH}=await import("../lib/formation-batch.js");
-const {scanNetworkDigest}=await import("../lib/scan-capacity.js");
 
 let db=await scanCapacityDb();
-const PRO_USER="pro-user";
-let providerCalls=0,providerActive=0,providerPeak=0,providerDelay=0,providerFail=false,capacityMissing=false;
+const PRO_USER="pro-user",BETA_USER="beta-user";
+let paidAiCalls=0,providerCalls=0,providerActive=0,providerPeak=0,providerDelay=0,providerFail=false,capacityMissing=false;
 globalThis.fetch=async(input,init={})=>{
   const url=new URL(String(input));
   if(capacityMissing&&url.pathname.startsWith("/rest/v1/rpc/wb1_"))
@@ -27,9 +29,15 @@ globalThis.fetch=async(input,init={})=>{
   if(url.pathname.startsWith("/rest/v1/wb1_beta_invites"))return new Response("[]",{status:200});
   if(url.pathname==="/rest/v1/warboost_pro_grants"){
     const id=url.searchParams.get("user_id")?.slice(3);
-    return new Response(JSON.stringify(id===PRO_USER?[{user_id:id,grant_type:"beta",source:"fixture",starts_at:"2026-01-01T00:00:00Z",expires_at:null,revoked_at:null}]:[]),{status:200});
+    return new Response(JSON.stringify(id===BETA_USER?[{user_id:id,grant_type:"beta",source:"fixture",starts_at:"2026-01-01T00:00:00Z",expires_at:null,revoked_at:null}]:[]),{status:200});
   }
-  if(url.pathname==="/rest/v1/warboost_subscriptions"||url.pathname==="/rest/v1/warboost_live_subscriptions")return new Response("[]",{status:200});
+  if(url.pathname==="/rest/v1/warboost_subscriptions"){
+    const id=url.searchParams.get("user_id")?.slice(3);
+    return new Response(JSON.stringify(id===PRO_USER?[{user_id:id,stripe_subscription_id:"sub_live_fixture",stripe_price_id:"price_live_fixture",
+      stripe_product_id:"prod_live_fixture",plan:"pro",status:"active",livemode:true,current_period_end:"2099-01-01T00:00:00Z",provider_event_created:1}]:[]),{status:200});
+  }
+  if(url.pathname==="/rest/v1/warboost_live_subscriptions")return new Response("[]",{status:200});
+  if(url.href.startsWith("https://api.openai.com/")){paidAiCalls++;throw new Error("paid AI must never be called in this test")}
   if(url.pathname.startsWith("/rest/v1/rpc/warboost_"))return new Response("null",{status:200});
   if(url.href==="https://vision.test.invalid/scan"){
     providerCalls++;providerActive++;providerPeak=Math.max(providerPeak,providerActive);
@@ -55,29 +63,53 @@ async function call(req){
 const quiet=async work=>{const e=console.error,w=console.warn,l=console.log;console.error=console.warn=()=>{};console.log=(...a)=>{if(!String(a[0]).includes("timing"))l(...a)};try{return await work()}finally{console.error=e;console.warn=w;console.log=l}};
 let passed=0;const test=async(name,work)=>{await quiet(work);passed++;console.log(`PASS ${name}`)};
 
-await test("FREE: three analyses per account per day, the fourth is refused before any provider call",async()=>{
+const freeCounters=async()=>({usage:await db.count("select count(*) n from wb1_free_scan_usage"),
+  ip:await db.count("select coalesce(sum(reserved),0) n from wb1_free_scan_ip_daily")});
+await test("no account quota: one FREE account runs 10 scans in a row (old limit was 3), all analysed",async()=>{
   const before=providerCalls;
-  for(let i=0;i<3;i++)assert.equal((await call(request("free-a"))).status,200);
-  const fourth=await call(request("free-a"));
-  assert.equal(fourth.status,429);assert.equal(fourth.body.code,"FREE_ACCOUNT_LIMIT_REACHED");
-  assert.match(fourth.body.message,/gratuites du jour/);assert.equal(fourth.body.capture_kept,true);
-  assert.ok(Number(fourth.headers["retry-after"])>0);
-  assert.equal(providerCalls,before+3);
-  assert.equal((await call(request("free-b"))).status,200,"another player keeps their own quota");
+  for(let i=0;i<10;i++){const r=await call(request("free-a"));assert.equal(r.status,200,`scan ${i+1}`)}
+  assert.equal(providerCalls,before+10);
+  assert.deepEqual(await freeCounters(),{usage:0,ip:0},"no FREE quota unit is reserved");
 });
-await test("PRO/beta rights are not limited by the FREE daily quota",async()=>{
-  for(let i=0;i<5;i++)assert.equal((await call(request(PRO_USER,{ip:"198.51.100.20"}))).status,200);
-  assert.equal(await db.count(`select count(*) n from wb1_free_scan_usage where user_id='${PRO_USER}'`),0);
+await test("no network quota: 25 accounts behind one IP all scan (old limit was 10)",async()=>{
+  for(let i=0;i<25;i++)assert.equal((await call(request(`same-net-${i}`,{ip:"192.0.2.50"}))).status,200);
 });
-await test("provider outage refunds the FREE unit; a usable result is never refunded",async()=>{
+await test("no global daily quota: 40+ scans in the day succeed (old global budget was 30), counter kept as cost measure only",async()=>{
+  const measured=await db.count("select coalesce(sum(reserved),0) n from wb1_free_scan_daily");
+  assert.ok(measured>=35,`cost measure counts admitted scans (${measured})`);
+  for(let i=0;i<10;i++)assert.equal((await call(request(`global-${i}`,{ip:`192.0.2.${100+i}`}))).status,200);
+  assert.ok(await db.count("select coalesce(sum(reserved),0) n from wb1_free_scan_daily")>=45);
+  await db.setPolicy({per_account:0,per_ip:0,global_daily:0,enabled:false});
+  assert.equal((await call(request("historic-policy-ignored",{ip:"192.0.2.200"}))).status,200,"legacy daily policy values are never enforced");
+});
+await test("FREE, PRO and beta get identical scan treatment, with no subscription check",async()=>{
+  for(const user of ["plain-free",PRO_USER,BETA_USER]){
+    const r=await call(request(user,{ip:"198.51.100.20"}));
+    assert.equal(r.status,200,user);
+  }
+  const busyFor=async user=>{
+    await db.pg.query(`insert into wb1_scan_leases(request_id,user_id,fingerprint,lease_until) select gen_random_uuid(),'${user}',repeat('a',64),now()+interval '1 minute' from generate_series(1,3)`);
+    const r=await call(request(user));await db.pg.query(`delete from wb1_scan_leases where user_id='${user}'`);return r.body.code;
+  };
+  assert.deepEqual([await busyFor("plain-free"),await busyFor(PRO_USER),await busyFor(BETA_USER)],["SCAN_USER_BUSY","SCAN_USER_BUSY","SCAN_USER_BUSY"]);
+});
+await test("burst guard against automated abuse, then recovery after the window (same rule for everyone)",async()=>{
+  db=await scanCapacityDb({policy:{max_starts_per_user_per_minute:5}});
+  for(let i=0;i<5;i++)assert.equal((await call(request("bot-like"))).status,200);
+  const burst=await call(request("bot-like"));
+  assert.equal(burst.status,429);assert.equal(burst.body.code,"SCAN_BURST_LIMIT");assert.equal(burst.body.capture_kept,true);
+  assert.ok(Number(burst.headers["retry-after"])>0);assert.doesNotMatch(burst.body.message,/gratuit|\bjour\b|quota|abonnement|\bPRO\b/i);
+  assert.equal((await call(request(PRO_USER))).status,200,"other users are unaffected");
+  await db.pg.query("update wb1_scan_starts set started_at=now()-interval '2 minutes'");
+  assert.equal((await call(request("bot-like"))).status,200,"retry succeeds once the minute has passed");
+});
+await test("provider outage releases the lease and the player can retry; nothing is billed",async()=>{
   providerFail=true;
-  const failed=await call(request("free-refund",{ip:"198.51.100.30"}));
+  const failed=await call(request("outage-user",{ip:"198.51.100.30"}));
   providerFail=false;
   assert.equal(failed.status,503);
-  assert.equal(await db.count("select count(*) n from wb1_free_scan_usage where user_id='free-refund'"),0);
   assert.equal(await db.count("select count(*) n from wb1_scan_leases"),0,"lease released");
-  assert.equal((await call(request("free-refund",{ip:"198.51.100.30"}))).status,200);
-  assert.equal(await db.count("select count(*) n from wb1_free_scan_usage where user_id='free-refund'"),1);
+  assert.equal((await call(request("outage-user",{ip:"198.51.100.30"}))).status,200);
 });
 await test("double analyses: same capture in flight is refused, replayed request id is refused",async()=>{
   providerDelay=40;
@@ -87,41 +119,41 @@ await test("double analyses: same capture in flight is refused, replayed request
   const statuses=[a.status,b.status].sort();
   assert.deepEqual(statuses,[200,429]);
   assert.equal([a,b].find(x=>x.status===429).body.code,"SCAN_ALREADY_RUNNING");
+  assert.equal((await call(request("dup-user",{image,ip:"198.51.100.40"}))).status,200,"same capture can be re-analysed once finished");
   const id="0f8fad5b-d9cb-469f-a165-70867728950e";
   assert.equal((await call(request("replay-user",{requestId:id,ip:"198.51.100.41"}))).status,200);
   const replay=await call(request("replay-user",{requestId:id,ip:"198.51.100.41"}));
   assert.equal(replay.status,409);assert.equal(replay.body.code,"SCAN_REQUEST_ALREADY_USED");
 });
-await test("missing migration or unknown network origin fails closed without calling the provider",async()=>{
+await test("missing migration fails closed without calling the provider; no IP needed",async()=>{
   const before=providerCalls;
   capacityMissing=true;
   const missing=await call(request("fresh-user"));
   capacityMissing=false;
   assert.equal(missing.status,503);assert.equal(missing.body.code,"SCAN_CAPACITY_UNAVAILABLE");
   assert.match(missing.body.message,/momentanément indisponible/);
-  const noIp=await call({...request("fresh-user"),socket:{}});
-  assert.equal(noIp.status,503);
   assert.equal(providerCalls,before);
-  assert.equal(scanNetworkDigest({socket:{remoteAddress:"::ffff:203.0.113.9"}}),scanNetworkDigest({socket:{remoteAddress:"203.0.113.9"}}));
-  assert.equal(scanNetworkDigest({headers:{"x-forwarded-for":"1.2.3.4"},socket:{remoteAddress:"203.0.113.9"}},{vercel:true}),null,"spoofable header ignored on Vercel");
+  assert.equal((await call({...request("no-ip-user"),socket:{}})).status,200,"a missing network address no longer blocks a scan");
 });
-await test("FREE network and global daily budgets come from the database policy",async()=>{
-  await db.setPolicy({per_ip:2});
-  assert.equal((await call(request("net-1",{ip:"192.0.2.50"}))).status,200);
-  assert.equal((await call(request("net-2",{ip:"192.0.2.50"}))).status,200);
-  const third=await call(request("net-3",{ip:"192.0.2.50"}));
-  assert.equal(third.body.code,"FREE_NETWORK_LIMIT_REACHED");
-  await db.setPolicy({per_ip:1000,global_daily:await db.count("select coalesce(max(reserved),0) n from wb1_free_scan_daily")});
-  const global=await call(request("net-4",{ip:"192.0.2.51"}));
-  assert.equal(global.body.code,"FREE_GLOBAL_BUDGET_REACHED");
-  assert.equal((await call(request(PRO_USER,{ip:"192.0.2.51"}))).status,200,"PRO continues when FREE budget is exhausted");
-  await db.setPolicy({global_daily:100000});
+await test("with only v2_5_35 applied, the scan path still requests no daily quota",async()=>{
+  db=await scanCapacityDb({migrations:["supabase/migration_v2_5_35_shared_scan_capacity.sql"],policy:{per_account:1,per_ip:1,global_daily:1}});
+  for(let i=0;i<4;i++)assert.equal((await call(request("legacy-db-user",{ip:"203.0.113.5"}))).status,200);
+  assert.equal(await db.count("select count(*) n from wb1_free_scan_usage"),0);
+});
+await test("PRO AI diagnostics stay paid: FREE is refused server-side, PRO and beta pass the paid gate",async()=>{
+  const {default:advice}=await import("../api/advice.js");
+  const ask=async user=>{let status=200,body=null;const res={setHeader(){return this},status(v){status=v;return this},json(v){body=v;return this},end(){return this}};
+    await quiet(()=>advice({method:"POST",headers:{authorization:`Bearer ${user}`,"x-warboost-beta-consent":BETA_CONSENT_VERSION},body:{mode:"player",state:{}}},res));return {status,body}};
+  const free=await ask("plain-free");
+  assert.equal(free.status,403);assert.equal(free.body.error,"PRO_REQUIRED");
+  for(const user of [PRO_USER,BETA_USER]){const r=await ask(user);assert.notEqual(r.body?.error,"PRO_REQUIRED",user)}
+  assert.equal(paidAiCalls,0,"no paid AI call");
 });
 
 // Load simulation: distinct players at once against a shared active-scan cap.
 for(const users of [10,50,100]){
   await test(`simulated ${users} simultaneous players: shared cap holds, no server error, clear saturation message`,async()=>{
-    db=await scanCapacityDb({policy:{per_account:3,global_daily:100000,per_ip:1000,max_active_scans:20,max_active_per_user:3}});
+    db=await scanCapacityDb({policy:{max_active_scans:20,max_active_per_user:3}});
     providerPeak=0;providerDelay=25;
     const before=providerCalls;
     const results=await Promise.all(Array.from({length:users},(_,i)=>call(request(`load-${users}-${i}`,{ip:`10.0.${Math.floor(i/250)}.${i%250+1}`}))));
@@ -133,7 +165,16 @@ for(const users of [10,50,100]){
     assert.equal(providerCalls-before,ok,"every admitted scan called the provider exactly once");
     if(users<=20)assert.equal(ok,users);else assert.ok(ok>=20);
     assert.equal(await db.count("select count(*) n from wb1_scan_leases"),0,"all leases released");
-    console.log(`  simulated ${users}: ${ok} analysed, ${busy.length} asked to retry, provider peak ${providerPeak}`);
+    // Recovery after saturation: players told to retry succeed (fresh request ids, same captures kept).
+    let recovered=0,pending=results.map((r,i)=>r.status===429?i:-1).filter(i=>i>=0);
+    while(pending.length){
+      const round=await Promise.all(pending.map(i=>call(request(`load-${users}-${i}`,{ip:`10.0.${Math.floor(i/250)}.${i%250+1}`}))));
+      recovered+=round.filter(r=>r.status===200).length;
+      assert.ok(round.every(r=>r.status===200||r.status===429));
+      pending=pending.filter((_,k)=>round[k].status===429);
+    }
+    assert.equal(ok+recovered,users,"every player is eventually analysed");
+    console.log(`  simulated ${users}: ${ok} analysed at once, ${busy.length} asked to retry, all ${users} analysed after retries, provider peak ${providerPeak}`);
   });
 }
 
@@ -153,16 +194,19 @@ await test("request size: 6 squad / 3 technology captures stay under Vercel's 4.
   assert.equal(validateScanImageBatch("profile",{image_data_url:at(MAX_SCAN_REQUEST_IMAGE_LENGTH+1)}).status,413);
   assert.equal(validateScanImageBatch("technology",{image_data_urls:[at(1_900_000),at(1_900_000),at(1_900_000)]}).status,413,"old 3 × 1.9 MB technology batch would exceed Vercel");
 });
-await test("saturation and FREE-limit messages are localized in every supported locale",async()=>{
+await test("saturation message is localized in every locale and no scan-limit copy remains",async()=>{
   const {ANALYSIS_SCAN_TRANSLATIONS}=await import("../lib/analysis-copy.js");
   const {analysisFailureMessage}=await import("../lib/analysis-indicator.js");
   const {translator}=await import("../i18n.js");
   assert.equal(Object.keys(ANALYSIS_SCAN_TRANSLATIONS).length,23);
   for(const [code,copy] of Object.entries(ANALYSIS_SCAN_TRANSLATIONS))
-    for(const key of ["scan_capacity_busy","scan_free_limit"])assert.ok(String(copy[key]||"").length>10,`${code}/${key}`);
+    {assert.ok(String(copy.scan_capacity_busy||"").length>10,code);assert.equal(copy.scan_free_limit,undefined,code)}
   const fr=translator("fr"),en=translator("en-GB");
   assert.match(analysisFailureMessage({code:"SCAN_SERVICE_BUSY"},fr),/conservée/);
-  assert.match(analysisFailureMessage({code:"FREE_ACCOUNT_LIMIT_REACHED"},en),/tomorrow/);
+  assert.match(analysisFailureMessage({code:"SCAN_BURST_LIMIT"},en),/try again in a minute/);
+  assert.equal(analysisFailureMessage({code:"FREE_ACCOUNT_LIMIT_REACHED"},en),en("scan_error"),"a legacy quota code is never presented as a limit");
+  const {SCAN_CAPACITY_MESSAGES}=await import("../lib/scan-capacity.js");
+  assert.ok(Object.values(SCAN_CAPACITY_MESSAGES).every(m=>!/gratuit|quota|par jour|demain|abonnement/i.test(m)));
   assert.equal(analysisFailureMessage({code:"SCAN_CAPACITY_UNAVAILABLE"},fr),fr("scan_error"));
 });
 console.log(`Shared scan capacity: ${passed} checks passed (simulated, no paid AI call).`);

@@ -3,13 +3,14 @@
 import {PGlite} from "@electric-sql/pglite";
 import fs from "node:fs";
 
-export const SCAN_CAPACITY_MIGRATION="supabase/migration_v2_5_35_shared_scan_capacity.sql";
+// v2_5_35 (shared leases) then v2_5_37 (no daily quota, burst guard, cost measure).
+export const SCAN_CAPACITY_MIGRATIONS=["supabase/migration_v2_5_35_shared_scan_capacity.sql","supabase/migration_v2_5_37_free_unlimited_scans.sql"];
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json"}});
 
-export async function scanCapacityDb({policy={}}={}){
+export async function scanCapacityDb({policy={},migrations=SCAN_CAPACITY_MIGRATIONS}={}){
   const pg=new PGlite();
   await pg.exec("create role anon;create role authenticated;create role service_role bypassrls;");
-  await pg.exec(fs.readFileSync(new URL(`../../${SCAN_CAPACITY_MIGRATION}`,import.meta.url),"utf8"));
+  for(const file of migrations)await pg.exec(fs.readFileSync(new URL(`../../${file}`,import.meta.url),"utf8"));
   const db={pg,calls:[],
     async setPolicy(values){
       const keys=Object.keys(values);if(!keys.length)return;
