@@ -13,7 +13,7 @@ assert.match(html,/WarBoost V2\.5\.32 HF8\.6\.34/);
 assert.match(html,/\/app\.js\?v=player-hq-confirmation-r1/);
 assert.match(html,/\/publisher-ui\.js\?v=hf8630-desert-storm-plan-r2/);
 assert.match(sw,/warboost-v2-5-28-hf8-6-21-render-boundary-reliability/);
-assert.match(manifest.name,/HF8\.6\.34/);
+assert.match(manifest.description,/HF8\.6\.34/);
 assert.match(pkg.description,/HF8\.6\.34/);
 assert.match(i18n,/target\.tagline=`V2\.5\.32 HF8\.6\.34/);
 

@@ -396,7 +396,7 @@ const baseState={
   assert.match(roleApi,/r5_required/);assert.match(roleApi,/owner_required_for_r5/);assert.match(roleApi,/owner_must_remain_r5/);
   assert.match(health,/disabled-safe-launch/);assert.match(health,/database_service_probe/);assert.match(health,/probeServiceAccess/);
   assert.match(health,/unauthorized_source_default\s*:\s*false/);
-  assert.equal(manifest.name.includes(`V${pkg.version}`),true);
+  assert.equal(manifest.description.includes(`V${pkg.version}`),true);
   assert.match(sw,/warboost-v2-5-28-(?:hf2-declared-r4-r5-advice|hf4-final-management-ai|hf5-lastwar-identity-link|hf6-player-ready-final|hf7-server-alliance-invite-gate|hf8-commercial-readiness)/);
   assert.match(migration,/create table if not exists public\.wb1_profiles/i);
   assert.match(migration,/create table if not exists public\.wb1_snapshots/i);

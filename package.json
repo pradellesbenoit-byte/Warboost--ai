@@ -15,6 +15,8 @@
     "build:web": "node scripts/build-web.mjs",
     "build:mobile": "node scripts/build-mobile-web.mjs",
     "test:web-build": "node scripts/verify-web-build.mjs",
+    "icons:pwa": "node scripts/generate-pwa-icons.mjs",
+    "test:pwa-icons": "node scripts/verify-pwa-icons.mjs",
     "test:seo-integrity": "node scripts/verify-seo-integrity.mjs",
     "test:squad-scan-review": "node --check lib/squad-scan-review.js && node scripts/verify-squad-scan-review.mjs",
     "test:squad-scan-targets": "node scripts/verify-squad-scan-targets.mjs",

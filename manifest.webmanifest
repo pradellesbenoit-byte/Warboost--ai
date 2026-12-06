@@ -1,7 +1,8 @@
 {
-  "name": "WarBoost V2.5.32 HF8.6.34 — Public Beta",
+  "id": "/",
+  "name": "WarBoost",
   "short_name": "WarBoost",
-  "description": "WarBoost V2.5.32 HF8.6.34 — public-beta companion with confirmed scans, alliance planning and contextual PRO guidance.",
+  "description": "WarBoost V2.5.32 HF8.6.34 — companion with confirmed scans, alliance planning and contextual guidance.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -13,12 +14,26 @@
     {
       "src": "/warboost-icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/warboost-icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/warboost-icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/warboost-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
