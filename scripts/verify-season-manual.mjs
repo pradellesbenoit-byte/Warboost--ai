@@ -76,6 +76,24 @@ test("S6 and S7 have separate records and never share S7 rules",()=>{
   assert.equal(buildSeason7Guidance({season:s6},"en",now).status,"not_s7");
 });
 
+test("future season numbers persist exactly and receive no undocumented S7 advice",()=>{
+  const s7=manual("1001",7,"ended",{day:12,progress_pct:40});
+  const s10=saveSeasonProfile(s7,{number:10,lifecycle:"active",day:0,progress_pct:0,profession:"Engineer",resistance:0},"1001",{at:stamp});
+  const season10=selectSeasonProfile(s10,"1001",10);
+  const restored=normalizeState({player:{server_id:"1001"},season:JSON.parse(JSON.stringify(s10))}).season;
+  const guidance=buildSeasonManualGuidance(season10,"en-GB",{now});
+  const advice=buildSeasonAdvice({season:season10},"en-GB");
+  assert.equal(season10.number,10);
+  assert.equal(selectSeasonProfile(restored,"1001",10).number,10);
+  assert.equal(selectSeasonProfile(restored,"1001",7).number,7);
+  assert.equal(guidance.season_number,10);
+  assert.equal(guidance.status,"other_season");
+  assert.ok(Object.values(guidance.topics).every(text=>/S7 rules are not applied/i.test(text)));
+  assert.equal(advice.season7_guidance.status,"not_s7");
+  assert.deepEqual(advice.season7_guidance.domains,[]);
+  assert.doesNotMatch(advice.advice,/Mithril|Sacred Water|Blessing Fountain|Curse Research Lab/i);
+});
+
 test("unknown season does not inherit S7 rules and still has general priorities",()=>{
   const guidance=buildSeasonManualGuidance({number:null,lifecycle:"unknown"},"fr",{now});
   assert.equal(guidance.status,"unknown");
@@ -153,6 +171,8 @@ test("existing drawer has manual save, no-scan path, thematic answers, and PRO a
   const html=fs.readFileSync("index.html","utf8"),app=fs.readFileSync("app.js","utf8");
   assert.match(html,/id="seasonManualForm"/);
   assert.match(html,/id="seasonProfileNumber"/);
+  assert.match(html,/<option value="future">S8\+<\/option>/);
+  assert.match(html,/id="seasonManualFutureNumber"[^>]+min="8"/);
   assert.match(html,/id="seasonLifecycleSelect"/);
   assert.match(html,/id="seasonManualProgress"/);
   assert.match(html,/id="seasonManualResistance"/);
