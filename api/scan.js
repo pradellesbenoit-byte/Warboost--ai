@@ -91,7 +91,7 @@ function verifiedRosterContext(scanType,currentState,user){
 }
 function safeErrorCode(error){
   const code=String(error?.code||"SCAN_FAILED");
-  return new Set(["SCAN_FAILED","SCAN_NOT_CONFIGURED","VISION_TIMEOUT","VISION_INVALID_JSON","VISION_HTTP_ERROR","AUTH_REQUIRED","AUTH_NOT_CONFIGURED","AUTH_INVALID","AUTH_UPSTREAM_TIMEOUT","BETA_INVITES_NOT_CONFIGURED","BETA_INVITE_REVOKED","BETA_INVITE_EXPIRED","BETA_INVITE_REQUIRED","BETA_CONSENT_REQUIRED"]).has(code)?code:"SCAN_FAILED";
+  return new Set(["SCAN_FAILED","SCAN_NOT_CONFIGURED","VISION_TIMEOUT","VISION_INVALID_JSON","VISION_HTTP_ERROR","VISION_BUDGET_EXHAUSTED","AUTH_REQUIRED","AUTH_NOT_CONFIGURED","AUTH_INVALID","AUTH_UPSTREAM_TIMEOUT","BETA_INVITES_NOT_CONFIGURED","BETA_INVITE_REVOKED","BETA_INVITE_EXPIRED","BETA_INVITE_REQUIRED","BETA_CONSENT_REQUIRED"]).has(code)?code:"SCAN_FAILED";
 }
 function exclusiveWeaponRecord(raw,now){
   if(!raw||typeof raw!=="object")return null;
@@ -436,6 +436,24 @@ export async function openaiVision({image,images,scanType,locale,allianceTag,kno
     });
   },firstPass);
 }
+// Isolated S7 trial: explicit opt-in, project identity, and season-only scope.
+function seasonGatewayEnabled(scanType){
+  return scanType==="season" && env("WARBOOST_S7_GATEWAY_TEST")==="1" &&
+    env("VERCEL_URL").startsWith("warboost-staging-isolated-") &&
+    Boolean(env("VERCEL_OIDC_TOKEN"));
+}
+async function seasonGatewayVision({image,locale,timing}){
+  return timing.measure("vision_primary",async()=>{
+    const r=await fetchWithTimeout("https://ai-gateway.vercel.sh/v1/responses",{
+      method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${env("VERCEL_OIDC_TOKEN")}`},
+      body:JSON.stringify({model:"openai/gpt-5.6-luna",reasoning:{effort:"none"},max_output_tokens:1200,
+        store:false,providerOptions:{gateway:{only:["openai"],byok:{openai:[]}}},
+        input:[{type:"message",role:"user",content:visionRequestContent({image,images:[image],scanType:"season",locale,knownHeroes:[]})}]})
+    },REQUEST_TIMEOUT_MS,{code:"VISION_TIMEOUT",message:"WarBoost Vision timed out"});
+    if(!r.ok)throw Object.assign(new Error("WarBoost test vision unavailable"),{status:r.status,code:r.status===402?"VISION_BUDGET_EXHAUSTED":"VISION_HTTP_ERROR"});
+    return jsonFromText(textFromResponse(await r.json()));
+  });
+}
 async function customVision({image,images,scanType,locale,verifiedContext}){
   const url=env("WARBOOST_VISION_ENDPOINT");if(!url)return null;
   const secret=env("WARBOOST_VISION_SECRET"),r=await fetchWithTimeout(url,{method:"POST",headers:{"content-type":"application/json",...(secret?{"x-warboost-vision-secret":secret}:{})},body:JSON.stringify({image_data_url:image,image_data_urls:images,scan_type:scanType,locale,current_state:verifiedContext,...(/^squad[1-4]$/.test(scanType)?{extraction_instructions:squadExtractionPrompt(verifiedContext?.confirmed_squad_names||[])+formationBatchPrompt(images.length),extraction_schema:FORMATION_BATCH_SCHEMA}:{})})},REQUEST_TIMEOUT_MS,{code:"VISION_TIMEOUT",message:"WarBoost custom Vision timed out"});
@@ -481,8 +499,9 @@ export default async function handler(req,res){
     let extracted=null,engine="openai",firstError=null;
     const referenceBank=/^squad[1-4]$/.test(scanType)?await timing.measure("references",()=>loadHeroReferenceImages()):{references:[],atlases:[],available:false};
     if(/^squad[1-4]$/.test(scanType)&&!referenceBank.available)console.warn("WarBoost hero references unavailable; unverified proposals require manual review");
-    if(env("OPENAI_API_KEY")){try{extracted=await openaiVision({image,images,scanType,locale,allianceTag,knownHeroes,referenceBank,timing})}catch(error){firstError=error}}
-    if(!extracted&&env("WARBOOST_VISION_ENDPOINT")){engine="custom";try{extracted=await timing.measure("vision_fallback",()=>customVision({image,images,scanType,locale,verifiedContext:/^squad[1-4]$/.test(scanType)?{confirmed_squad_names:knownHeroes}:verifiedContext}))}catch(error){if(!firstError)firstError=error}}
+    if(seasonGatewayEnabled(scanType)){engine="gateway";try{extracted=await seasonGatewayVision({image,locale,timing})}catch(error){firstError=error}}
+    else if(env("OPENAI_API_KEY")){try{extracted=await openaiVision({image,images,scanType,locale,allianceTag,knownHeroes,referenceBank,timing})}catch(error){firstError=error}}
+    if(!extracted&&!seasonGatewayEnabled(scanType)&&env("WARBOOST_VISION_ENDPOINT")){engine="custom";try{extracted=await timing.measure("vision_fallback",()=>customVision({image,images,scanType,locale,verifiedContext:/^squad[1-4]$/.test(scanType)?{confirmed_squad_names:knownHeroes}:verifiedContext}))}catch(error){if(!firstError)firstError=error}}
     providerResult=Boolean(extracted);
     if(!extracted){console.error("WarBoost scan provider unavailable",{code:safeErrorCode(firstError||{code:"SCAN_NOT_CONFIGURED"}),status:Number(firstError?.status)||503,type:scanTypeForLog,duration_ms:Math.max(0,Date.now()-startedAt)});const message=firstError?.code==="VISION_TIMEOUT"?"L’analyse a dépassé le délai. Réessaie avec la même capture.":firstError?.message||"WarBoost Vision n’est pas configuré sur ce déploiement.";return res.status(503).json({error:"scan_provider_unavailable",code:firstError?.code||"SCAN_NOT_CONFIGURED",message})}
     const now=new Date().toISOString();
