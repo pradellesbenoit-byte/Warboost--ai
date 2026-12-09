@@ -1,4 +1,5 @@
 import {requireProductUser} from "../lib/pro-access.js";
+import {beginSharedScan,scanRequestId} from "../lib/scan-capacity.js";
 import {canonicalHeroName,catalogHeroName,canonicalExclusiveWeaponHeroName} from "../lib/heroes.js";
 import {sanitizeGear} from "../lib/gear.js";
 import {readScannedEquipment,mergeEquipmentReadings} from "../lib/equipment-scan.js";
@@ -24,9 +25,14 @@ import {createScanTiming} from "./_scan-timing.js";
 // Provider deadline is independent from the frontend's end-to-end scan budget.
 // Portrait refinement is optional and cannot discard the useful primary result.
 const REQUEST_TIMEOUT_MS=46000;
-const MAX_IMAGE_DATA_URL=4_150_000;
+// Vercel refuses request bodies above 4.5 MB before this code runs. Every scan
+// request (one image or a batch) keeps its images under 3.7 MB of data URL so
+// the JSON body keeps a margin of roughly 0.8 MB.
+export const VERCEL_REQUEST_BODY_LIMIT=4_500_000;
+export const MAX_SCAN_REQUEST_IMAGE_LENGTH=3_700_000;
+const MAX_IMAGE_DATA_URL=MAX_SCAN_REQUEST_IMAGE_LENGTH;
 export const MAX_TECHNOLOGY_IMAGES=3;
-export const MAX_TECHNOLOGY_BATCH_LENGTH=6_500_000;
+export const MAX_TECHNOLOGY_BATCH_LENGTH=MAX_FORMATION_BATCH_LENGTH;
 export function validateScanImageBatch(scanType,body={}){
   const type=String(scanType||"").toLowerCase();
   const squad=/^squad[1-4]$/.test(type);
@@ -44,6 +50,8 @@ export function validateScanImageBatch(scanType,body={}){
     return {ok:false,status:413,error:"technology_image_batch_too_large",message:"Choisis au maximum trois captures Technologie compressées."};
   if(squad&&images.reduce((sum,image)=>sum+image.length,0)>MAX_FORMATION_BATCH_LENGTH)
     return {ok:false,status:413,error:"formation_image_batch_too_large",message:"Le lot dépasse la taille sûre. Sélectionne à nouveau les captures pour les compresser."};
+  if(images.reduce((sum,image)=>sum+image.length,0)>MAX_SCAN_REQUEST_IMAGE_LENGTH)
+    return {ok:false,status:413,error:"image_too_large",message:"Capture trop volumineuse. Choisis de nouveau la capture."};
   return {ok:true,images};
 }
 function env(name){return String(process.env[name]||"").trim()}
@@ -452,6 +460,13 @@ export default async function handler(req,res){
     const slot=scanAbuseGuard.acquire(user?.id);
     if(!slot.allowed){res.setHeader("Retry-After",String(slot.retryAfterSeconds));return res.status(429).json({error:"scan_rate_limited",code:"SCAN_RATE_LIMITED",message:"Trop d’analyses rapprochées. Réessaie dans un instant.",retry_after_seconds:slot.retryAfterSeconds})}
     releaseGuard=slot.release;
+    // Scans are free and unlimited for every authorised user (FREE, PRO, beta).
+    // Shared, cross-instance technical admission only: concurrency, duplicates,
+    // burst guard. Identical for everyone; no daily quota, no subscription check.
+    const lease=await timing.measure("capacity",()=>beginSharedScan({userId:user.id,requestId:scanRequestId(req.body?.request_id),scanType,images}));
+    if(!lease.ok){res.setHeader("Retry-After",String(lease.retry_after_seconds));return res.status(lease.status).json({error:"scan_capacity_refused",code:lease.code,message:lease.message,retry_after_seconds:lease.retry_after_seconds,capture_kept:true})}
+    const priorRelease=releaseGuard;let providerResult=false;
+    releaseGuard=()=>{priorRelease();return lease.finish({refund:!providerResult})};
     let knownHeroes=[];
     if(/^squad[1-4]$/.test(scanType)&&(configured()||userConfigured())){
       try{
@@ -468,6 +483,7 @@ export default async function handler(req,res){
     if(/^squad[1-4]$/.test(scanType)&&!referenceBank.available)console.warn("WarBoost hero references unavailable; unverified proposals require manual review");
     if(env("OPENAI_API_KEY")){try{extracted=await openaiVision({image,images,scanType,locale,allianceTag,knownHeroes,referenceBank,timing})}catch(error){firstError=error}}
     if(!extracted&&env("WARBOOST_VISION_ENDPOINT")){engine="custom";try{extracted=await timing.measure("vision_fallback",()=>customVision({image,images,scanType,locale,verifiedContext:/^squad[1-4]$/.test(scanType)?{confirmed_squad_names:knownHeroes}:verifiedContext}))}catch(error){if(!firstError)firstError=error}}
+    providerResult=Boolean(extracted);
     if(!extracted){console.error("WarBoost scan provider unavailable",{code:safeErrorCode(firstError||{code:"SCAN_NOT_CONFIGURED"}),status:Number(firstError?.status)||503,type:scanTypeForLog,duration_ms:Math.max(0,Date.now()-startedAt)});const message=firstError?.code==="VISION_TIMEOUT"?"L’analyse a dépassé le délai. Réessaie avec la même capture.":firstError?.message||"WarBoost Vision n’est pas configuré sur ce déploiement.";return res.status(503).json({error:"scan_provider_unavailable",code:firstError?.code||"SCAN_NOT_CONFIGURED",message})}
     const now=new Date().toISOString();
     const quality={source:"screenshot_ocr",freshness:{observed_at:now,basis:"server_scan_time",screenshot_age:"unknown"},single_pass:true,requires_confirmation:true};
@@ -491,5 +507,5 @@ export default async function handler(req,res){
     }
     return res.status(200).json({ok:true,engine,scanned_at:now,state,...(droneScreenType?{drone_screen_type:droneScreenType}:{}),quality:{...quality,requires_confirmation:/^squad[1-4]$/i.test(scanType)||scanType==="exclusive"||["profile","drone","awakening","shop","vs","season","technology","alliance_roster"].includes(scanType),partial_results_allowed:scanType==="exclusive",identity_enrichment_skipped:true}});
   }catch(error){console.error("WarBoost scan R2",{code:safeErrorCode(error),status:Number(error?.status)||500,type:scanTypeForLog,duration_ms:Math.max(0,Date.now()-startedAt)});return res.status(error?.status||500).json({error:"scan_failed",code:error?.code||"SCAN_FAILED",message:error?.message||"La capture n’a pas pu être analysée."})}
-  finally{releaseGuard();timing.finish()}
+  finally{await releaseGuard();timing.finish()}
 }

@@ -2,22 +2,34 @@ import {requireUser} from "../lib/auth.js";
 import {betaAccessForUserAsync} from "../lib/beta-access.js";
 import {entitlementForUser} from "../lib/pro-access.js";
 import {billingRow} from "../lib/billing-store.js";
+import {handleTestContractRequest} from "../lib/test-contracts.js";
+import {isPublicLaunchHost} from "../lib/public-offer.js";
 import {commercialConfig,commercialStatusForUser,createCheckoutForUser,createPortalForUser,processWebhook,readRawBody,paymentWebhookSignature} from "../lib/commercial-pro.js";
 
 // Safe Launch defaults to OFF. TEST and LIVE use separate credentials and storage.
 // Preserve the exact signed bytes (Vercel and local server).
 export const config={api:{bodyParser:false}};
 
-function jsonBody(raw){try{return raw?JSON.parse(raw):{}}catch{return {}}}
+function jsonBody(raw){try{return raw?JSON.parse(Buffer.isBuffer(raw)?raw.toString("utf8"):raw):{}}catch{return {}}}
 async function postJsonBody(req){
   const parsed=req.body;
   if(parsed&&typeof parsed==="object"&&!Buffer.isBuffer(parsed)&&!Array.isArray(parsed))return parsed;
   return jsonBody(await readRawBody(req));
 }
 
-export default async function handler(req,res){
+// Host the request was addressed to. Any public launch host among the
+// candidates wins: spoofed forwarding headers can only make the guard stricter.
+export function requestHosts(req){
+  const h=req?.headers||{},get=name=>h[name]??h[name.toLowerCase()];
+  return [get("host"),get("x-forwarded-host"),get("x-vercel-forwarded-host")].flatMap(v=>String(v||"").split(",")).map(v=>v.trim()).filter(Boolean);
+}
+export function publicLaunchRequest(req){return requestHosts(req).some(isPublicLaunchHost)}
+
+export async function handleApiRequest(req,res){
   res.setHeader("Cache-Control","no-store, max-age=0");
-  const commerce=commercialConfig();
+  const publicHost=publicLaunchRequest(req);
+  const commerce=commercialConfig({requestHost:publicHost?"warboost.fr":""});
+  const testRefused={ok:false,error:"TEST_COMMERCE_NOT_AVAILABLE",message:"Les parcours Stripe TEST ne sont pas disponibles sur ce site."};
   try{
     // TEST and LIVE webhooks are explicitly selected and independently verified.
     if(req.method==="POST"&&String(req.query?.action||"")==="webhook"){
@@ -28,7 +40,14 @@ export default async function handler(req,res){
       const result=await processWebhook(raw,signature,webhookMode);return res.status(200).json(result);
     }
 
-    const user=await requireUser(req),beta=await betaAccessForUserAsync(user);
+    const user=await requireUser(req);
+    if(req.method==="GET"&&String(req.query?.action||"").startsWith("contract_test"))
+      return commerce.mode==="test"?await handleTestContractRequest(req,res,user):res.status(403).json(testRefused);
+    // Parse once: the endpoint keeps raw-body parsing for signed webhooks.
+    const postBody=req.method==="POST"?await postJsonBody(req):null;
+    if(req.method==="POST"&&String(postBody?.action||"").startsWith("contract_test_"))
+      return commerce.mode==="test"?await handleTestContractRequest(req,res,user,postBody):res.status(403).json(testRefused);
+    const beta=await betaAccessForUserAsync(user);
     if(req.method==="GET"){
       const entitlement=await entitlementForUser(user,{beta});
         const account=entitlement.schema_ready?await billingRow("warboost_billing_accounts","user_id",user.id):null;
@@ -54,11 +73,11 @@ export default async function handler(req,res){
     }
 
     if(req.method==="POST"){
-      const body=await postJsonBody(req),action=String(body?.action||"").toLowerCase();
+      const body=postBody,action=String(body?.action||"").toLowerCase();
       if(action==="checkout"){
         const entitlement=await entitlementForUser(user,{beta});
         if(entitlement.source==="beta")return res.status(409).json({ok:false,error:"BETA_PRO_INCLUDED",message:"Votre accès PRO bêta reste gratuit. Aucun abonnement nécessaire."});
-        if(commerce.mode==="test"&&commerce.test_payments_enabled)
+        if(commerce.mode==="test"&&commerce.test_checkout_enabled)
           return res.status(200).json({ok:true,...await createCheckoutForUser(user,{mode:"test",billingCountry:body.billing_country})});
         if(commerce.mode==="live"&&commerce.live_payments_enabled)
           return res.status(200).json({ok:true,...await createCheckoutForUser(user,{mode:"live",commercialConsent:body,billingCountry:body.billing_country})});
@@ -76,3 +95,37 @@ export default async function handler(req,res){
     return res.status(e?.status||500).json({error:e?.code||"pro_error",message:e?.message||"WarBoost PRO error",requirements:e?.requirements||undefined});
   }
 }
+
+async function fetchHandler(request){
+  // Vercel's Web Standard runtime exposes the original request bytes here.
+  // Consume them before constructing any parsed body or dispatching JSON APIs.
+  const rawBody=Buffer.from(await request.arrayBuffer());
+  if(rawBody.length>1024*1024)
+    return new Response(JSON.stringify({error:"BODY_TOO_LARGE",message:"Corps trop volumineux."}),{
+      status:413,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store, max-age=0"}
+    });
+  const url=new URL(request.url),headers=Object.fromEntries(request.headers.entries());
+  const req={method:request.method.toUpperCase(),query:Object.fromEntries(url.searchParams.entries()),headers,rawBody};
+  let status=200,response=null;
+  const responseHeaders=new Headers();
+  const res={
+    setHeader(name,value){responseHeaders.set(name,String(value));return this},
+    status(code){status=code;return this},
+    json(data){
+      responseHeaders.set("content-type","application/json; charset=utf-8");
+      response=new Response(JSON.stringify(data),{status,headers:responseHeaders});
+      return response;
+    }
+  };
+  await handleApiRequest(req,res);
+  return response||new Response(null,{status:204,headers:responseHeaders});
+}
+
+// Vercel's Web Handler entry point uses the standard Request/Response shape.
+// Retain the Node-style adapter for existing local callers and regression tests.
+async function apiHandler(request,response){
+  if(request&&typeof request.arrayBuffer==="function")return fetchHandler(request);
+  return handleApiRequest(request,response);
+}
+apiHandler.fetch=fetchHandler;
+export default apiHandler;

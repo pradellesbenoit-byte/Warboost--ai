@@ -3,6 +3,7 @@ import fs from "node:fs";
 import {billingFixture,userA,userB,userBeta,userFree,userLive,userCountry} from "./billing-test-fixture.mjs";
 import {commercialConfig,createCheckoutForUser,createPortalForUser,processWebhook,verifyWebhookSignature,subscriptionActive,readRawBody,recordLiveConsent} from "../lib/commercial-pro.js";
 import {entitlementForUser,requireProductUser} from "../lib/pro-access.js";
+import {MANAGED_PAYMENTS_TAX_COUNTRIES,liveApprovedBillingCountries} from "../lib/stripe-test.js";
 import proHandler from "../api/pro.js";
 import stateHandler from "../api/state.js";
 import scanHandler from "../api/scan.js";
@@ -14,6 +15,18 @@ const user=id=>({id,email:id===userBeta?"beta@example.test":id===userA?"a@exampl
 const createTestCheckout=(account,options={})=>createCheckoutForUser(account,{billingCountry:"FR",...options});
 const deliver=e=>processWebhook(...fixture.sign(e));
 async function call(handler,id,{method="GET",query={},body=null,parsedOnly=false}={}){
+  if(handler===proHandler){
+    const url=new URL("https://warboost.test/api/pro");
+    for(const [key,value] of Object.entries(query))url.searchParams.set(key,String(value));
+    const headers={authorization:`Bearer ${id}`,"x-warboost-beta-consent":"2026-09-05-safe-launch-v2"};
+    const options={method,headers};
+    if(method==="POST"){
+      headers["content-type"]="application/json";
+      options.body=JSON.stringify(body||{});
+    }
+    const response=await proHandler.fetch(new Request(url,options));
+    return {code:response.status,data:await response.json()};
+  }
   let result;
   const req={method,query,headers:{authorization:`Bearer ${id}`,"x-warboost-beta-consent":"2026-09-05-safe-launch-v2"},body:body||{}};
   if(!parsedOnly)req.rawBody=Buffer.from(body?JSON.stringify(body):"");
@@ -21,12 +34,26 @@ async function call(handler,id,{method="GET",query={},body=null,parsedOnly=false
   await handler(req,res);return result;
 }
 async function callWebhook(raw,signature,mode="test"){
-  let result;
-  const req={method:"POST",query:{action:"webhook",mode},headers:{"stripe-signature":signature},rawBody:Buffer.from(raw)};
-  const res={setHeader(){},status(n){this.code=n;return this},json(data){result={code:this.code||200,data};return this}};
-  await proHandler(req,res);return result;
+  const url=new URL("https://warboost.test/api/pro");
+  url.searchParams.set("action","webhook");url.searchParams.set("mode",mode);
+  const response=await proHandler.fetch(new Request(url,{method:"POST",headers:{"stripe-signature":signature},
+    body:Buffer.isBuffer(raw)?raw:Buffer.from(raw)}));
+  return {code:response.status,data:await response.json()};
 }
 try{
+  await test("Managed Payments country prefilter matches the 82-country list and keeps Serbia conditional",async()=>{
+    assert.equal(MANAGED_PAYMENTS_TAX_COUNTRIES.length,82);
+    assert.equal(new Set(MANAGED_PAYMENTS_TAX_COUNTRIES).size,82);
+    assert.ok(MANAGED_PAYMENTS_TAX_COUNTRIES.includes("TH"));
+    assert.ok(MANAGED_PAYMENTS_TAX_COUNTRIES.includes("TR"));
+    const old=process.env.WARBOOST_LIVE_SERBIA_VAT_UNREGISTERED_CONFIRMED;
+    delete process.env.WARBOOST_LIVE_SERBIA_VAT_UNREGISTERED_CONFIRMED;
+    assert.equal(liveApprovedBillingCountries().includes("RS"),false);
+    process.env.WARBOOST_LIVE_SERBIA_VAT_UNREGISTERED_CONFIRMED="true";
+    assert.equal(liveApprovedBillingCountries().includes("RS"),true);
+    if(old===undefined)delete process.env.WARBOOST_LIVE_SERBIA_VAT_UNREGISTERED_CONFIRMED;
+    else process.env.WARBOOST_LIVE_SERBIA_VAT_UNREGISTERED_CONFIRMED=old;
+  });
   await test("Migrations execute and re-run on isolated PostgreSQL; tables/RPCs are not client-writable",async()=>{
     for(const p of fixture.migrations)await fixture.pg.exec(fs.readFileSync(p,"utf8"));
     assert.equal((await fixture.pg.query("select count(*)::int n from warboost_pro_grants")).rows[0].n,1);
@@ -95,9 +122,15 @@ try{
     assert.equal(await reservations(),reservationCount+1);
     const latestSession=[...fixture.sessions.values()].at(-1);
     const createdCustomer=[...fixture.customers.values()].find(row=>row.id===latestSession.customer);
-    assert.equal(createdCustomer.address.country,"FR","country is normalized and attached only after allowlist validation");
+    assert.equal(createdCustomer.address,null,"the selected country is not sent as authoritative Stripe billing evidence");
     assert.equal(allowed.data.live,false);
     assert.ok(stripeCalls().some(x=>x.path==="/v1/checkout/sessions"));
+    const request=stripeCalls().findLast(x=>x.path==="/v1/checkout/sessions");
+    const params=new URLSearchParams(request.opts.body);
+    assert.equal(params.get("managed_payments[enabled]"),"true");
+    assert.equal(params.get("automatic_tax[enabled]"),null);
+    assert.equal(params.get("expires_at"),null);
+    assert.equal(request.opts.headers["Stripe-Version"],"2025-03-31.basil");
   });
   await test("Two simultaneous tabs: one persistent Checkout, target 499 EUR monthly and TEST return URLs",async()=>{
     const sessionsBefore=fixture.sessions.size,customersBefore=fixture.customers.size;
@@ -114,7 +147,7 @@ try{
     assert.equal(params.get("cancel_url"),"https://beta.warboost.fr/?billing=test-cancel");
   });
   const customerA=(await fixture.pg.query("select stripe_customer_id from warboost_billing_accounts where user_id=$1",[userA])).rows[0].stripe_customer_id;
-  let subscription=fixture.sub(customerA);subscription.metadata={user_id:userA};fixture.subscriptions.set(subscription.id,subscription);
+  let subscription=fixture.sub(customerA);subscription.metadata={user_id:userA,warboost_checkout_model:"managed_payments"};fixture.subscriptions.set(subscription.id,subscription);
   await test("Success browser return alone stays FREE; scans are FREE while advice remains PRO-gated",async()=>{
     assert.equal((await entitlementForUser(user(userA))).active,false);
     const pro=await call(proHandler,userA,{query:{billing:"test-success"}});
@@ -126,7 +159,8 @@ try{
     assert.equal(advice.code,403);assert.equal(advice.data.code||advice.data.error,"PRO_REQUIRED");
   });
   await test("Valid signed webhook activates new payer without old beta invitation",async()=>{
-    const e=fixture.event("checkout.session.completed",{object:"checkout.session",customer:customerA,subscription:subscription.id,client_reference_id:userA});
+    const e=fixture.event("checkout.session.completed",{object:"checkout.session",customer:customerA,subscription:subscription.id,
+      client_reference_id:userA,mode:"subscription",payment_status:"paid",metadata:{warboost_checkout_model:"managed_payments"}});
     assert.equal((await deliver(e)).processed,true);
     const entitlement=await entitlementForUser(user(userA));assert.equal(entitlement.tier,"PRO_PAID");assert.equal(entitlement.source,"stripe");
     const req={headers:{authorization:`Bearer ${userA}`,"x-warboost-beta-consent":"2026-09-05-safe-launch-v2"}};
@@ -153,8 +187,18 @@ try{
     const liveEvent={...e,livemode:true},[liveRaw,liveSig]=fixture.sign(liveEvent,false);
     await assert.rejects(processWebhook(liveRaw,liveSig),{code:"STRIPE_LIVE_EVENT_REJECTED"});
   });
+  await test("Vercel Web Standard webhook verifies the exact original bytes and deduplicates repeats",async()=>{
+    const event=fixture.event("customer.subscription.updated",subscription);
+    const raw=` \n${JSON.stringify(event)} \n`;
+    const [signedBody,signature]=fixture.sign(event,false,raw);
+    assert.equal(signedBody,raw);
+    const first=await callWebhook(raw,signature);
+    assert.equal(first.code,200);assert.equal(first.data.processed,true);
+    const duplicate=await callWebhook(raw,signature);
+    assert.equal(duplicate.code,200);assert.equal(duplicate.data.duplicate,true);
+  });
   await test("Failed DB application remains replayable; retry succeeds",async()=>{
-    fixture.failApplyOnce=true;const e=fixture.event("invoice.paid",{object:"invoice",customer:customerA,subscription:subscription.id});
+    fixture.failApplyOnce=true;const e=fixture.event("invoice.paid",{object:"invoice",status:"paid",paid:true,amount_paid:499,currency:"eur",customer:customerA,subscription:subscription.id});
     await assert.rejects(deliver(e),{code:"COMMERCIAL_DATABASE_ERROR"});
     const row=(await fixture.pg.query("select * from warboost_billing_events where event_id=$1",[e.id])).rows[0];
     assert.equal(row.processing_status,"failed");assert.equal(row.processed,false);assert.equal(row.error_code,"COMMERCIAL_DATABASE_ERROR");assert.equal(row.user_id,userA);
@@ -173,11 +217,14 @@ try{
     assert.equal((await entitlementForUser(user(userA))).active,false);
   });
   let clock=Math.floor(Date.now()/1000)+20;
-  await test("Renewal, failed payment, unpaid, trialing, recovery and cancellation at period end",async()=>{
+  await test("Renewal, failed payment, unpaid trial, recovery and cancellation at period end",async()=>{
     for(const [status,eventType,expected] of [["active","invoice.paid",true],["past_due","invoice.payment_failed",false],["unpaid","customer.subscription.updated",false],
-      ["trialing","customer.subscription.updated",true],["active","invoice.payment_succeeded",true]]){
+      ["trialing","customer.subscription.updated",false],["active","invoice.payment_succeeded",true]]){
       subscription={...subscription,status,current_period_end:Math.floor(Date.now()/1000)+172800};fixture.subscriptions.set(subscription.id,subscription);
-      await deliver(fixture.event(eventType,eventType.startsWith("invoice.")?{object:"invoice",customer:customerA,subscription:subscription.id}:subscription,clock++));
+      const eventObject=eventType.startsWith("invoice.")?
+        {object:"invoice",status:eventType==="invoice.payment_failed"?"open":"paid",paid:eventType!=="invoice.payment_failed",
+          amount_paid:eventType==="invoice.payment_failed"?0:499,currency:"eur",customer:customerA,subscription:subscription.id}:subscription;
+      await deliver(fixture.event(eventType,eventObject,clock++));
       assert.equal((await entitlementForUser(user(userA))).active,expected,status);
     }
     subscription={...subscription,cancel_at_period_end:true};fixture.subscriptions.set(subscription.id,subscription);
@@ -192,7 +239,7 @@ try{
   await test("Active subscription prevents another Checkout; expired/mismatched price never grants PRO",async()=>{
     await assert.rejects(createTestCheckout(user(userA)),{code:"PRO_SUBSCRIPTION_EXISTS"});
     const row=(await fixture.pg.query("select * from warboost_subscriptions where user_id=$1",[userA])).rows[0];
-    for(const bad of [{current_period_end:null},{current_period_end:"bad"},{stripe_price_id:"price_other"},{stripe_product_id:"prod_other"},{livemode:true},{plan:"free"}])
+    for(const bad of [{current_period_end:null},{current_period_end:"bad"},{stripe_price_id:"price_other"},{stripe_product_id:"prod_other"},{livemode:true},{plan:"free"},{status:"trialing"}])
       assert.equal(subscriptionActive({...row,...bad}),false);
   });
   await test("Portal belongs to authenticated account; missing customer gets clean error",async()=>{
@@ -236,18 +283,24 @@ try{
   });
   await test("Incomplete/3DS-pending or declined-payment fixture cannot activate PRO",async()=>{
     const customerB=(await fixture.pg.query("select stripe_customer_id from warboost_billing_accounts where user_id=$1",[userB])).rows[0].stripe_customer_id;
-    const pending=fixture.sub(customerB,"sub_pending","incomplete");pending.metadata={user_id:userB};fixture.subscriptions.set(pending.id,pending);
-    await deliver(fixture.event("checkout.session.completed",{object:"checkout.session",customer:customerB,subscription:pending.id,client_reference_id:userB},clock++));
+    const pending=fixture.sub(customerB,"sub_pending","incomplete");
+    pending.metadata={user_id:userB,warboost_checkout_model:"managed_payments"};fixture.subscriptions.set(pending.id,pending);
+    await deliver(fixture.event("checkout.session.completed",{object:"checkout.session",customer:customerB,subscription:pending.id,
+      client_reference_id:userB,mode:"subscription",payment_status:"unpaid",metadata:{warboost_checkout_model:"managed_payments"}},clock++));
     assert.equal((await entitlementForUser(user(userB))).active,false);
-    await deliver(fixture.event("invoice.payment_failed",{object:"invoice",customer:customerB,subscription:pending.id},clock++));
+    await deliver(fixture.event("invoice.payment_failed",{object:"invoice",status:"open",paid:false,amount_paid:0,currency:"eur",
+      customer:customerB,subscription:pending.id},clock++));
     assert.equal((await entitlementForUser(user(userB))).active,false);
     fixture.subscriptions.set(pending.id,{...pending,status:"active"});
-    await deliver(fixture.event("invoice.paid",{object:"invoice",customer:customerB,subscription:pending.id},clock++));
+    await deliver(fixture.event("invoice.paid",{object:"invoice",status:"paid",paid:true,amount_paid:499,currency:"eur",
+      customer:customerB,subscription:pending.id},clock++));
     assert.equal((await entitlementForUser(user(userB))).active,true);
   });
   await test("Canceled old subscription cannot revoke a replacement even with a newer event",async()=>{
-    const replacement={...subscription,id:"sub_replacement",status:"active"};fixture.subscriptions.set(replacement.id,replacement);
-    await deliver(fixture.event("customer.subscription.created",replacement,clock++));
+    const replacement={...subscription,id:"sub_replacement",status:"active",
+      metadata:{...subscription.metadata,warboost_checkout_model:"managed_payments"}};fixture.subscriptions.set(replacement.id,replacement);
+    await deliver(fixture.event("invoice.paid",{object:"invoice",status:"paid",paid:true,amount_paid:499,currency:"eur",
+      customer:customerA,subscription:replacement.id},clock++));
     assert.equal((await entitlementForUser(user(userA))).active,true);
     const oldResult=await deliver(fixture.event("customer.subscription.deleted",subscription,clock++));
     assert.equal(oldResult.ignored,true);assert.equal((await entitlementForUser(user(userA))).active,true);
@@ -273,63 +326,91 @@ try{
     Object.assign(process.env,{WARBOOST_COMMERCIAL_MODE:"live",STRIPE_LIVE_SECRET_KEY:"sk_live_fixture_not_real",
       STRIPE_LIVE_PRICE_PRO_MONTHLY:"price_pro_live_fixture",STRIPE_LIVE_PRODUCT_PRO:"prod_pro_live_fixture",
       STRIPE_LIVE_WEBHOOK_SECRET:"whsec_live_fixture_only",WARBOOST_LIVE_PAYMENTS_ENABLED:"true",
-      WARBOOST_LIVE_WEBHOOKS_ENABLED:"true",WARBOOST_LIVE_TAX_READY:"true",WARBOOST_LIVE_AUTOMATIC_TAX_ENABLED:"true",
-      STRIPE_LIVE_TAX_CODE:"txcd_fixture",WARBOOST_LIVE_APPROVED_BILLING_COUNTRIES:"FR",WARBOOST_LIVE_PRECHARGE_COUNTRY_GUARD:"verified",
+      WARBOOST_LIVE_WEBHOOKS_ENABLED:"true",WARBOOST_LIVE_TAX_READY:"true",WARBOOST_LIVE_MANAGED_PAYMENTS_ENABLED:"true",
+      STRIPE_LIVE_TAX_CODE:"txcd_fixture",STRIPE_LIVE_BILLING_PORTAL_CONFIGURATION_ID:"bpc_livefixture",
       WARBOOST_LEGAL_BUSINESS_NAME:"WarBoost Fixture",WARBOOST_SUPPORT_EMAIL:"support@example.test",
       WARBOOST_TERMS_URL:"https://terms.example.test",WARBOOST_PRIVACY_URL:"https://privacy.example.test"});
     assert.equal(commercialConfig().live_payments_enabled,false,
-      "self-declared Checkout billing country cannot satisfy pre-charge verification");
-    assert.equal(commercialConfig().activation_requirements.live.precharge_country_guard,false);
+      "native unsupported-country blocking, portal address lock and document approval are required");
     const before=fixture.calls.filter(x=>x.host==="api.stripe.com").length;
     const noConsent=await call(proHandler,userLive,{method:"POST",body:{action:"checkout"}});
     assert.equal(noConsent.code,403);assert.equal(noConsent.data.error,"SAFE_LAUNCH_PAYMENT_DISABLED");
     const wrongCountry=await call(proHandler,userLive,{method:"POST",body:{action:"checkout",commercial_consent_accepted:true,
-      commercial_consent_version:"2026-11-warboost-pro-monthly-v1",billing_country:"US"}});
+      commercial_consent_version:commercialConfig().commercial_consent_version,billing_country:"US"}});
     assert.equal(wrongCountry.code,403);assert.equal(wrongCountry.data.error,"SAFE_LAUNCH_PAYMENT_DISABLED");
+    Object.assign(process.env,{WARBOOST_LIVE_UNSUPPORTED_COUNTRY_BLOCK_CONFIRMED:"true",
+      WARBOOST_LIVE_PORTAL_ADDRESS_UPDATES_DISABLED:"true",STRIPE_LIVE_BILLING_PORTAL_CONFIGURATION_ID:"bpc_livefixture",
+      WARBOOST_COMMERCIAL_DOCS_APPROVED:"true"});
+    assert.equal(commercialConfig().live_payments_enabled,false,
+      "checkout country block and portal lock alone do not establish renewal coverage after Link address changes");
+    // Synthetic fixture only: this does not verify or modify the real Stripe support case.
+    Object.assign(process.env,{WARBOOST_LIVE_COUNTRY_BLOCK_SUPPORT_CASE_ID:"sco_wrong_fixture",
+      WARBOOST_LIVE_RENEWAL_COUNTRY_CONTROLS_CONFIRMED:"true"});
+    assert.equal(commercialConfig().live_payments_enabled,false,"a different support case cannot satisfy the required case gate");
+    Object.assign(process.env,{WARBOOST_LIVE_COUNTRY_BLOCK_SUPPORT_CASE_ID:"sco_Vko05D0liEdFwK",
+      WARBOOST_LIVE_RENEWAL_COUNTRY_CONTROLS_CONFIRMED:"true"});
+    assert.equal(commercialConfig().live_payments_enabled,true,JSON.stringify(commercialConfig().activation_requirements.live));
+    const version=commercialConfig().commercial_consent_version;
+    const invalidConsent=await call(proHandler,userLive,{method:"POST",body:{action:"checkout",commercial_consent_accepted:true,
+      commercial_consent_version:"wrong",billing_country:"FR"}});
+    assert.equal(invalidConsent.code,428);assert.equal(invalidConsent.data.error,"COMMERCIAL_CONSENT_REQUIRED");
+    const liveCheckout=await call(proHandler,userLive,{method:"POST",body:{action:"checkout",commercial_consent_accepted:true,
+      commercial_consent_version:version,billing_country:"FR"}});
+    assert.equal(liveCheckout.code,200,JSON.stringify(liveCheckout));
+    assert.equal(liveCheckout.data.live,true);
+    const liveSessionRequest=fixture.calls.findLast(x=>x.path==="/v1/checkout/sessions");
+    const liveParams=new URLSearchParams(liveSessionRequest.opts.body);
+    assert.equal(liveParams.get("managed_payments[enabled]"),"true");
+    assert.equal(liveParams.get("automatic_tax[enabled]"),null);
+    assert.equal(liveParams.get("expires_at"),null);
     process.env.WARBOOST_TERMS_URL="";
     assert.equal(commercialConfig().live_payments_enabled,false,"missing legal page keeps LIVE disabled");
     process.env.WARBOOST_TERMS_URL="https://terms.example.test";
-    assert.equal(fixture.calls.filter(x=>x.host==="api.stripe.com").length,before);
-    assert.equal((await fixture.pg.query("select count(*)::int n from warboost_live_commercial_consents")).rows[0].n,0);
+    assert.ok(fixture.calls.filter(x=>x.host==="api.stripe.com").length>before);
+    assert.equal((await fixture.pg.query("select count(*)::int n from warboost_live_commercial_consents")).rows[0].n,1);
   });
   await test("LIVE price must be inclusive and exactly EUR 4.99/month before consent storage or customer creation",async()=>{
     const sessions=fixture.sessions.size,customers=fixture.customers.size;
+    const consents=(await fixture.pg.query("select count(*)::int n from warboost_live_commercial_consents")).rows[0].n;
     fixture.livePriceOverride={tax_behavior:"exclusive"};
     const rejected=await call(proHandler,userLive,{method:"POST",body:{action:"checkout",commercial_consent_accepted:true,
-      commercial_consent_version:"2026-11-warboost-pro-monthly-v1",billing_country:"FR"}});
-    assert.equal(rejected.code,403);assert.equal(rejected.data.error,"SAFE_LAUNCH_PAYMENT_DISABLED");
+      commercial_consent_version:commercialConfig().commercial_consent_version,billing_country:"FR"}});
+    assert.equal(rejected.code,503);assert.equal(rejected.data.error,"PRO_LIVE_PRICE_MISMATCH");
     assert.equal(fixture.sessions.size,sessions);assert.equal(fixture.customers.size,customers);
-    assert.equal((await fixture.pg.query("select count(*)::int n from warboost_live_commercial_consents")).rows[0].n,0);
+    assert.equal((await fixture.pg.query("select count(*)::int n from warboost_live_commercial_consents")).rows[0].n,consents);
     fixture.livePriceOverride={};
   });
   await test("A self-declared country and the legacy verified flag cannot unlock LIVE Checkout",async()=>{
     process.env.WARBOOST_LIVE_PRECHARGE_COUNTRY_GUARD="verified";
+    process.env.WARBOOST_LIVE_UNSUPPORTED_COUNTRY_BLOCK_CONFIRMED="";
     const before=fixture.calls.filter(x=>x.host==="api.stripe.com").length;
     const sessions=fixture.sessions.size,customers=fixture.customers.size;
     await assert.rejects(createCheckoutForUser(user(userLive),{mode:"live",commercialConsent:{
-      commercial_consent_accepted:true,commercial_consent_version:"2026-11-warboost-pro-monthly-v1",billing_country:"FR"
+      commercial_consent_accepted:true,commercial_consent_version:commercialConfig().commercial_consent_version,billing_country:"FR"
     }}),{code:"LIVE_ACTIVATION_REQUIREMENTS_MISSING"});
     assert.equal(fixture.calls.filter(x=>x.host==="api.stripe.com").length,before);
     assert.equal(fixture.sessions.size,sessions);assert.equal(fixture.customers.size,customers);
-    assert.equal((await fixture.pg.query("select count(*)::int n from warboost_live_commercial_consents")).rows[0].n,0);
+    assert.equal((await fixture.pg.query("select count(*)::int n from warboost_live_commercial_consents")).rows[0].n,1);
+    process.env.WARBOOST_LIVE_UNSUPPORTED_COUNTRY_BLOCK_CONFIRMED="true";
   });
   await test("LIVE consent is append-only, timestamped, and attributed to the authenticated server user",async()=>{
+    const consentVersion=commercialConfig().commercial_consent_version;
     const consent=await recordLiveConsent(user(userLive),{
-      version:"2026-11-warboost-pro-monthly-v1",
+      version:consentVersion,
       terms:"https://terms.example.test",privacy:"https://privacy.example.test",country:"FR",
       user_id:userB
     });
     assert.equal(consent.user_id,userLive,"body-supplied user_id cannot redirect consent attribution");
-    assert.equal(consent.consent_version,"2026-11-warboost-pro-monthly-v1");
+    assert.equal(consent.consent_version,consentVersion);
     assert.equal(consent.billing_country,"FR");
     assert.ok(Number.isFinite(Date.parse(consent.accepted_at)),"acceptance timestamp is persisted");
     assert.ok(consent.consent_event_id);
     const eventCount=(await fixture.pg.query(
       "select count(*)::int n from warboost_live_commercial_consents where user_id=$1",[userLive])).rows[0].n;
-    assert.equal(eventCount,1);
+    assert.equal(eventCount,2);
     await assert.rejects(fixture.rpc("warboost_live_record_commercial_consent",{
       p_consent_event_id:consent.consent_event_id,p_user_id:userB,
-      p_consent_version:"2026-11-warboost-pro-monthly-v1",
+      p_consent_version:consentVersion,
       p_terms_url:"https://other.example.test",p_privacy_url:"https://privacy.example.test",p_billing_country:"US"
     }),/duplicate key|unique constraint/i,"reusing an event ID cannot overwrite or reassign it");
     await assert.rejects(fixture.pg.query(
@@ -361,7 +442,7 @@ try{
     const deletedUser="10000000-0000-4000-8000-000000000006";
     await fixture.pg.query("insert into auth.users(id,email) values($1,'delete-consent@example.test')",[deletedUser]);
     await recordLiveConsent(user(deletedUser),{
-      version:"2026-11-warboost-pro-monthly-v1",
+      version:consentVersion,
       terms:"https://terms.example.test",privacy:"https://privacy.example.test",country:"FR"
     });
     await fixture.pg.query("delete from auth.users where id=$1",[deletedUser]);
@@ -369,13 +450,12 @@ try{
       "select count(*)::int n from warboost_live_commercial_consents where user_id=$1",[deletedUser])).rows[0].n,0,
       "the existing account-deletion cascade remains available for privacy");
   });
-  await test("LIVE signed webhook cannot grant PRO from the self-declared Customer country; duplicate/cancel are safe",async()=>{
-    const liveCustomerId="cus_live_fixture_seeded";
-    await fixture.pg.query("insert into warboost_billing_accounts(user_id,stripe_live_customer_id) values($1,$2)",[userLive,liveCustomerId]);
-    fixture.customers.set(liveCustomerId,{id:liveCustomerId,object:"customer",livemode:true,address:{country:"FR"}});
+  await test("LIVE signed webhook requires paid proof, retains duplicate protection and revokes cancellation",async()=>{
+    const consentVersion=commercialConfig().commercial_consent_version;
     const account=(await fixture.pg.query("select stripe_live_customer_id from warboost_billing_accounts where user_id=$1",[userLive])).rows[0];
     let liveSub=fixture.sub(account.stripe_live_customer_id,"sub_live_fixture","active","live");
-    liveSub.metadata={user_id:userLive,commercial_consent_version:"2026-11-warboost-pro-monthly-v1",billing_country:"FR"};
+    liveSub.metadata={user_id:userLive,commercial_consent_version:consentVersion,billing_country:"FR",
+      warboost_checkout_model:"managed_payments"};
     fixture.subscriptions.set(liveSub.id,liveSub);
     const event=fixture.event("customer.subscription.created",liveSub,Math.floor(Date.now()/1000),"evt_live_fixture_001",true);
     const [raw,signature]=fixture.sign(event);
@@ -384,6 +464,11 @@ try{
     assert.equal((await entitlementForUser(user(userLive))).active,false);
     assert.equal((await fixture.pg.query("select plan from warboost_subscriptions where user_id=$1",[userLive])).rows[0].plan,"free");
     assert.equal((await processWebhook(raw,signature,"live")).duplicate,true);
+    const paid=fixture.event("invoice.paid",{object:"invoice",status:"paid",paid:true,amount_paid:499,currency:"eur",
+      customer:account.stripe_live_customer_id,subscription:liveSub.id},Math.floor(Date.now()/1000)+1,"evt_live_invoice_paid_001",true);
+    const paidResult=await callWebhook(...fixture.sign(paid),"live");
+    assert.equal(paidResult.code,200);assert.equal(paidResult.data.access_granted,true);
+    assert.equal((await entitlementForUser(user(userLive))).active,true);
     const crossModeEvent=fixture.event("customer.subscription.updated",liveSub,undefined,"evt_test_cross_mode",false);
     const [crossModeRaw,crossModeSignature]=fixture.sign(crossModeEvent,true);
     await assert.rejects(processWebhook(crossModeRaw,crossModeSignature,"live"),{code:"STRIPE_TEST_EVENT_REJECTED"});

@@ -41,7 +41,7 @@ const releaseContract=assertCurrentReleaseContract({
   assert.match(commerce,/checkout\/sessions/);
   assert.match(commerce,/timingSafeEqual/);
   assert.match(health,/commercial_price_server_locked_499_eur_month:true/);
-  assert.match(manifest.name,/HF8/);
+  assert.match(manifest.description,/HF8/);
   assert.match(pkg.scripts.check,/commercial-pro\.js/);
   assert.match(pkg.scripts.verify,/verify-v2\.5\.28-hf8\.mjs/);
   assert.equal(fs.readdirSync(path.join(root,'api')).filter(x=>x.endsWith('.js')).length,12);

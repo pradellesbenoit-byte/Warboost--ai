@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {COMPLETED_LOCALES} from "../lib/locales/completed.js";
-import {translator,translationDiagnostics} from "../i18n.js";
+import {translator,translationDiagnostics,translationEntry} from "../i18n.js";
 import {gearRepairPreviewCopy} from "../lib/gear-repair-preview-copy.js";
 import {squadComparisonCopy} from "../lib/squad-comparison-copy.js";
 import {squadComparisonDetailCopy} from "../lib/squad-comparison-detail-copy.js";
@@ -10,7 +10,9 @@ let checks=0;
 for(const [code,copy] of Object.entries(COMPLETED_LOCALES))for(const [key,text] of Object.entries(copy)){
   const source=translator("en-GB")(key);
   assert.notEqual(source,key,`missing reference ${key}`);
-  assert.equal(translator(code)(key),text,`${code}/${key}: legacy copy must not override a supplied translation`);
+  const current=translationEntry(code,key);
+  assert.equal(current.status,"localized",`${code}/${key}: native coverage required`);
+  assert.equal(translator(code)(key),current.text,`${code}/${key}: use the authoritative native supplement, not a legacy English placeholder`);
   for(const pattern of [/\{\w+\}/g,/<\/?[a-zA-Z][^>]*>/g,/\d+/g,/https?:\/\/[^\s<"']+/g,/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,/\bR[1-5]\b/g,/[€$£₽¥₹]/g]){
     const tokens=value=>[...value.matchAll(pattern)].map(match=>match[0]).sort();
     assert.deepEqual(tokens(text),tokens(source),`${code}/${key}: protected tokens differ`);

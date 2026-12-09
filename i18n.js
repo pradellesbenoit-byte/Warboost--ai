@@ -1,5 +1,19 @@
 import technologyI18nWest from "./lib/technology-i18n-west.js";
+import {INTERNATIONAL_COPY,INTERNATIONAL_INVARIANTS} from "./lib/international-copy.js";
+import ADVICE_POLICY_COPY from "./lib/advice-policy-copy.js";
+import {PLAYER_ADVICE_CORE_TRANSLATIONS,PLAYER_ADVICE_CORE_INVARIANTS} from "./lib/player-advice-core-translations.js";
+import {API_COPY_TRANSLATIONS,API_COPY_INVARIANTS} from "./lib/api-copy.js";
+import {FRESHNESS_COPY} from "./lib/freshness-copy.js";
+import {GEAR_ROLE_TRANSLATIONS} from "./lib/ai-advice-reliability.js";
+import {PUBLIC_UI_COPY_DATA} from "./lib/public-ui-copy-data.js";
+const PUBLIC_RULE_COPY=Object.fromEntries(Object.entries(PUBLIC_UI_COPY_DATA).map(([code,copy])=>
+  [code,{...Object.fromEntries(Object.entries(copy).filter(([key])=>key.startsWith("rules."))
+    .map(([key,value])=>["public_ui_"+key.replaceAll(".","_"),value])),
+    ...Object.fromEntries(["event_desert_storm","alliance_event_desert_storm","event_desert"].map(key=>[key,copy["ui.desert"]])),
+    ...Object.fromEntries(["event_canyon_storm","alliance_event_canyon_storm","event_canyon"].map(key=>[key,copy["ui.canyon"]]))}]));
+import {SEASON7_DOMAIN_COPY,SEASON7_DOMAIN_INVARIANTS} from "./lib/season7-domain-copy.js";
 import {BETA_INVITATION_COPY} from "./lib/beta-invitation-copy.js";
+import {PUBLIC_OFFER_COPY} from "./lib/public-offer.js";
 import {IDENTITY_ONBOARDING_COPY,IDENTITY_ONBOARDING_KEYS} from "./lib/identity-onboarding-copy.js";
 import technologyI18nCjk from "./lib/technology-i18n-cjk.js";
 import technologyI18nEast from "./lib/technology-i18n-east.js";
@@ -493,9 +507,38 @@ Object.assign(FR,{ds_clear_confirm:"Effacer toute la sélection Tempête du Dés
 export function translationDiagnostics(keys){
   const unique=[...new Set(keys)].sort(),en=translator("en-GB");
   return Object.keys(packs).map(code=>({code,keys:unique.length,
-    missing:unique.filter(key=>translator(code)(key)===key),
-    englishEquivalent:code.startsWith("en")?[]:unique.filter(key=>translator(code)(key)!==key&&translator(code)(key)===en(key))
+    missing:unique.filter(key=>translationEntry(code,key).status==="missing"),
+    englishEquivalent:code.startsWith("en")?[]:unique.filter(key=>translationEntry(code,key).status!=="missing"&&translator(code)(key)===en(key)),
+    fallback:unique.filter(key=>translationEntry(code,key).status==="unverified_english")
   }));
+}
+// An inventory, not a claim of translation quality. Completed locale overrides
+// must have the same precedence here as in the public translator below.
+export function translationCatalogue(code){
+  if(!Object.hasOwn(packs,code))return null;
+  return {...EN,...BETA_INVITATION_COPY["en-GB"],...packs[code],
+    ...BETA_INVITATION_COPY[code],...COMPLETED_LOCALES[code],...INTERNATIONAL_COPY[code],
+    ...PLAYER_ADVICE_CORE_TRANSLATIONS[code],...API_COPY_TRANSLATIONS[code],...FRESHNESS_COPY[code],...SEASON7_DOMAIN_COPY[code],...PUBLIC_RULE_COPY[code],...GEAR_ROLE_TRANSLATIONS[code]};
+}
+export function canonicalLanguage(value){
+  const normalized=String(value||"").trim().replaceAll("_","-").toLowerCase();
+  const exact=Object.keys(packs).find(code=>code.toLowerCase()===normalized);
+  if(exact)return exact;
+  if(normalized==="en"||normalized.startsWith("en-"))return normalized==="en-us"?"en-US":"en-GB";
+  const primary=normalized.split("-")[0];
+  return Object.hasOwn(packs,primary)?primary:null;
+}
+export function translationEntry(locale,key){
+  const code=canonicalLanguage(locale);
+  if(!code)return {locale:null,key,status:"missing",text:null};
+  const selected=PUBLIC_LAUNCH_COPY?.[code]?.[key]??GEAR_ROLE_TRANSLATIONS[code]?.[key]??PUBLIC_RULE_COPY[code]?.[key]??SEASON7_DOMAIN_COPY[code]?.[key]??FRESHNESS_COPY[code]?.[key]??API_COPY_TRANSLATIONS[code]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS[code]?.[key]??INTERNATIONAL_COPY[code]?.[key]??COMPLETED_LOCALES[code]?.[key]??
+    BETA_INVITATION_COPY[code]?.[key]??packs[code]?.[key]??(code.startsWith("en")?EN[key]:undefined);
+  if(typeof selected!=="string")return {locale:code,key,status:"missing",text:null};
+  const baseline=GEAR_ROLE_TRANSLATIONS["en-GB"]?.[key]??PUBLIC_RULE_COPY["en-GB"]?.[key]??SEASON7_DOMAIN_COPY["en-GB"]?.[key]??FRESHNESS_COPY["en-GB"]?.[key]??API_COPY_TRANSLATIONS["en-GB"]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS["en-GB"]?.[key]??COMPLETED_LOCALES["en-GB"]?.[key]??BETA_INVITATION_COPY["en-GB"]?.[key]??packs["en-GB"]?.[key]??EN[key];
+  const invariant=INTERNATIONAL_INVARIANTS[code]?.includes(key)===true||PLAYER_ADVICE_CORE_INVARIANTS[code]?.includes(key)===true||
+    API_COPY_INVARIANTS[code]?.includes(key)===true||SEASON7_DOMAIN_INVARIANTS[code]?.includes(key)===true;
+  const unverified=!code.startsWith("en")&&selected===baseline&&!invariant;
+  return {locale:code,key,status:unverified?"unverified_english":"localized",text:selected,invariant};
 }
 const TECH_ADVICE_EN={
   scan_technology:"Technology Center",scan_technology_help:"Select one or more Technology Center screenshots. Overlapping cards are deduplicated; uncertain or conflicting readings stay in the review panel.",
@@ -522,7 +565,20 @@ const TECH_ADVICE_EN={
   technology_advice_reason_vs_now:"The visible timing is VS Day 3; research can support this VS cycle.",
   technology_advice_reason_vs:"Relevant to the VS goal; wait for the recommended timing.",
   technology_advice_main_type_unknown:"Your main troop type is not confirmed, so troop specialization is not ranked.",
-  technology_advice_rank_note:"Priorities use your stage and goal, not a sort by completion percentage."
+  technology_advice_rank_note:"Priorities use your stage and goal, not a sort by completion percentage.",
+  tactical_weapon_guidance_title:"Tactical Weapon · conditional path",
+  tactical_weapon_guidance_data_unknown:"The Tactical Weapon tree starts at Tech Center 33. Its unlock thresholds use all three confirmed Tank, Aircraft and Missile specialization values; unknown, locked or stale values do not count.",
+  tactical_weapon_guidance_center_below_33:"The confirmed Tech Center level is {level}, below the community-reported level 33 entry point. Tactical Weapon research is not yet available.",
+  tactical_weapon_guidance_below_180:"The three confirmed specialization branches total {total}%: {gap}% remains to the community-reported 180% entry threshold. Choose a direction from your primary and secondary squads and goal; do not invest in a third branch just because it is lowest.",
+  tactical_weapon_guidance_180_299:"At {total}% confirmed specialization, the first Tactical Weapon nodes may be available only if the Tech Center is at least 33 and each node's prerequisites are met. Phase III has a later 300% threshold; weigh hero or Drone needs against your verified badge stock.",
+  tactical_weapon_guidance_300_plus:"At {total}% confirmed specialization, some Phase III nodes may be available, subject to the individual Tech Center 34/35 gates and earlier node prerequisites. Verify each node in game.",
+  tactical_weapon_guidance_total_unknown:"A confirmed total needs fresh values for all three specializations ({count}/3 currently usable). A confirmed 0% is valid; missing, locked, unreviewed or stale values are not treated as zero.",
+  tactical_weapon_guidance_total:"Confirmed Tank + Aircraft + Missile specialization total: {total}%.",
+  tactical_weapon_guidance_center_unknown:"WarBoost has no confirmed Tech Center level for this profile. HQ level is not a substitute, so unlock availability cannot be concluded from HQ alone.",
+  tactical_weapon_guidance_center_known:"Confirmed Tech Center level: {level}. Individual node requirements still need to be checked in game.",
+  tactical_weapon_guidance_caution:"These are cautious community references, not official rules. Check current in-game requirements, badge stock and costs before investing; no exact costs or power gains are inferred. Tactical Weapon is separate from Siege to Seize, hero Exclusive Weapons and the T11 Armament Institute.",
+  tactical_weapon_guidance_sources:"Community references checked {date}",
+  tactical_weapon_guidance_anecdote:"Anecdotal discussion; not used to set unlock thresholds."
 };
 const TECH_ADVICE_FR={
   scan_technology:"Centre Technologie",scan_technology_help:"Sélectionne une ou plusieurs captures du Centre Technologie. Les cartes qui se chevauchent sont dédoublonnées; les lectures incertaines ou contradictoires restent à vérifier.",
@@ -549,7 +605,20 @@ const TECH_ADVICE_FR={
   technology_advice_reason_vs_now:"Le moment visible est le jour 3 du VS; la recherche peut servir ce cycle.",
   technology_advice_reason_vs:"Pertinent pour l’objectif VS; attends le moment recommandé.",
   technology_advice_main_type_unknown:"Le type de troupes principal n’est pas confirmé; aucune spécialisation de troupes n’est classée.",
-  technology_advice_rank_note:"Les priorités tiennent compte de l’étape et de l’objectif, pas d’un tri par pourcentage terminé."
+  technology_advice_rank_note:"Les priorités tiennent compte de l’étape et de l’objectif, pas d’un tri par pourcentage terminé.",
+  tactical_weapon_guidance_title:"Arme Tactique · parcours conditionnel",
+  tactical_weapon_guidance_data_unknown:"L’arbre Arme Tactique commence au Centre Technologie 33. Le seuil d’accès prend en compte les trois valeurs confirmées Tank, Avion et Missile; une valeur inconnue, verrouillée ou ancienne ne compte pas.",
+  tactical_weapon_guidance_center_below_33:"Le niveau confirmé du Centre Technologie est {level}, sous le niveau 33 indiqué par les sources communautaires. La recherche Arme Tactique n’est pas encore accessible.",
+  tactical_weapon_guidance_below_180:"Les trois spécialisations confirmées totalisent {total} % : il manque {gap} % au seuil d’entrée communautaire de 180 %. Choisis selon tes escouades principale et secondaire et ton objectif; ne monte pas une troisième branche uniquement parce qu’elle est la plus basse.",
+  tactical_weapon_guidance_180_299:"À {total} % de spécialisations confirmées, les premiers nœuds Arme Tactique peuvent être accessibles uniquement avec un Centre Technologie au moins niveau 33 et leurs prérequis remplis. La phase III a un seuil ultérieur de 300 %; compare les besoins des héros ou du Drone à ton stock confirmé de badges.",
+  tactical_weapon_guidance_300_plus:"À {total} % de spécialisations confirmées, certains nœuds de phase III peuvent devenir accessibles, sous réserve des seuils individuels du Centre Technologie 34/35 et des nœuds précédents. Vérifie chaque nœud en jeu.",
+  tactical_weapon_guidance_total_unknown:"Un total confirmé exige des valeurs récentes pour les trois spécialisations ({count}/3 utilisables). Un 0 % confirmé est valide; les valeurs manquantes, verrouillées, non vérifiées ou anciennes ne sont pas assimilées à zéro.",
+  tactical_weapon_guidance_total:"Total confirmé Tank + Avion + Missile : {total} %.",
+  tactical_weapon_guidance_center_unknown:"Le niveau du Centre Technologie n’est pas confirmé dans ce profil. Le niveau du QG ne le remplace pas; WarBoost ne peut donc pas conclure que l’arbre est accessible.",
+  tactical_weapon_guidance_center_known:"Niveau confirmé du Centre Technologie : {level}. Les prérequis de chaque nœud restent à vérifier en jeu.",
+  tactical_weapon_guidance_caution:"Ces repères communautaires restent prudents et non officiels. Vérifie les prérequis, le stock de badges et les coûts dans le jeu avant d’investir; aucun coût ni gain de puissance exact n’est déduit. Arme Tactique est distincte de Siège et conquête, des armes exclusives de héros et de l’Institut d’Armement T11.",
+  tactical_weapon_guidance_sources:"Références communautaires vérifiées le {date}",
+  tactical_weapon_guidance_anecdote:"Discussion anecdotique, non utilisée pour fixer les seuils."
 };
 Object.assign(EN,TECH_ADVICE_EN);Object.assign(EN_GB,TECH_ADVICE_EN);Object.assign(EN_US,TECH_ADVICE_EN);Object.assign(FR,TECH_ADVICE_FR);
 const TECHNOLOGY_REVIEW_TEXT={
@@ -807,6 +876,147 @@ const SCAN_REVIEW_PROFILE_LABELS={
 for(const [code,labels] of Object.entries(SCAN_REVIEW_PROFILE_LABELS))Object.assign(packs[code],labels);
 Object.assign(EN,SCAN_REVIEW_PROFILE_LABELS["en-GB"]);
 
+const PROFILE_AVATAR_LABELS={
+  "en-GB":{profile_avatar_offer:"Optionally crop the profile photo visible in this screenshot. Nothing is saved without your choice.",profile_avatar_instructions:"Drag on the screenshot to select a square area.",profile_avatar_preview:"Crop preview",profile_avatar_use:"Use this photo in WarBoost",profile_avatar_remove:"Remove my photo",profile_avatar_size_error:"The selection is too small or unreadable. Choose a larger area.",alliance_needs_confirmation:"Alliance to confirm"},
+  fr:{profile_avatar_offer:"Tu peux recadrer la photo de profil visible sur cette capture. Rien n’est enregistré sans ton choix.",profile_avatar_instructions:"Fais glisser sur la capture pour sélectionner une zone carrée.",profile_avatar_preview:"Aperçu du recadrage",profile_avatar_use:"Utiliser cette photo dans WarBoost",profile_avatar_remove:"Retirer ma photo",profile_avatar_size_error:"La zone est trop petite ou illisible. Choisis une zone plus grande.",alliance_needs_confirmation:"Alliance à confirmer"},
+  es:{profile_avatar_offer:"Puedes recortar la foto de perfil visible en esta captura. No se guarda nada sin que lo elijas.",profile_avatar_instructions:"Arrastra sobre la captura para seleccionar una zona cuadrada.",profile_avatar_preview:"Vista previa del recorte",profile_avatar_use:"Usar esta foto en WarBoost",profile_avatar_remove:"Quitar mi foto",profile_avatar_size_error:"La selección es demasiado pequeña o ilegible. Elige una zona más grande.",alliance_needs_confirmation:"Alianza por confirmar"},
+  it:{profile_avatar_offer:"Puoi ritagliare la foto del profilo visibile in questa schermata. Non verrà salvata senza la tua scelta.",profile_avatar_instructions:"Trascina sulla schermata per selezionare un’area quadrata.",profile_avatar_preview:"Anteprima del ritaglio",profile_avatar_use:"Usa questa foto in WarBoost",profile_avatar_remove:"Rimuovi la mia foto",profile_avatar_size_error:"La selezione è troppo piccola o illeggibile. Scegli un’area più grande.",alliance_needs_confirmation:"Alleanza da confermare"},
+  de:{profile_avatar_offer:"Du kannst das in diesem Screenshot sichtbare Profilbild zuschneiden. Ohne deine Auswahl wird nichts gespeichert.",profile_avatar_instructions:"Ziehe auf dem Screenshot, um einen quadratischen Bereich auszuwählen.",profile_avatar_preview:"Vorschau des Zuschnitts",profile_avatar_use:"Dieses Foto in WarBoost verwenden",profile_avatar_remove:"Mein Foto entfernen",profile_avatar_size_error:"Die Auswahl ist zu klein oder unleserlich. Wähle einen größeren Bereich.",alliance_needs_confirmation:"Allianz bestätigen"},
+  pt:{profile_avatar_offer:"Podes recortar a foto de perfil visível nesta captura. Nada será guardado sem a tua escolha.",profile_avatar_instructions:"Arrasta sobre a captura para selecionar uma área quadrada.",profile_avatar_preview:"Pré-visualização do recorte",profile_avatar_use:"Usar esta foto no WarBoost",profile_avatar_remove:"Remover a minha foto",profile_avatar_size_error:"A seleção é demasiado pequena ou ilegível. Escolhe uma área maior.",alliance_needs_confirmation:"Aliança por confirmar"},
+  nl:{profile_avatar_offer:"Je kunt de profielfoto uit deze schermafbeelding bijsnijden. Er wordt niets opgeslagen zonder jouw keuze.",profile_avatar_instructions:"Sleep over de schermafbeelding om een vierkant gebied te selecteren.",profile_avatar_preview:"Voorbeeld van uitsnede",profile_avatar_use:"Deze foto in WarBoost gebruiken",profile_avatar_remove:"Mijn foto verwijderen",profile_avatar_size_error:"De selectie is te klein of onleesbaar. Kies een groter gebied.",alliance_needs_confirmation:"Alliantie bevestigen"},
+  zh:{profile_avatar_offer:"你可以裁剪此截图中可见的头像。未经你选择不会保存任何内容。",profile_avatar_instructions:"在截图上拖动以选择正方形区域。",profile_avatar_preview:"裁剪预览",profile_avatar_use:"在 WarBoost 中使用此照片",profile_avatar_remove:"移除我的照片",profile_avatar_size_error:"选区太小或无法辨认，请选择更大的区域。",alliance_needs_confirmation:"联盟待确认"},
+  ja:{profile_avatar_offer:"このスクリーンショットに表示されたプロフィール写真を切り抜けます。選択しない限り保存されません。",profile_avatar_instructions:"スクリーンショット上をドラッグして正方形の範囲を選択してください。",profile_avatar_preview:"切り抜きプレビュー",profile_avatar_use:"この写真をWarBoostで使用",profile_avatar_remove:"写真を削除",profile_avatar_size_error:"範囲が小さすぎるか読み取れません。より大きな範囲を選択してください。",alliance_needs_confirmation:"同盟を確認してください"},
+  ru:{profile_avatar_offer:"Можно обрезать фото профиля, видимое на этом снимке. Без вашего выбора ничего не сохраняется.",profile_avatar_instructions:"Проведите по снимку, чтобы выбрать квадратную область.",profile_avatar_preview:"Предпросмотр обрезки",profile_avatar_use:"Использовать это фото в WarBoost",profile_avatar_remove:"Удалить моё фото",profile_avatar_size_error:"Область слишком мала или неразборчива. Выберите область побольше.",alliance_needs_confirmation:"Альянс нужно подтвердить"},
+  ar:{profile_avatar_offer:"يمكنك اقتصاص صورة الملف الشخصي الظاهرة في هذه اللقطة. لن يُحفظ شيء دون اختيارك.",profile_avatar_instructions:"اسحب على اللقطة لتحديد مساحة مربعة.",profile_avatar_preview:"معاينة الاقتصاص",profile_avatar_use:"استخدام هذه الصورة في WarBoost",profile_avatar_remove:"إزالة صورتي",profile_avatar_size_error:"المساحة صغيرة جدًا أو غير واضحة. اختر مساحة أكبر.",alliance_needs_confirmation:"يرجى تأكيد التحالف"},
+  pl:{profile_avatar_offer:"Możesz przyciąć zdjęcie profilowe widoczne na tym zrzucie. Nic nie zostanie zapisane bez Twojego wyboru.",profile_avatar_instructions:"Przeciągnij po zrzucie, aby wybrać kwadratowy obszar.",profile_avatar_preview:"Podgląd przycięcia",profile_avatar_use:"Użyj tego zdjęcia w WarBoost",profile_avatar_remove:"Usuń moje zdjęcie",profile_avatar_size_error:"Zaznaczenie jest za małe lub nieczytelne. Wybierz większy obszar.",alliance_needs_confirmation:"Potwierdź sojusz"},
+  tr:{profile_avatar_offer:"Bu ekran görüntüsünde görünen profil fotoğrafını kırpabilirsin. Seçimin olmadan hiçbir şey kaydedilmez.",profile_avatar_instructions:"Kare bir alan seçmek için ekran görüntüsünde sürükle.",profile_avatar_preview:"Kırpma önizlemesi",profile_avatar_use:"Bu fotoğrafı WarBoost'ta kullan",profile_avatar_remove:"Fotoğrafımı kaldır",profile_avatar_size_error:"Seçim çok küçük veya okunaksız. Daha büyük bir alan seç.",alliance_needs_confirmation:"İttifak doğrulanmalı"},
+  ko:{profile_avatar_offer:"이 스크린샷에 보이는 프로필 사진을 자를 수 있습니다. 선택하지 않으면 저장되지 않습니다.",profile_avatar_instructions:"스크린샷에서 드래그해 정사각형 영역을 선택하세요.",profile_avatar_preview:"자르기 미리보기",profile_avatar_use:"이 사진을 WarBoost에서 사용",profile_avatar_remove:"내 사진 삭제",profile_avatar_size_error:"선택 영역이 너무 작거나 흐립니다. 더 크게 선택하세요.",alliance_needs_confirmation:"연맹 확인 필요"},
+  vi:{profile_avatar_offer:"Bạn có thể cắt ảnh hồ sơ hiển thị trong ảnh chụp này. Ảnh chỉ được lưu khi bạn chọn.",profile_avatar_instructions:"Kéo trên ảnh chụp để chọn vùng hình vuông.",profile_avatar_preview:"Xem trước ảnh cắt",profile_avatar_use:"Dùng ảnh này trong WarBoost",profile_avatar_remove:"Xóa ảnh của tôi",profile_avatar_size_error:"Vùng chọn quá nhỏ hoặc không rõ. Hãy chọn vùng lớn hơn.",alliance_needs_confirmation:"Cần xác nhận liên minh"},
+  th:{profile_avatar_offer:"คุณสามารถครอบตัดรูปโปรไฟล์ที่เห็นในภาพนี้ได้ จะไม่มีการบันทึกหากคุณไม่เลือก",profile_avatar_instructions:"ลากบนภาพเพื่อเลือกพื้นที่สี่เหลี่ยมจัตุรัส",profile_avatar_preview:"ตัวอย่างภาพที่ครอบตัด",profile_avatar_use:"ใช้รูปนี้ใน WarBoost",profile_avatar_remove:"ลบรูปของฉัน",profile_avatar_size_error:"พื้นที่ที่เลือกเล็กเกินไปหรืออ่านไม่ชัด โปรดเลือกพื้นที่ที่ใหญ่ขึ้น",alliance_needs_confirmation:"โปรดยืนยันพันธมิตร"},
+  id:{profile_avatar_offer:"Kamu dapat memotong foto profil yang terlihat pada tangkapan layar ini. Foto tidak disimpan tanpa pilihanmu.",profile_avatar_instructions:"Seret pada tangkapan layar untuk memilih area persegi.",profile_avatar_preview:"Pratinjau potongan",profile_avatar_use:"Gunakan foto ini di WarBoost",profile_avatar_remove:"Hapus fotoku",profile_avatar_size_error:"Pilihan terlalu kecil atau tidak jelas. Pilih area yang lebih besar.",alliance_needs_confirmation:"Aliansi perlu dikonfirmasi"},
+  uk:{profile_avatar_offer:"Можна обрізати фото профілю, видиме на цьому знімку. Без вашого вибору нічого не збережеться.",profile_avatar_instructions:"Перетягніть на знімку, щоб вибрати квадратну ділянку.",profile_avatar_preview:"Попередній перегляд обрізання",profile_avatar_use:"Використати це фото у WarBoost",profile_avatar_remove:"Видалити моє фото",profile_avatar_size_error:"Ділянка надто мала або нерозбірлива. Виберіть більшу.",alliance_needs_confirmation:"Альянс потрібно підтвердити"},
+  ro:{profile_avatar_offer:"Poți decupa fotografia de profil vizibilă în această captură. Nimic nu se salvează fără alegerea ta.",profile_avatar_instructions:"Glisează pe captură pentru a selecta o zonă pătrată.",profile_avatar_preview:"Previzualizarea decupării",profile_avatar_use:"Folosește această fotografie în WarBoost",profile_avatar_remove:"Elimină fotografia mea",profile_avatar_size_error:"Selecția este prea mică sau neclară. Alege o zonă mai mare.",alliance_needs_confirmation:"Alianța trebuie confirmată"},
+  el:{profile_avatar_offer:"Μπορείς να περικόψεις τη φωτογραφία προφίλ που φαίνεται σε αυτό το στιγμιότυπο. Δεν αποθηκεύεται χωρίς επιλογή σου.",profile_avatar_instructions:"Σύρε πάνω στο στιγμιότυπο για να επιλέξεις τετράγωνη περιοχή.",profile_avatar_preview:"Προεπισκόπηση περικοπής",profile_avatar_use:"Χρήση αυτής της φωτογραφίας στο WarBoost",profile_avatar_remove:"Αφαίρεση της φωτογραφίας μου",profile_avatar_size_error:"Η επιλογή είναι πολύ μικρή ή δυσανάγνωστη. Επίλεξε μεγαλύτερη περιοχή.",alliance_needs_confirmation:"Επιβεβαίωσε τη συμμαχία"},
+  cs:{profile_avatar_offer:"Můžeš oříznout profilovou fotku viditelnou na tomto snímku. Bez tvého výběru se nic neuloží.",profile_avatar_instructions:"Tažením po snímku vyber čtvercovou oblast.",profile_avatar_preview:"Náhled ořezu",profile_avatar_use:"Použít tuto fotku ve WarBoost",profile_avatar_remove:"Odebrat mou fotku",profile_avatar_size_error:"Výběr je příliš malý nebo nečitelný. Vyber větší oblast.",alliance_needs_confirmation:"Alianci je třeba potvrdit"},
+  sv:{profile_avatar_offer:"Du kan beskära profilbilden som syns i den här skärmbilden. Inget sparas utan ditt val.",profile_avatar_instructions:"Dra på skärmbilden för att välja ett kvadratiskt område.",profile_avatar_preview:"Förhandsvisning av beskärning",profile_avatar_use:"Använd det här fotot i WarBoost",profile_avatar_remove:"Ta bort min bild",profile_avatar_size_error:"Markeringen är för liten eller otydlig. Välj ett större område.",alliance_needs_confirmation:"Alliansen måste bekräftas"}
+};
+for(const [code,labels] of Object.entries(PROFILE_AVATAR_LABELS))Object.assign(packs[code],labels);
+Object.assign(EN,PROFILE_AVATAR_LABELS["en-GB"]);
+Object.assign(EN_GB,PROFILE_AVATAR_LABELS["en-GB"]);
+Object.assign(EN_US,PROFILE_AVATAR_LABELS["en-GB"]);
+const PROFILE_AVATAR_CAPTURE_HINTS={
+  "en-GB":"For your photo, choose a new Profile/HQ screenshot where it is visible.",
+  fr:"Pour ta photo, choisis une nouvelle capture Profil / QG où elle est visible.",
+  es:"Para tu foto, elige una nueva captura de Perfil/CG donde sea visible.",
+  it:"Per la tua foto, scegli una nuova schermata Profilo/QG in cui sia visibile.",
+  de:"Wähle für dein Foto einen neuen Profil/HQ-Screenshot, auf dem es sichtbar ist.",
+  pt:"Para a tua foto, escolhe uma nova captura de Perfil/QG onde ela esteja visível.",
+  nl:"Kies voor je foto een nieuwe Profiel/HQ-schermafbeelding waarop deze zichtbaar is.",
+  zh:"要使用头像，请选择一张能看见它的新个人资料/总部截图。",
+  ja:"写真を使うには、写真が見える新しいプロフィール/HQ画面を選んでください。",
+  ru:"Для фото выберите новый экран Профиль/Штаб, где оно видно.",
+  ar:"لاستخدام صورتك، اختر لقطة جديدة للملف الشخصي/المقر تظهر فيها الصورة.",
+  pl:"Do zdjęcia wybierz nowy zrzut Profil/Kwatera, na którym jest ono widoczne.",
+  tr:"Fotoğrafın için göründüğü yeni bir Profil/Karargâh ekran görüntüsü seç.",
+  ko:"사진을 사용하려면 사진이 보이는 새 프로필/HQ 스크린샷을 선택하세요.",
+  vi:"Để dùng ảnh, hãy chọn ảnh chụp Hồ sơ/Đại bản doanh mới có hiển thị ảnh.",
+  th:"หากต้องการใช้รูป ให้เลือกภาพหน้าจอโปรไฟล์/HQ ใหม่ที่มองเห็นรูปนั้น",
+  id:"Untuk foto, pilih tangkapan layar Profil/Markas baru yang menampilkan fotonya.",
+  uk:"Для фото вибери новий знімок Профіль/Штаб, де його видно.",
+  ro:"Pentru fotografie, alege o captură nouă Profil/Cartier general în care aceasta se vede.",
+  el:"Για τη φωτογραφία, επίλεξε νέο στιγμιότυπο Προφίλ/Αρχηγείου όπου φαίνεται.",
+  cs:"Pro fotku vyber nový snímek Profil/HQ, na kterém je vidět.",
+  sv:"Välj en ny Profil/HQ-skärmbild där fotot syns."
+};
+for(const [code,hint] of Object.entries(PROFILE_AVATAR_CAPTURE_HINTS))if(packs[code])packs[code].profile_avatar_capture_hint=hint;
+Object.assign(EN,{profile_avatar_capture_hint:PROFILE_AVATAR_CAPTURE_HINTS["en-GB"]});
+Object.assign(EN_GB,{profile_avatar_capture_hint:PROFILE_AVATAR_CAPTURE_HINTS["en-GB"]});
+Object.assign(EN_US,{profile_avatar_capture_hint:PROFILE_AVATAR_CAPTURE_HINTS["en-GB"]});
+const PROFILE_AVATAR_ACCESSIBLE_LABELS={
+  "en-GB":{profile_avatar_panel_label:"Profile photo crop",profile_avatar_canvas_label:"Profile screenshot crop area",profile_avatar_ready:"Photo selected. Confirm the scan to save it to this account.",profile_avatar_unavailable:"This screenshot cannot be cropped. Your scan can still be confirmed without a photo."},
+  fr:{profile_avatar_panel_label:"Recadrage de la photo de profil",profile_avatar_canvas_label:"Zone de recadrage de la capture du profil",profile_avatar_ready:"Photo choisie. Confirme le scan pour l’enregistrer sur ce compte.",profile_avatar_unavailable:"Cette capture ne peut pas être recadrée. Tu peux confirmer le scan sans photo."},
+  es:{profile_avatar_panel_label:"Recorte de foto de perfil",profile_avatar_canvas_label:"Área de recorte de la captura del perfil",profile_avatar_ready:"Foto seleccionada. Confirma el escaneo para guardarla en esta cuenta.",profile_avatar_unavailable:"No se puede recortar esta captura. Puedes confirmar el escaneo sin foto."},
+  it:{profile_avatar_panel_label:"Ritaglio della foto profilo",profile_avatar_canvas_label:"Area di ritaglio della schermata del profilo",profile_avatar_ready:"Foto selezionata. Conferma la scansione per salvarla su questo account.",profile_avatar_unavailable:"Non è possibile ritagliare questa schermata. Puoi confermare la scansione senza foto."},
+  de:{profile_avatar_panel_label:"Profilbild zuschneiden",profile_avatar_canvas_label:"Zuschneidebereich des Profil-Screenshots",profile_avatar_ready:"Foto ausgewählt. Bestätige den Scan, um sie für dieses Konto zu speichern.",profile_avatar_unavailable:"Dieser Screenshot kann nicht zugeschnitten werden. Du kannst den Scan ohne Foto bestätigen."},
+  pt:{profile_avatar_panel_label:"Recorte da foto de perfil",profile_avatar_canvas_label:"Área de recorte da captura do perfil",profile_avatar_ready:"Foto selecionada. Confirma a análise para a guardar nesta conta.",profile_avatar_unavailable:"Não é possível recortar esta captura. Podes confirmar a análise sem foto."},
+  nl:{profile_avatar_panel_label:"Profielfoto bijsnijden",profile_avatar_canvas_label:"Uitsnedegebied van de profielafbeelding",profile_avatar_ready:"Foto geselecteerd. Bevestig de scan om deze voor dit account op te slaan.",profile_avatar_unavailable:"Deze schermafbeelding kan niet worden bijgesneden. Je kunt de scan zonder foto bevestigen."},
+  zh:{profile_avatar_panel_label:"裁剪个人资料照片",profile_avatar_canvas_label:"个人资料截图裁剪区域",profile_avatar_ready:"照片已选择。确认扫描后会保存到此账号。",profile_avatar_unavailable:"无法裁剪此截图。你仍可在不保存照片的情况下确认扫描。"},
+  ja:{profile_avatar_panel_label:"プロフィール写真の切り抜き",profile_avatar_canvas_label:"プロフィール画像の切り抜き範囲",profile_avatar_ready:"写真を選択しました。このアカウントに保存するにはスキャンを確定してください。",profile_avatar_unavailable:"この画像は切り抜けません。写真なしでスキャンを確定できます。"},
+  ru:{profile_avatar_panel_label:"Обрезка фото профиля",profile_avatar_canvas_label:"Область обрезки снимка профиля",profile_avatar_ready:"Фото выбрано. Подтвердите сканирование, чтобы сохранить его в аккаунте.",profile_avatar_unavailable:"Этот снимок нельзя обрезать. Сканирование можно подтвердить без фото."},
+  ar:{profile_avatar_panel_label:"اقتصاص صورة الملف الشخصي",profile_avatar_canvas_label:"منطقة اقتصاص لقطة الملف الشخصي",profile_avatar_ready:"تم اختيار الصورة. أكّد المسح لحفظها في هذا الحساب.",profile_avatar_unavailable:"لا يمكن اقتصاص هذه اللقطة. يمكنك تأكيد المسح دون صورة."},
+  pl:{profile_avatar_panel_label:"Przycinanie zdjęcia profilowego",profile_avatar_canvas_label:"Obszar przycinania zrzutu profilu",profile_avatar_ready:"Zdjęcie wybrane. Potwierdź skan, aby zapisać je na tym koncie.",profile_avatar_unavailable:"Nie można przyciąć tego zrzutu. Możesz potwierdzić skan bez zdjęcia."},
+  tr:{profile_avatar_panel_label:"Profil fotoğrafı kırpma",profile_avatar_canvas_label:"Profil ekran görüntüsü kırpma alanı",profile_avatar_ready:"Fotoğraf seçildi. Bu hesaba kaydetmek için taramayı onayla.",profile_avatar_unavailable:"Bu ekran görüntüsü kırpılamıyor. Taramayı fotoğraf olmadan onaylayabilirsin."},
+  ko:{profile_avatar_panel_label:"프로필 사진 자르기",profile_avatar_canvas_label:"프로필 스크린샷 자르기 영역",profile_avatar_ready:"사진을 선택했습니다. 이 계정에 저장하려면 스캔을 확인하세요.",profile_avatar_unavailable:"이 스크린샷은 자를 수 없습니다. 사진 없이 스캔을 확인할 수 있습니다."},
+  vi:{profile_avatar_panel_label:"Cắt ảnh hồ sơ",profile_avatar_canvas_label:"Vùng cắt ảnh chụp hồ sơ",profile_avatar_ready:"Đã chọn ảnh. Xác nhận bản quét để lưu vào tài khoản này.",profile_avatar_unavailable:"Không thể cắt ảnh này. Bạn vẫn có thể xác nhận bản quét mà không lưu ảnh."},
+  th:{profile_avatar_panel_label:"ครอบตัดรูปโปรไฟล์",profile_avatar_canvas_label:"พื้นที่ครอบตัดภาพโปรไฟล์",profile_avatar_ready:"เลือกรูปแล้ว ยืนยันการสแกนเพื่อบันทึกในบัญชีนี้",profile_avatar_unavailable:"ไม่สามารถครอบตัดภาพนี้ได้ คุณยังยืนยันการสแกนโดยไม่ใช้รูปได้"},
+  id:{profile_avatar_panel_label:"Potong foto profil",profile_avatar_canvas_label:"Area pemotongan tangkapan profil",profile_avatar_ready:"Foto dipilih. Konfirmasi pemindaian untuk menyimpannya ke akun ini.",profile_avatar_unavailable:"Tangkapan layar ini tidak dapat dipotong. Kamu tetap dapat mengonfirmasi pemindaian tanpa foto."},
+  uk:{profile_avatar_panel_label:"Обрізання фото профілю",profile_avatar_canvas_label:"Область обрізання знімка профілю",profile_avatar_ready:"Фото вибрано. Підтвердьте сканування, щоб зберегти його в цьому акаунті.",profile_avatar_unavailable:"Цей знімок не можна обрізати. Сканування можна підтвердити без фото."},
+  ro:{profile_avatar_panel_label:"Decuparea fotografiei de profil",profile_avatar_canvas_label:"Zona de decupare a capturii profilului",profile_avatar_ready:"Fotografie selectată. Confirmă scanarea pentru a o salva în acest cont.",profile_avatar_unavailable:"Această captură nu poate fi decupată. Poți confirma scanarea fără fotografie."},
+  el:{profile_avatar_panel_label:"Περικοπή φωτογραφίας προφίλ",profile_avatar_canvas_label:"Περιοχή περικοπής στιγμιότυπου προφίλ",profile_avatar_ready:"Η φωτογραφία επιλέχθηκε. Επιβεβαίωσε τη σάρωση για αποθήκευση σε αυτόν τον λογαριασμό.",profile_avatar_unavailable:"Δεν είναι δυνατή η περικοπή αυτού του στιγμιότυπου. Μπορείς να επιβεβαιώσεις τη σάρωση χωρίς φωτογραφία."},
+  cs:{profile_avatar_panel_label:"Oříznutí profilové fotografie",profile_avatar_canvas_label:"Oblast oříznutí snímku profilu",profile_avatar_ready:"Fotka vybrána. Potvrď skenování a ulož ji do tohoto účtu.",profile_avatar_unavailable:"Tento snímek nelze oříznout. Skenování můžeš potvrdit i bez fotky."},
+  sv:{profile_avatar_panel_label:"Beskär profilbild",profile_avatar_canvas_label:"Beskärningsområde för profilskärmbild",profile_avatar_ready:"Bilden är vald. Bekräfta skanningen för att spara den på kontot.",profile_avatar_unavailable:"Skärmbilden kan inte beskäras. Du kan bekräfta skanningen utan bild."}
+};
+for(const [code,labels] of Object.entries(PROFILE_AVATAR_ACCESSIBLE_LABELS))Object.assign(packs[code],labels);
+Object.assign(EN,PROFILE_AVATAR_ACCESSIBLE_LABELS["en-GB"]);
+Object.assign(EN_GB,PROFILE_AVATAR_ACCESSIBLE_LABELS["en-GB"]);
+Object.assign(EN_US,PROFILE_AVATAR_ACCESSIBLE_LABELS["en-GB"]);
+const PROFILE_AVATAR_INTERACTION_LABELS={
+  "en-GB":{profile_avatar_instructions:"On a phone, drag your finger across the photo to draw a square; the preview follows your movement.",profile_avatar_selecting:"Keep dragging to frame the photo.",profile_avatar_select_first:"Select your photo on the image first.",profile_avatar_loading:"Loading the screenshot… Wait for it to appear, then try again.",profile_avatar_crop_ready:"Crop ready. Press “Use this photo in WarBoost”.",profile_avatar_ready:"Photo selected. Now press “Confirm values” to save it.",profile_avatar_signin_required:"Sign in to the same account and run the Profile/HQ scan again.",profile_avatar_scan_stale:"This scan is out of date. Run the Profile/HQ scan again before choosing a photo.",profile_avatar_selection_cancelled:"Selection cancelled. Drag across the screenshot to draw a square.",profile_avatar_crop_failed:"The crop preview could not be created. Try another area or scan again.",profile_avatar_saved:"The photo is saved in your Player card.",profile_avatar_cloud_pending:"This photo is saved on this device; account sync is still pending.",profile_avatar_cloud_synced:"This photo is synced to your account."},
+  fr:{profile_avatar_instructions:"Sur téléphone, glisse ton doigt sur la photo pour tracer un carré; l’aperçu suit ton geste.",profile_avatar_selecting:"Continue à glisser pour cadrer la photo.",profile_avatar_select_first:"Sélectionne d’abord ta photo sur l’image.",profile_avatar_loading:"Chargement de la capture… Attends qu’elle apparaisse, puis réessaie.",profile_avatar_crop_ready:"Recadrage prêt. Appuie sur « Utiliser cette photo dans WarBoost ».",profile_avatar_ready:"Photo choisie. Maintenant, appuie sur « Confirmer les valeurs » pour l’enregistrer.",profile_avatar_signin_required:"Reconnecte-toi au même compte et relance le scan Profil/QG.",profile_avatar_scan_stale:"Ce scan n’est plus à jour. Relance le scan Profil/QG avant de choisir une photo.",profile_avatar_selection_cancelled:"Sélection annulée. Fais glisser ton doigt sur la capture pour tracer un carré.",profile_avatar_crop_failed:"L’aperçu n’a pas pu être créé. Essaie une autre zone ou relance le scan.",profile_avatar_saved:"La photo est enregistrée dans ta carte Joueur.",profile_avatar_cloud_pending:"La photo est enregistrée sur cet appareil; la synchronisation du compte est en attente.",profile_avatar_cloud_synced:"La photo est synchronisée avec ton compte."},
+  es:{profile_avatar_instructions:"En el móvil, desliza el dedo por la foto para dibujar un cuadrado; la vista previa sigue el movimiento.",profile_avatar_selecting:"Sigue deslizando para encuadrar la foto.",profile_avatar_select_first:"Selecciona primero tu foto en la imagen.",profile_avatar_loading:"Cargando captura… Espera a que aparezca y vuelve a intentarlo.",profile_avatar_crop_ready:"Recorte listo. Pulsa «Usar esta foto en WarBoost».",profile_avatar_ready:"Foto seleccionada. Ahora pulsa «Confirmar valores» para guardarla.",profile_avatar_signin_required:"Vuelve a iniciar sesión con la misma cuenta y repite el escaneo Perfil/CG.",profile_avatar_scan_stale:"Este escaneo está desactualizado. Repite el escaneo Perfil/CG antes de elegir una foto.",profile_avatar_selection_cancelled:"Selección cancelada. Desliza por la captura para dibujar un cuadrado.",profile_avatar_crop_failed:"No se pudo crear la vista previa. Prueba otra zona o repite el escaneo.",profile_avatar_saved:"La foto está guardada en tu tarjeta Jugador.",profile_avatar_cloud_pending:"La foto está guardada en este dispositivo; la sincronización de la cuenta está pendiente.",profile_avatar_cloud_synced:"La foto está sincronizada con tu cuenta."},
+  it:{profile_avatar_instructions:"Sul telefono, trascina il dito sulla foto per disegnare un quadrato; l’anteprima segue il movimento.",profile_avatar_selecting:"Continua a trascinare per inquadrare la foto.",profile_avatar_select_first:"Seleziona prima la tua foto nell’immagine.",profile_avatar_loading:"Caricamento schermata… Attendi che appaia, poi riprova.",profile_avatar_crop_ready:"Ritaglio pronto. Premi «Usa questa foto in WarBoost».",profile_avatar_ready:"Foto selezionata. Ora premi «Conferma valori» per salvarla.",profile_avatar_signin_required:"Accedi di nuovo allo stesso account e ripeti la scansione Profilo/QG.",profile_avatar_scan_stale:"Questa scansione non è aggiornata. Ripeti la scansione Profilo/QG prima di scegliere una foto.",profile_avatar_selection_cancelled:"Selezione annullata. Trascina sulla schermata per disegnare un quadrato.",profile_avatar_crop_failed:"Impossibile creare l’anteprima. Prova un’altra area o ripeti la scansione.",profile_avatar_saved:"La foto è salvata nella tua scheda Giocatore.",profile_avatar_cloud_pending:"La foto è salvata su questo dispositivo; la sincronizzazione dell’account è in attesa.",profile_avatar_cloud_synced:"La foto è sincronizzata con il tuo account."},
+  de:{profile_avatar_instructions:"Ziehe auf dem Smartphone mit dem Finger ein Quadrat über das Foto; die Vorschau folgt der Bewegung.",profile_avatar_selecting:"Ziehe weiter, um das Foto auszurichten.",profile_avatar_select_first:"Wähle zuerst dein Foto im Bild aus.",profile_avatar_loading:"Screenshot wird geladen… Warte, bis er erscheint, und versuche es erneut.",profile_avatar_crop_ready:"Zuschnitt bereit. Tippe auf „Dieses Foto in WarBoost verwenden“.",profile_avatar_ready:"Foto ausgewählt. Tippe jetzt auf „Werte bestätigen“, um es zu speichern.",profile_avatar_signin_required:"Melde dich beim selben Konto an und starte den Profil-/HQ-Scan erneut.",profile_avatar_scan_stale:"Dieser Scan ist veraltet. Starte den Profil-/HQ-Scan erneut, bevor du ein Foto auswählst.",profile_avatar_selection_cancelled:"Auswahl abgebrochen. Ziehe ein Quadrat über den Screenshot.",profile_avatar_crop_failed:"Die Vorschau konnte nicht erstellt werden. Wähle einen anderen Bereich oder scanne erneut.",profile_avatar_saved:"Das Foto ist in deiner Spielerkarte gespeichert.",profile_avatar_cloud_pending:"Das Foto ist auf diesem Gerät gespeichert; die Kontosynchronisierung steht noch aus.",profile_avatar_cloud_synced:"Das Foto ist mit deinem Konto synchronisiert."},
+  pt:{profile_avatar_instructions:"No telemóvel, arrasta o dedo sobre a foto para desenhar um quadrado; a pré-visualização acompanha o gesto.",profile_avatar_selecting:"Continua a arrastar para enquadrar a foto.",profile_avatar_select_first:"Seleciona primeiro a tua foto na imagem.",profile_avatar_loading:"A carregar a captura… Aguarda que apareça e tenta novamente.",profile_avatar_crop_ready:"Recorte pronto. Toca em «Usar esta foto no WarBoost».",profile_avatar_ready:"Foto selecionada. Agora toca em «Confirmar valores» para a guardar.",profile_avatar_signin_required:"Inicia sessão na mesma conta e repete a análise Perfil/QG.",profile_avatar_scan_stale:"Esta análise está desatualizada. Repete a análise Perfil/QG antes de escolher uma foto.",profile_avatar_selection_cancelled:"Seleção cancelada. Arrasta sobre a captura para desenhar um quadrado.",profile_avatar_crop_failed:"Não foi possível criar a pré-visualização. Tenta outra área ou repete a análise.",profile_avatar_saved:"A foto está guardada no teu cartão Jogador.",profile_avatar_cloud_pending:"A foto está guardada neste dispositivo; a sincronização da conta está pendente.",profile_avatar_cloud_synced:"A foto está sincronizada com a tua conta."},
+  nl:{profile_avatar_instructions:"Sleep op je telefoon met je vinger over de foto om een vierkant te tekenen; het voorbeeld volgt je beweging.",profile_avatar_selecting:"Blijf slepen om de foto in beeld te zetten.",profile_avatar_select_first:"Selecteer eerst je foto op de afbeelding.",profile_avatar_loading:"Screenshot laden… Wacht tot deze verschijnt en probeer het opnieuw.",profile_avatar_crop_ready:"Uitsnede klaar. Tik op ‘Deze foto in WarBoost gebruiken’.",profile_avatar_ready:"Foto gekozen. Tik nu op ‘Waarden bevestigen’ om deze op te slaan.",profile_avatar_signin_required:"Meld je aan bij hetzelfde account en start de Profiel/HQ-scan opnieuw.",profile_avatar_scan_stale:"Deze scan is verouderd. Start de Profiel/HQ-scan opnieuw voordat je een foto kiest.",profile_avatar_selection_cancelled:"Selectie geannuleerd. Sleep over de screenshot om een vierkant te tekenen.",profile_avatar_crop_failed:"Het voorbeeld kon niet worden gemaakt. Kies een ander gebied of scan opnieuw.",profile_avatar_saved:"De foto is opgeslagen op je Spelerkaart.",profile_avatar_cloud_pending:"De foto is op dit apparaat opgeslagen; accountsynchronisatie wacht nog.",profile_avatar_cloud_synced:"De foto is gesynchroniseerd met je account."},
+  zh:{profile_avatar_instructions:"在手机上用手指拖过照片画出方框；预览会随拖动更新。",profile_avatar_selecting:"继续拖动以调整照片范围。",profile_avatar_select_first:"请先在图片上选择你的照片。",profile_avatar_loading:"正在加载截图…等待图片显示后再试。",profile_avatar_crop_ready:"裁剪完成。点击“在 WarBoost 中使用此照片”。",profile_avatar_ready:"照片已选。现在点击“确认数据”以保存。",profile_avatar_signin_required:"请登录同一账号并重新进行资料/HQ扫描。",profile_avatar_scan_stale:"此扫描已过期。请重新扫描资料/HQ后再选择照片。",profile_avatar_selection_cancelled:"已取消选择。请在截图上拖动绘制方框。",profile_avatar_crop_failed:"无法生成裁剪预览。请换个区域或重新扫描。",profile_avatar_saved:"照片已保存到你的玩家卡片。",profile_avatar_cloud_pending:"照片已保存在此设备；账号云同步仍在等待。",profile_avatar_cloud_synced:"照片已同步到你的账号。"},
+  ja:{profile_avatar_instructions:"スマートフォンでは写真の上を指でドラッグして四角を選択します。プレビューは動きに合わせて更新されます。",profile_avatar_selecting:"写真の位置を合わせるため、そのままドラッグしてください。",profile_avatar_select_first:"まず画像上で写真を選択してください。",profile_avatar_loading:"スクリーンショットを読み込み中…表示されるまで待ってから再試行してください。",profile_avatar_crop_ready:"切り抜きができました。「この写真をWarBoostで使う」を押してください。",profile_avatar_ready:"写真を選択しました。保存するには次に「値を確定」を押してください。",profile_avatar_signin_required:"同じアカウントに再ログインし、プロフィール/HQスキャンをやり直してください。",profile_avatar_scan_stale:"このスキャンは古くなっています。写真を選ぶ前にプロフィール/HQを再スキャンしてください。",profile_avatar_selection_cancelled:"選択をキャンセルしました。画面上をドラッグして四角を描いてください。",profile_avatar_crop_failed:"プレビューを作成できませんでした。別の範囲を選ぶか再スキャンしてください。",profile_avatar_saved:"写真をプレイヤーカードに保存しました。",profile_avatar_cloud_pending:"写真はこの端末に保存されました。アカウント同期は保留中です。",profile_avatar_cloud_synced:"写真はアカウントに同期されています。"},
+  ru:{profile_avatar_instructions:"На телефоне проведи пальцем по фото, чтобы выбрать квадрат; предпросмотр будет обновляться при движении.",profile_avatar_selecting:"Продолжай движение, чтобы кадрировать фото.",profile_avatar_select_first:"Сначала выбери фото на изображении.",profile_avatar_loading:"Загрузка снимка… Дождись его появления и повтори попытку.",profile_avatar_crop_ready:"Обрезка готова. Нажми «Использовать фото в WarBoost».",profile_avatar_ready:"Фото выбрано. Теперь нажми «Подтвердить значения», чтобы сохранить его.",profile_avatar_signin_required:"Войди в тот же аккаунт и повтори сканирование профиля/штаба.",profile_avatar_scan_stale:"Скан устарел. Повтори сканирование профиля/штаба перед выбором фото.",profile_avatar_selection_cancelled:"Выбор отменён. Проведи по снимку, чтобы нарисовать квадрат.",profile_avatar_crop_failed:"Не удалось создать предпросмотр. Выбери другую область или повтори сканирование.",profile_avatar_saved:"Фото сохранено в карточке игрока.",profile_avatar_cloud_pending:"Фото сохранено на этом устройстве; синхронизация аккаунта ожидается.",profile_avatar_cloud_synced:"Фото синхронизировано с аккаунтом."},
+  ar:{profile_avatar_instructions:"على الهاتف، اسحب إصبعك فوق الصورة لتحديد مربع؛ ستتبع المعاينة حركتك.",profile_avatar_selecting:"واصل السحب لضبط إطار الصورة.",profile_avatar_select_first:"حدّد صورتك على الصورة أولاً.",profile_avatar_loading:"جارٍ تحميل اللقطة… انتظر ظهورها ثم حاول مجدداً.",profile_avatar_crop_ready:"أصبح القص جاهزاً. اضغط «استخدم هذه الصورة في WarBoost».",profile_avatar_ready:"تم اختيار الصورة. اضغط الآن «تأكيد القيم» لحفظها.",profile_avatar_signin_required:"سجّل الدخول إلى الحساب نفسه وأعد مسح الملف الشخصي/المقر.",profile_avatar_scan_stale:"أصبحت هذه اللقطة قديمة. أعد مسح الملف الشخصي/المقر قبل اختيار الصورة.",profile_avatar_selection_cancelled:"تم إلغاء التحديد. اسحب على اللقطة لرسم مربع.",profile_avatar_crop_failed:"تعذّر إنشاء المعاينة. اختر منطقة أخرى أو أعد المسح.",profile_avatar_saved:"تم حفظ الصورة في بطاقة اللاعب.",profile_avatar_cloud_pending:"حُفظت الصورة على هذا الجهاز؛ مزامنة الحساب معلّقة.",profile_avatar_cloud_synced:"تمت مزامنة الصورة مع حسابك."},
+  pl:{profile_avatar_instructions:"Na telefonie przeciągnij palcem po zdjęciu, aby narysować kwadrat; podgląd będzie podążał za ruchem.",profile_avatar_selecting:"Przeciągaj dalej, aby ustawić kadr.",profile_avatar_select_first:"Najpierw wybierz swoje zdjęcie na obrazie.",profile_avatar_loading:"Wczytywanie zrzutu… Poczekaj, aż się pojawi, i spróbuj ponownie.",profile_avatar_crop_ready:"Przycięcie gotowe. Naciśnij „Użyj tego zdjęcia w WarBoost”.",profile_avatar_ready:"Zdjęcie wybrane. Naciśnij teraz „Potwierdź wartości”, aby je zapisać.",profile_avatar_signin_required:"Zaloguj się na to samo konto i ponownie zeskanuj Profil/Kwaterę.",profile_avatar_scan_stale:"Ten skan jest nieaktualny. Ponownie zeskanuj Profil/Kwaterę przed wyborem zdjęcia.",profile_avatar_selection_cancelled:"Wybór anulowany. Przeciągnij po zrzucie, aby narysować kwadrat.",profile_avatar_crop_failed:"Nie udało się utworzyć podglądu. Wybierz inny obszar lub zeskanuj ponownie.",profile_avatar_saved:"Zdjęcie zapisano na karcie Gracza.",profile_avatar_cloud_pending:"Zdjęcie zapisano na tym urządzeniu; synchronizacja konta oczekuje.",profile_avatar_cloud_synced:"Zdjęcie zsynchronizowano z kontem."},
+  tr:{profile_avatar_instructions:"Telefonda fotoğrafın üzerinde parmağını sürükleyerek kare seç; önizleme hareketini izler.",profile_avatar_selecting:"Fotoğrafı çerçevelemek için sürüklemeye devam et.",profile_avatar_select_first:"Önce görsel üzerinde fotoğrafını seç.",profile_avatar_loading:"Ekran görüntüsü yükleniyor… Görünmesini bekle ve yeniden dene.",profile_avatar_crop_ready:"Kırpma hazır. “Bu fotoğrafı WarBoost’ta kullan” düğmesine bas.",profile_avatar_ready:"Fotoğraf seçildi. Kaydetmek için şimdi “Değerleri onayla” düğmesine bas.",profile_avatar_signin_required:"Aynı hesaba giriş yap ve Profil/Karargâh taramasını yeniden başlat.",profile_avatar_scan_stale:"Bu tarama güncel değil. Fotoğrafı seçmeden önce Profil/Karargâhı yeniden tara.",profile_avatar_selection_cancelled:"Seçim iptal edildi. Kare çizmek için ekran görüntüsünde sürükle.",profile_avatar_crop_failed:"Önizleme oluşturulamadı. Başka bir alan dene veya yeniden tara.",profile_avatar_saved:"Fotoğraf Oyuncu kartına kaydedildi.",profile_avatar_cloud_pending:"Fotoğraf bu cihaza kaydedildi; hesap eşitlemesi beklemede.",profile_avatar_cloud_synced:"Fotoğraf hesabınla eşitlendi."},
+  ko:{profile_avatar_instructions:"휴대전화에서 사진 위를 손가락으로 끌어 사각형을 선택하세요. 미리보기가 움직임을 따라갑니다.",profile_avatar_selecting:"사진 구도를 맞추려면 계속 끌어주세요.",profile_avatar_select_first:"먼저 이미지에서 사진을 선택하세요.",profile_avatar_loading:"스크린샷을 불러오는 중… 표시될 때까지 기다린 뒤 다시 시도하세요.",profile_avatar_crop_ready:"자르기가 준비되었습니다. ‘WarBoost에서 이 사진 사용’을 누르세요.",profile_avatar_ready:"사진을 선택했습니다. 저장하려면 이제 ‘값 확인’을 누르세요.",profile_avatar_signin_required:"같은 계정으로 로그인한 뒤 프로필/HQ 스캔을 다시 실행하세요.",profile_avatar_scan_stale:"스캔이 오래되었습니다. 사진을 선택하기 전에 프로필/HQ를 다시 스캔하세요.",profile_avatar_selection_cancelled:"선택이 취소되었습니다. 스크린샷을 끌어 사각형을 그리세요.",profile_avatar_crop_failed:"미리보기를 만들 수 없습니다. 다른 영역을 선택하거나 다시 스캔하세요.",profile_avatar_saved:"사진이 플레이어 카드에 저장되었습니다.",profile_avatar_cloud_pending:"사진은 이 기기에 저장되었습니다. 계정 동기화가 대기 중입니다.",profile_avatar_cloud_synced:"사진이 계정과 동기화되었습니다."},
+  vi:{profile_avatar_instructions:"Trên điện thoại, kéo ngón tay qua ảnh để chọn hình vuông; phần xem trước sẽ theo chuyển động.",profile_avatar_selecting:"Tiếp tục kéo để căn khung ảnh.",profile_avatar_select_first:"Trước tiên hãy chọn ảnh của bạn trên hình.",profile_avatar_loading:"Đang tải ảnh chụp… Hãy đợi ảnh xuất hiện rồi thử lại.",profile_avatar_crop_ready:"Đã sẵn sàng cắt ảnh. Nhấn “Dùng ảnh này trong WarBoost”.",profile_avatar_ready:"Đã chọn ảnh. Bây giờ nhấn “Xác nhận giá trị” để lưu.",profile_avatar_signin_required:"Đăng nhập lại cùng tài khoản và quét Hồ sơ/Trụ sở lần nữa.",profile_avatar_scan_stale:"Bản quét đã cũ. Hãy quét Hồ sơ/Trụ sở lại trước khi chọn ảnh.",profile_avatar_selection_cancelled:"Đã hủy lựa chọn. Kéo trên ảnh chụp để vẽ hình vuông.",profile_avatar_crop_failed:"Không thể tạo ảnh xem trước. Hãy chọn vùng khác hoặc quét lại.",profile_avatar_saved:"Ảnh đã lưu vào thẻ Người chơi.",profile_avatar_cloud_pending:"Ảnh đã lưu trên thiết bị này; đồng bộ tài khoản đang chờ.",profile_avatar_cloud_synced:"Ảnh đã đồng bộ với tài khoản."},
+  th:{profile_avatar_instructions:"บนโทรศัพท์ ให้ลากนิ้วบนรูปเพื่อเลือกกรอบสี่เหลี่ยม ภาพตัวอย่างจะเคลื่อนไหวตามนิ้ว",profile_avatar_selecting:"ลากต่อเพื่อจัดกรอบรูป",profile_avatar_select_first:"เลือกภาพของคุณบนรูปก่อน",profile_avatar_loading:"กำลังโหลดภาพหน้าจอ… รอให้แสดงแล้วลองอีกครั้ง",profile_avatar_crop_ready:"พร้อมครอบตัดแล้ว แตะ “ใช้รูปนี้ใน WarBoost”",profile_avatar_ready:"เลือกรูปแล้ว แตะ “ยืนยันค่า” เพื่อบันทึก",profile_avatar_signin_required:"เข้าสู่ระบบบัญชีเดิมและสแกนโปรไฟล์/สำนักงานใหญ่ใหม่",profile_avatar_scan_stale:"การสแกนนี้เก่าแล้ว โปรดสแกนโปรไฟล์/สำนักงานใหญ่ก่อนเลือกรูป",profile_avatar_selection_cancelled:"ยกเลิกการเลือกแล้ว ลากบนภาพหน้าจอเพื่อวาดกรอบสี่เหลี่ยม",profile_avatar_crop_failed:"สร้างภาพตัวอย่างไม่ได้ โปรดลองเลือกบริเวณอื่นหรือสแกนใหม่",profile_avatar_saved:"บันทึกรูปไว้ในการ์ดผู้เล่นแล้ว",profile_avatar_cloud_pending:"บันทึกรูปในอุปกรณ์นี้แล้ว กำลังรอซิงค์บัญชี",profile_avatar_cloud_synced:"ซิงค์รูปกับบัญชีแล้ว"},
+  id:{profile_avatar_instructions:"Di ponsel, seret jari pada foto untuk membuat kotak; pratinjau mengikuti gerakan.",profile_avatar_selecting:"Terus seret untuk membingkai foto.",profile_avatar_select_first:"Pilih fotomu pada gambar terlebih dahulu.",profile_avatar_loading:"Memuat tangkapan layar… Tunggu hingga muncul lalu coba lagi.",profile_avatar_crop_ready:"Potongan siap. Tekan “Gunakan foto ini di WarBoost”.",profile_avatar_ready:"Foto dipilih. Sekarang tekan “Konfirmasi nilai” untuk menyimpannya.",profile_avatar_signin_required:"Masuk kembali ke akun yang sama dan pindai Profil/Markas lagi.",profile_avatar_scan_stale:"Pindai ini sudah lama. Pindai ulang Profil/Markas sebelum memilih foto.",profile_avatar_selection_cancelled:"Pilihan dibatalkan. Seret pada tangkapan layar untuk membuat kotak.",profile_avatar_crop_failed:"Pratinjau tidak dapat dibuat. Coba area lain atau pindai ulang.",profile_avatar_saved:"Foto tersimpan di kartu Pemain.",profile_avatar_cloud_pending:"Foto tersimpan di perangkat ini; sinkronisasi akun masih menunggu.",profile_avatar_cloud_synced:"Foto sudah disinkronkan ke akun."},
+  uk:{profile_avatar_instructions:"На телефоні проведи пальцем по фото, щоб намалювати квадрат; попередній перегляд рухатиметься за пальцем.",profile_avatar_selecting:"Продовжуй перетягування, щоб вирівняти фото.",profile_avatar_select_first:"Спочатку вибери своє фото на зображенні.",profile_avatar_loading:"Завантаження знімка… Дочекайся його появи й повтори спробу.",profile_avatar_crop_ready:"Обрізання готове. Натисни «Використати це фото у WarBoost».",profile_avatar_ready:"Фото вибрано. Тепер натисни «Підтвердити значення», щоб зберегти його.",profile_avatar_signin_required:"Увійди в той самий обліковий запис і повтори сканування профілю/штабу.",profile_avatar_scan_stale:"Це сканування застаріло. Повтори сканування профілю/штабу перед вибором фото.",profile_avatar_selection_cancelled:"Вибір скасовано. Перетягни на знімку, щоб намалювати квадрат.",profile_avatar_crop_failed:"Не вдалося створити попередній перегляд. Вибери іншу ділянку або скануй знову.",profile_avatar_saved:"Фото збережено в картці гравця.",profile_avatar_cloud_pending:"Фото збережено на цьому пристрої; синхронізація облікового запису очікує.",profile_avatar_cloud_synced:"Фото синхронізовано з обліковим записом."},
+  ro:{profile_avatar_instructions:"Pe telefon, glisează cu degetul peste fotografie pentru a desena un pătrat; previzualizarea urmărește mișcarea.",profile_avatar_selecting:"Continuă să glisezi pentru a încadra fotografia.",profile_avatar_select_first:"Selectează mai întâi fotografia ta din imagine.",profile_avatar_loading:"Se încarcă captura… Așteaptă să apară și încearcă din nou.",profile_avatar_crop_ready:"Decuparea este gata. Apasă „Folosește această fotografie în WarBoost”.",profile_avatar_ready:"Fotografia a fost selectată. Apasă acum „Confirmă valorile” pentru a o salva.",profile_avatar_signin_required:"Conectează-te la același cont și scanează din nou Profilul/QG-ul.",profile_avatar_scan_stale:"Această scanare este expirată. Scanează din nou Profilul/QG-ul înainte de a alege fotografia.",profile_avatar_selection_cancelled:"Selecție anulată. Glisează peste captură pentru a desena un pătrat.",profile_avatar_crop_failed:"Previzualizarea nu a putut fi creată. Încearcă altă zonă sau scanează din nou.",profile_avatar_saved:"Fotografia este salvată în cardul Jucător.",profile_avatar_cloud_pending:"Fotografia este salvată pe acest dispozitiv; sincronizarea contului este în așteptare.",profile_avatar_cloud_synced:"Fotografia este sincronizată cu contul."},
+  el:{profile_avatar_instructions:"Στο κινητό, σύρε το δάχτυλό σου πάνω στη φωτογραφία για να σχεδιάσεις ένα τετράγωνο· η προεπισκόπηση ακολουθεί την κίνηση.",profile_avatar_selecting:"Συνέχισε να σύρεις για να καδράρεις τη φωτογραφία.",profile_avatar_select_first:"Επίλεξε πρώτα τη φωτογραφία σου στην εικόνα.",profile_avatar_loading:"Φόρτωση στιγμιότυπου… Περίμενε να εμφανιστεί και δοκίμασε ξανά.",profile_avatar_crop_ready:"Η περικοπή είναι έτοιμη. Πάτησε «Χρήση αυτής της φωτογραφίας στο WarBoost».",profile_avatar_ready:"Η φωτογραφία επιλέχθηκε. Πάτησε τώρα «Επιβεβαίωση τιμών» για αποθήκευση.",profile_avatar_signin_required:"Συνδέσου στον ίδιο λογαριασμό και επανάλαβε τη σάρωση Προφίλ/Αρχηγείου.",profile_avatar_scan_stale:"Αυτή η σάρωση είναι παλιά. Επανάλαβε τη σάρωση Προφίλ/Αρχηγείου πριν επιλέξεις φωτογραφία.",profile_avatar_selection_cancelled:"Η επιλογή ακυρώθηκε. Σύρε στο στιγμιότυπο για να σχεδιάσεις τετράγωνο.",profile_avatar_crop_failed:"Δεν δημιουργήθηκε η προεπισκόπηση. Δοκίμασε άλλη περιοχή ή σάρωσε ξανά.",profile_avatar_saved:"Η φωτογραφία αποθηκεύτηκε στην κάρτα Παίκτη.",profile_avatar_cloud_pending:"Η φωτογραφία αποθηκεύτηκε σε αυτήν τη συσκευή· ο συγχρονισμός λογαριασμού εκκρεμεί.",profile_avatar_cloud_synced:"Η φωτογραφία συγχρονίστηκε με τον λογαριασμό σου."},
+  cs:{profile_avatar_instructions:"Na telefonu přetáhni prstem přes fotku a nakresli čtverec; náhled sleduje tvůj pohyb.",profile_avatar_selecting:"Pokračuj v tažení a zarámuj fotku.",profile_avatar_select_first:"Nejprve vyber svou fotku na obrázku.",profile_avatar_loading:"Načítání snímku… Počkej, až se zobrazí, a zkus to znovu.",profile_avatar_crop_ready:"Ořez je připraven. Klepni na „Použít tuto fotku ve WarBoost“.",profile_avatar_ready:"Fotka je vybrána. Ulož ji klepnutím na „Potvrdit hodnoty“.",profile_avatar_signin_required:"Přihlas se ke stejnému účtu a znovu naskenuj Profil/HQ.",profile_avatar_scan_stale:"Tento sken je zastaralý. Před výběrem fotky znovu naskenuj Profil/HQ.",profile_avatar_selection_cancelled:"Výběr zrušen. Tažením po snímku nakresli čtverec.",profile_avatar_crop_failed:"Náhled se nepodařilo vytvořit. Zkus jinou oblast nebo skenuj znovu.",profile_avatar_saved:"Fotka je uložena na kartě Hráče.",profile_avatar_cloud_pending:"Fotka je uložena v tomto zařízení; synchronizace účtu čeká.",profile_avatar_cloud_synced:"Fotka je synchronizována s tvým účtem."},
+  sv:{profile_avatar_instructions:"Dra med fingret över fotot på mobilen för att rita en kvadrat; förhandsvisningen följer rörelsen.",profile_avatar_selecting:"Fortsätt dra för att rama in fotot.",profile_avatar_select_first:"Välj först ditt foto i bilden.",profile_avatar_loading:"Läser in skärmbilden… Vänta tills den visas och försök igen.",profile_avatar_crop_ready:"Beskärningen är klar. Tryck på ”Använd det här fotot i WarBoost”.",profile_avatar_ready:"Fotot är valt. Tryck nu på ”Bekräfta värden” för att spara det.",profile_avatar_signin_required:"Logga in på samma konto och skanna Profil/HQ igen.",profile_avatar_scan_stale:"Den här skanningen är inaktuell. Skanna Profil/HQ igen innan du väljer ett foto.",profile_avatar_selection_cancelled:"Markeringen avbröts. Dra över skärmbilden för att rita en kvadrat.",profile_avatar_crop_failed:"Förhandsvisningen kunde inte skapas. Välj ett annat område eller skanna igen.",profile_avatar_saved:"Fotot är sparat på ditt spelarkort.",profile_avatar_cloud_pending:"Fotot är sparat på den här enheten; kontosynkronisering väntar.",profile_avatar_cloud_synced:"Fotot är synkroniserat med ditt konto."}
+};
+for(const [code,labels] of Object.entries(PROFILE_AVATAR_INTERACTION_LABELS))Object.assign(packs[code],labels);
+Object.assign(EN,PROFILE_AVATAR_INTERACTION_LABELS["en-GB"]);
+Object.assign(EN_GB,PROFILE_AVATAR_INTERACTION_LABELS["en-GB"]);
+Object.assign(EN_US,PROFILE_AVATAR_INTERACTION_LABELS["en-GB"]);
+const PROFILE_AVATAR_ACTION_LABELS={
+  "en-GB":{profile_avatar_removal_synced:"Your profile photo was removed and synced to this account.",profile_avatar_removal_pending:"The photo was removed on this device. Cloud removal is still pending."},
+  fr:{profile_avatar_removal_synced:"Ta photo a été retirée et la suppression a été synchronisée sur ce compte.",profile_avatar_removal_pending:"La photo a été retirée de cet appareil. La synchronisation cloud reste en attente."},
+  es:{profile_avatar_removal_synced:"La foto se quitó y se sincronizó en esta cuenta.",profile_avatar_removal_pending:"La foto se quitó de este dispositivo. La sincronización en la nube está pendiente."},
+  it:{profile_avatar_removal_synced:"La foto è stata rimossa e sincronizzata con questo account.",profile_avatar_removal_pending:"La foto è stata rimossa da questo dispositivo. La sincronizzazione cloud è in attesa."},
+  de:{profile_avatar_removal_synced:"Dein Profilbild wurde entfernt und mit diesem Konto synchronisiert.",profile_avatar_removal_pending:"Das Foto wurde auf diesem Gerät entfernt. Die Cloud-Synchronisierung steht noch aus."},
+  pt:{profile_avatar_removal_synced:"A foto foi removida e sincronizada com esta conta.",profile_avatar_removal_pending:"A foto foi removida deste dispositivo. A sincronização na nuvem está pendente."},
+  nl:{profile_avatar_removal_synced:"Je profielfoto is verwijderd en met dit account gesynchroniseerd.",profile_avatar_removal_pending:"De foto is van dit apparaat verwijderd. Cloudsynchronisatie is nog niet voltooid."},
+  zh:{profile_avatar_removal_synced:"个人资料照片已移除并同步到此账号。",profile_avatar_removal_pending:"照片已从此设备移除，云端同步仍在等待。"},
+  ja:{profile_avatar_removal_synced:"プロフィール写真を削除し、このアカウントに同期しました。",profile_avatar_removal_pending:"この端末から写真を削除しました。クラウド同期は保留中です。"},
+  ru:{profile_avatar_removal_synced:"Фото профиля удалено и синхронизировано с этим аккаунтом.",profile_avatar_removal_pending:"Фото удалено с этого устройства. Синхронизация с облаком ожидается."},
+  ar:{profile_avatar_removal_synced:"تمت إزالة صورة الملف الشخصي ومزامنتها مع هذا الحساب.",profile_avatar_removal_pending:"أُزيلت الصورة من هذا الجهاز. مزامنة السحابة ما زالت معلّقة."},
+  pl:{profile_avatar_removal_synced:"Zdjęcie profilowe usunięto i zsynchronizowano z tym kontem.",profile_avatar_removal_pending:"Zdjęcie usunięto z tego urządzenia. Synchronizacja z chmurą oczekuje."},
+  tr:{profile_avatar_removal_synced:"Profil fotoğrafın kaldırıldı ve bu hesapla eşitlendi.",profile_avatar_removal_pending:"Fotoğraf bu cihazdan kaldırıldı. Bulut eşitlemesi beklemede."},
+  ko:{profile_avatar_removal_synced:"프로필 사진이 삭제되어 이 계정과 동기화되었습니다.",profile_avatar_removal_pending:"이 기기에서 사진을 삭제했습니다. 클라우드 동기화가 대기 중입니다."},
+  vi:{profile_avatar_removal_synced:"Ảnh hồ sơ đã được xóa và đồng bộ với tài khoản này.",profile_avatar_removal_pending:"Ảnh đã bị xóa khỏi thiết bị này. Đồng bộ đám mây vẫn đang chờ."},
+  th:{profile_avatar_removal_synced:"ลบรูปโปรไฟล์และซิงค์กับบัญชีนี้แล้ว",profile_avatar_removal_pending:"ลบรูปออกจากอุปกรณ์นี้แล้ว การซิงค์คลาวด์ยังรอดำเนินการ"},
+  id:{profile_avatar_removal_synced:"Foto profil dihapus dan disinkronkan ke akun ini.",profile_avatar_removal_pending:"Foto dihapus dari perangkat ini. Sinkronisasi cloud masih tertunda."},
+  uk:{profile_avatar_removal_synced:"Фото профілю видалено й синхронізовано з цим обліковим записом.",profile_avatar_removal_pending:"Фото видалено з цього пристрою. Синхронізація з хмарою очікується."},
+  ro:{profile_avatar_removal_synced:"Fotografia de profil a fost eliminată și sincronizată cu acest cont.",profile_avatar_removal_pending:"Fotografia a fost eliminată de pe acest dispozitiv. Sincronizarea în cloud este în așteptare."},
+  el:{profile_avatar_removal_synced:"Η φωτογραφία προφίλ αφαιρέθηκε και συγχρονίστηκε με αυτόν τον λογαριασμό.",profile_avatar_removal_pending:"Η φωτογραφία αφαιρέθηκε από αυτήν τη συσκευή. Ο συγχρονισμός στο cloud εκκρεμεί."},
+  cs:{profile_avatar_removal_synced:"Profilová fotka byla odstraněna a synchronizována s tímto účtem.",profile_avatar_removal_pending:"Fotka byla z tohoto zařízení odstraněna. Synchronizace s cloudem čeká."},
+  sv:{profile_avatar_removal_synced:"Profilbilden togs bort och synkroniserades med det här kontot.",profile_avatar_removal_pending:"Bilden togs bort från den här enheten. Synkronisering till molnet väntar."}
+};
+for(const [code,labels] of Object.entries(PROFILE_AVATAR_ACTION_LABELS))Object.assign(packs[code],labels);
+Object.assign(EN,PROFILE_AVATAR_ACTION_LABELS["en-GB"]);
+Object.assign(EN_GB,PROFILE_AVATAR_ACTION_LABELS["en-GB"]);
+Object.assign(EN_US,PROFILE_AVATAR_ACTION_LABELS["en-GB"]);
+
 
 // ===== V2.5.14 · Privacy + inter-season + Sunday-prep UI reliability =====
 const V2513_UI_LABELS={
@@ -882,7 +1092,7 @@ Object.assign(CS,{clear_capture:"Odstranit snímek z tohoto zařízení",privacy
 Object.assign(SV,{clear_capture:"Ta bort skärmbilden från den här enheten",privacy_scan:"Skärmbilden sparas tillfälligt på den här enheten så att du slipper välja den igen. Råbilden sparas aldrig i din WarBoost Cloud-profil och upphör automatiskt."});
 Object.assign(EN,{profile_alliance_separation_note:"Updating your personal profile does not automatically change the shared alliance roster. Only R4/R5 managers can update that roster."});
 Object.assign(FR,{profile_alliance_separation_note:"Mettre à jour ce profil personnel ne modifie pas automatiquement la puissance du roster partagé de l’alliance. Seuls les responsables R4/R5 peuvent mettre à jour ce roster."});
-export function translator(lang){const pack=packs[lang]||EN;return (key,vars={})=>{let text=COMPLETED_LOCALES[lang]?.[key]??BETA_INVITATION_COPY[lang]?.[key]??pack[key]??BETA_INVITATION_COPY["en-GB"][key]??EN[key]??key;for(const [k,v] of Object.entries(vars))text=text.replaceAll(`{${k}}`,String(v));return text}}
+export function translator(lang){const code=canonicalLanguage(lang)||"en-GB";return (key,vars={})=>{const entry=translationEntry(code,key);let text=entry.status==="localized"?entry.text:ADVICE_POLICY_COPY[code].unavailable;for(const [k,v] of Object.entries(vars))text=text.replaceAll(`{${k}}`,String(v));return text}}
 
 // ===== V2.5.5 · Audit completion: persistence, 7-day plan, R5/R4, voice =====
 Object.assign(EN,{tagline:"V2.5.11 · Season lifecycle · protected data",seven_day_plan:"7-day Player plan",plan7_hold:"Hold",plan7_spend:"Use now",plan7_scan:"Refresh data",plan7_focus:"Focus",voice_settings:"WarBoost voice",voice_grade_note:"Greeting on first Player / Alliance opening, adapted to your rank",voice_choice:"Voice",test_voice:"Test voice",voice_on:"Voice on",voice_off:"Voice off",import_roster:"Import members",import_roster_help:"Paste CSV/Excel rows: name, rank, HQ, power. Existing cloud members are never deleted.",import_done:"members imported",import_error:"No valid member row found.",immediate_actions:"Immediate actions",plan_b:"Plan B",manager_only:"This feature is reserved for players who declare R5/R4 in Last War.",ds_selection_requires_verified_access:"Player selection is locked until your verified cloud R4/R5 access is synchronized.",ds_selection_syncing:"Synchronizing your verified cloud R4/R5 access…",rank_manager_current_r5:"Current R5",rank_manager_sync_verified:"Cloud R4/R5 access is verified.",rank_manager_syncing:"Verifying and synchronizing your cloud role…",rank_manager_sync_help:"Your verified canonical R4/R5 role can be synchronized for this account only.",rank_manager_sync_login_required:"Sign in to verify your cloud R4/R5 role.",rank_manager_sync_identity_required:"Resynchronization is disabled: one unique canonical identity linked to this account is required.",rank_manager_sync_identity_ambiguous:"Resynchronization is disabled: the canonical roster identity is ambiguous.",rank_manager_resync_saved:"Cloud role synchronized: {role} ({mode}).",rank_manager_roster_diagnostic_loading:"Roster source diagnostic: checking the canonical roster…",rank_manager_roster_diagnostic_canonical:"Roster source: canonical cloud roster ({count} rows).",rank_manager_roster_diagnostic_cloud_members:"Roster source: cloud membership rows ({count} rows); no canonical roster snapshot.",rank_manager_roster_diagnostic_legacy:"Roster source: legacy local roster capped at {count} rows during import; no automatic deletion was performed.",rank_manager_roster_diagnostic_unknown:"Roster source: not yet determined ({count} local active rows).",rank_manager_roster_diagnostic_unavailable:"Roster source diagnostic unavailable; no roster data was changed.",cloud_schema_missing:"WarBoost Cloud tables are missing. Local data is protected; run the supplied Supabase migration before cloud sync.",shop_buy:"Buy",shop_consider:"Consider",shop_skip:"Skip",data_recovered:"Saved WarBoost data recovered."});
@@ -1938,6 +2148,34 @@ const DS_REGISTRATION_GUARD={
 EN.ds_registration_guard=DS_REGISTRATION_GUARD.en;EN_GB.ds_registration_guard=DS_REGISTRATION_GUARD.en;EN_US.ds_registration_guard=DS_REGISTRATION_GUARD.en;
 for(const [code,text] of Object.entries(DS_REGISTRATION_GUARD)){if(code!=="en"&&packs[code])packs[code].ds_registration_guard=text}
 
+/* Desert Storm — one primary objective per group and phase; follow-ups are sequential and conditional */
+const DS_SINGLE_OBJECTIVE_COPY={
+  en:{ds_followup:"Then, only once {primary} is captured and garrisoned: {target} (if still free).",ds_uncovered:"Not covered (not enough groups): {targets}."},
+  fr:{ds_followup:"Ensuite, seulement quand {primary} est pris et garni : {target} (s’il est encore libre).",ds_uncovered:"Non couvert (pas assez de groupes) : {targets}."},
+  es:{ds_followup:"Después, solo cuando {primary} esté capturado y guarnecido: {target} (si sigue libre).",ds_uncovered:"Sin cubrir (faltan grupos): {targets}."},
+  it:{ds_followup:"Poi, solo quando {primary} è conquistato e presidiato: {target} (se ancora libero).",ds_uncovered:"Non coperto (gruppi insufficienti): {targets}."},
+  de:{ds_followup:"Danach, erst wenn {primary} erobert und besetzt ist: {target} (falls noch frei).",ds_uncovered:"Nicht abgedeckt (zu wenige Gruppen): {targets}."},
+  pt:{ds_followup:"Depois, só quando {primary} estiver capturado e guarnecido: {target} (se ainda estiver livre).",ds_uncovered:"Não coberto (grupos insuficientes): {targets}."},
+  nl:{ds_followup:"Daarna, pas als {primary} veroverd en bezet is: {target} (als het nog vrij is).",ds_uncovered:"Niet gedekt (te weinig groepen): {targets}."},
+  zh:{ds_followup:"随后，仅在{primary}已占领并留有驻军后：{target}（若仍空闲）。",ds_uncovered:"未覆盖（小组不足）：{targets}。"},
+  ja:{ds_followup:"次に、{primary}を占領し駐留を残した後のみ：{target}（まだ空いている場合）。",ds_uncovered:"未担当（グループ不足）：{targets}。"},
+  ru:{ds_followup:"Затем, только когда {primary} захвачен и занят гарнизоном: {target} (если ещё свободен).",ds_uncovered:"Не покрыто (мало групп): {targets}."},
+  ar:{ds_followup:"بعد ذلك، فقط عندما يتم الاستيلاء على {primary} وتحصينه بحامية: {target} (إذا بقي متاحًا).",ds_uncovered:"غير مغطى (عدد المجموعات غير كافٍ): {targets}."},
+  pl:{ds_followup:"Potem, dopiero gdy {primary} jest zajęty i obsadzony: {target} (jeśli nadal wolny).",ds_uncovered:"Nieobsadzone (za mało grup): {targets}."},
+  tr:{ds_followup:"Ardından, yalnızca {primary} ele geçirilip garnizon bırakıldığında: {target} (hâlâ boşsa).",ds_uncovered:"Kapsanmadı (grup yetersiz): {targets}."},
+  ko:{ds_followup:"그다음, {primary} 점령 후 주둔을 남긴 경우에만: {target} (아직 비어 있으면).",ds_uncovered:"미배정 (그룹 부족): {targets}."},
+  vi:{ds_followup:"Sau đó, chỉ khi {primary} đã chiếm và có đồn trú: {target} (nếu còn trống).",ds_uncovered:"Chưa phân công (thiếu nhóm): {targets}."},
+  th:{ds_followup:"จากนั้น เฉพาะเมื่อยึด {primary} และวางกำลังรักษาการณ์แล้ว: {target} (หากยังว่าง)",ds_uncovered:"ยังไม่มีผู้รับผิดชอบ (กลุ่มไม่พอ): {targets}"},
+  id:{ds_followup:"Lalu, hanya setelah {primary} direbut dan dijaga garnisun: {target} (jika masih kosong).",ds_uncovered:"Tidak tercakup (grup kurang): {targets}."},
+  uk:{ds_followup:"Потім, лише коли {primary} захоплено й зайнято гарнізоном: {target} (якщо ще вільний).",ds_uncovered:"Не покрито (замало груп): {targets}."},
+  ro:{ds_followup:"Apoi, doar după ce {primary} este cucerit și are garnizoană: {target} (dacă este încă liber).",ds_uncovered:"Neacoperit (grupuri insuficiente): {targets}."},
+  el:{ds_followup:"Μετά, μόνο όταν το {primary} έχει καταληφθεί και έχει φρουρά: {target} (αν είναι ακόμη ελεύθερο).",ds_uncovered:"Χωρίς κάλυψη (λίγες ομάδες): {targets}."},
+  cs:{ds_followup:"Potom, až když je {primary} dobyto a obsazeno posádkou: {target} (pokud je stále volné).",ds_uncovered:"Nepokryto (málo skupin): {targets}."},
+  sv:{ds_followup:"Sedan, först när {primary} är intagen och bemannad: {target} (om den fortfarande är ledig).",ds_uncovered:"Ej täckt (för få grupper): {targets}."}
+};
+Object.assign(EN,DS_SINGLE_OBJECTIVE_COPY.en);Object.assign(EN_GB,DS_SINGLE_OBJECTIVE_COPY.en);Object.assign(EN_US,DS_SINGLE_OBJECTIVE_COPY.en);
+for(const [code,copy] of Object.entries(DS_SINGLE_OBJECTIVE_COPY)){if(code!=="en"&&packs[code])Object.assign(packs[code],copy)}
+
 // ===== HF8.6 / HF8.6.1 · Roster Scan + Progression + Combat-power planning =====
 const V2528_HF8_6={
   en:{
@@ -2322,7 +2560,7 @@ const QG35_FR={
   qg35_mastery_untyped:"Une valeur de maîtrise est enregistrée ({value}%), mais elle n’est reliée à aucun type de troupes.",
   qg35_next_technology:"Recherche suivante enregistrée",qg35_next_tech_unknown:"Aucune recherche suivante précise n’est enregistrée; scanne le Centre Technologie avant de choisir un nœud.",
   qg35_source_label:"Source",qg35_tech_type_mastery_pct:"Maîtrise du type",qg35_tech_hero_tech_pct:"Technologie des héros",
-  qg35_tech_siege_to_seize_pct:"Siège à conquête",qg35_tech_defensive_fortification_pct:"Fortification défensive",
+  qg35_tech_siege_to_seize_pct:"Siège et conquête",qg35_tech_defensive_fortification_pct:"Fortification défensive",
   qg35_tech_tactical_weapon_pct:"Arme tactique",
   qg35_next_hero_tier_unknown:"Aucun palier ou effet enregistré ne permet d’identifier le prochain palier d’un héros ou d’une arme exclusive.",
   qg35_drone_level_label:"Niveau du Drone",qg35_drone_power_label:"Puissance du Drone",
@@ -2975,20 +3213,205 @@ for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?{
   scan_review_portrait_diagnostic:"Portrait diagnostic"
 });
 
+const UPGRADE_PLAN_COPY={
+  en:{
+    upgrade_plan_open:"Open plan",upgrade_plan_close:"Close plan",
+    upgrade_plan_buy_title:"What to buy in Last War?",
+    upgrade_plan_free_first:"Free / rewards: use your saved materials first and check event rewards for the resource below; no current reward is assumed.",
+    upgrade_plan_game_currency:"In-game currencies · candidate sources, not live offers",
+    upgrade_plan_look_in:"Look for / verify in: {stores}.",
+    upgrade_plan_where_unknown:"Where to obtain it is unconfirmed. Keep your currency; do not spend.",
+    upgrade_plan_purchase_purpose:"For this priority: {action}. Check the exact cost and remaining materials in game.",
+    upgrade_plan_discovery_only:"Reference guidance only, not confirmed stock or prices. Verify the offer, quantity, currency and cost in game before spending. No purchase is authorized here.",
+    upgrade_plan_discovery_blocked:"Historical, conflicting or unconfirmed data: discovery only. Confirm the squad and the relevant field before spending; do not buy from this plan.",
+    upgrade_plan_paid_optional:"Optional real-money packs: none recommended without a current verified offer, price, contents and benefit. Paying is never required.",
+    upgrade_plan_honor_tradeoff:"Honor: compare these uses with your next confirmed gear-blueprint milestone before spending. Keep diamonds for your VIP goal, shields and mobility; no emergency purchase is assumed.",
+    upgrade_plan_rank_reason:"The order preserves the diagnostic’s ranking of targeted upgrades, not a ranking by branch percentage. A known next milestone is useful; without confirmed costs and gains, it is not proof of better value or an instruction to buy.",
+    upgrade_plan_store_campaign:"Campaign Store",upgrade_plan_store_alliance:"Alliance Store",
+    upgrade_plan_store_honor:"Honor Store",upgrade_plan_store_vip:"VIP Store",
+    upgrade_plan_resource_exclusive_weapon_shards:"Universal exclusive-weapon shards · upgrades for an already unlocked weapon only",
+    upgrade_plan_resource_gear_materials:"Gear enhancement materials · check the exact stone, ceramic or blueprint required by the next tier",
+    upgrade_plan_resource_drone_components:"Drone component chests · not drone parts or skill chips",
+    upgrade_plan_resource_drone_parts:"Drone parts · not components or skill chips",
+    upgrade_plan_resource_drone_chips:"Drone skill-chip chests / chip materials · check grade and compatibility",
+    upgrade_plan_resource_hero_shards:"Universal UR hero shards · only for a confirmed UR hero",
+    upgrade_plan_resource_hero_xp:"Hero EXP chests",
+    upgrade_plan_resource_armament_core:"Armament cores",
+    upgrade_plan_resource_armament_research:"Armament research materials",
+    upgrade_plan_resource_armament:"Armament cores / materials · confirm the exact need",
+    upgrade_plan_select_squad:"Squad to improve",upgrade_plan_analyze:"Analyze selected squad with PRO",upgrade_plan_title:"My upgrade plan",
+    upgrade_plan_squad_1:"Squad 1",upgrade_plan_squad_2:"Squad 2",upgrade_plan_squad_3:"Squad 3",upgrade_plan_squad_4:"Squad 4",
+    upgrade_plan_local_note:"Plans are saved on this device only and are not synchronized between devices.",
+    upgrade_plan_saved_current:"Latest saved plan",upgrade_plan_saved_history:"Historical plan · review before spending",
+    upgrade_plan_saved_at:"{squad} · analyzed {date}",upgrade_plan_hero:"Hero: {hero}",upgrade_plan_next:"Next milestone",
+    upgrade_plan_shops:"In-game resources to check",upgrade_plan_shop_unknown:"No currently verified store listing for this action; keep your resources and check in game.",
+    upgrade_plan_purchase_blocked:"Historical or unconfirmed data: purchase suggestions are hidden. Confirm the relevant data before spending.",
+    upgrade_plan_technology:"Technology for this squad",upgrade_plan_technology_unknown:"No relevant confirmed technology branch; confirm the squad type and branch before investing.",
+    upgrade_plan_tech_max:"Maxed",
+    upgrade_plan_squad_type:"Composition: {type}",upgrade_plan_reminder:"{squad} · last confirmed scan {days} days ago ({date}). Your saved plan remains available.",
+    upgrade_plan_scan_now:"Scan this squad",upgrade_plan_later:"Remind me in 3 days",
+    upgrade_plan_composition_changed:"The confirmed composition changed.",upgrade_plan_conflict:"An active composition conflict affects {squad}.",
+    upgrade_plan_conflict_details_unknown:"Review the names and positions before using this plan.",
+    upgrade_plan_duplicate_heroes:"Duplicate heroes",upgrade_plan_composition_stale:"The confirmed squad data is old.",
+    upgrade_plan_data_stale:"One or more priority fields are old or unknown.",upgrade_plan_details:"Details",upgrade_plan_verified:"Verified level: {current}",upgrade_plan_item_stale:"Old data (scan {date}): rescan {squad} before spending.",upgrade_plan_item_unknown:"Scan date unknown: rescan {squad} before spending.",upgrade_plan_recalculate:"Relevant account data changed since this plan was saved.",
+    upgrade_plan_no_purchase:"Treat this plan as historical; do not buy from it.",upgrade_plan_needs_review:"Composition review required",
+    upgrade_plan_no_saved:"No saved plan for this squad yet. Run its PRO analysis after confirming the five heroes.",
+    upgrade_plan_first_scan:"First squad scan required · {squad}",upgrade_plan_detected:"{count}/5 hero identities currently visible in the saved squad.",
+    upgrade_plan_analysis_mismatch:"The response did not match the selected squad. No plan was saved."
+  },
+  fr:{
+    upgrade_plan_open:"Ouvrir le plan",upgrade_plan_close:"Fermer le plan",
+    upgrade_plan_buy_title:"Quoi acheter dans Last War ?",
+    upgrade_plan_free_first:"Gratuit / récompenses : utilise d’abord tes matériaux enregistrés et cherche la ressource ci-dessous dans les récompenses d’événement ; aucune récompense actuelle n’est supposée.",
+    upgrade_plan_game_currency:"Monnaies du jeu · sources candidates, pas des offres en direct",
+    upgrade_plan_look_in:"À chercher / vérifier dans : {stores}.",
+    upgrade_plan_where_unknown:"Où chercher non confirmé. Conserve ta monnaie ; ne dépense pas.",
+    upgrade_plan_purchase_purpose:"Pour cette priorité : {action}. Vérifie dans le jeu le coût exact et les matériaux qui te manquent.",
+    upgrade_plan_discovery_only:"Pistes de référence uniquement, sans stock ni prix confirmés. Vérifie dans le jeu l’offre, la quantité, la monnaie et le coût avant de dépenser. Aucun achat n’est autorisé ici.",
+    upgrade_plan_discovery_blocked:"Données historiques, en conflit ou non confirmées : découverte uniquement. Confirme la composition et le champ concerné avant de dépenser ; n’achète rien sur la base de ce plan.",
+    upgrade_plan_paid_optional:"Argent réel facultatif : aucun pack conseillé sans offre actuelle vérifiée, prix, contenu et bénéfice prouvés. Payer n’est jamais nécessaire.",
+    upgrade_plan_honor_tradeoff:"Honneur : compare ces usages avec ton prochain palier confirmé de plans d’équipement avant de dépenser. Préserve les diamants pour ton objectif VIP, les boucliers et la mobilité ; aucun achat d’urgence n’est supposé.",
+    upgrade_plan_rank_reason:"L’ordre conserve le classement des améliorations ciblées du diagnostic, pas un classement par pourcentage de branche. Un prochain palier connu est utile ; sans coûts et gains confirmés, ce n’est ni une preuve de meilleur rendement ni une instruction d’achat.",
+    upgrade_plan_store_campaign:"Boutique de Campagne",upgrade_plan_store_alliance:"Boutique d’Alliance",
+    upgrade_plan_store_honor:"Boutique d’Honneur",upgrade_plan_store_vip:"Boutique VIP",
+    upgrade_plan_resource_exclusive_weapon_shards:"Fragments universels d’arme exclusive · amélioration d’une arme déjà déverrouillée uniquement",
+    upgrade_plan_resource_gear_materials:"Matériaux d’équipement · vérifie la pierre, la céramique ou le plan exact requis par le prochain palier",
+    upgrade_plan_resource_drone_components:"Coffres de composants de drone · ni pièces ni puces",
+    upgrade_plan_resource_drone_parts:"Pièces de drone · ni composants ni puces",
+    upgrade_plan_resource_drone_chips:"Coffres de puces / matériaux de puce de drone · qualité et compatibilité à vérifier",
+    upgrade_plan_resource_hero_shards:"Fragments universels de héros UR · uniquement pour un héros UR confirmé",
+    upgrade_plan_resource_hero_xp:"Coffres d’EXP de héros",
+    upgrade_plan_resource_armament_core:"Noyaux d’armement",
+    upgrade_plan_resource_armament_research:"Matériaux de recherche d’armement",
+    upgrade_plan_resource_armament:"Noyaux / matériaux d’armement · besoin exact à confirmer",
+    upgrade_plan_select_squad:"Escouade à faire évoluer",upgrade_plan_analyze:"Analyser l’escouade choisie avec PRO",upgrade_plan_title:"Mon plan d’évolution",
+    upgrade_plan_squad_1:"Escouade 1",upgrade_plan_squad_2:"Escouade 2",upgrade_plan_squad_3:"Escouade 3",upgrade_plan_squad_4:"Escouade 4",
+    upgrade_plan_local_note:"Les plans sont enregistrés uniquement sur cet appareil et ne sont pas synchronisés entre appareils.",
+    upgrade_plan_saved_current:"Dernier plan enregistré",upgrade_plan_saved_history:"Plan historique · à vérifier avant toute dépense",
+    upgrade_plan_saved_at:"{squad} · analysée le {date}",upgrade_plan_hero:"Héros : {hero}",upgrade_plan_next:"Prochain palier",
+    upgrade_plan_shops:"Ressources en jeu à vérifier",upgrade_plan_shop_unknown:"Aucune disponibilité confirmée en boutique pour cette action ; conserve tes ressources et vérifie dans le jeu.",
+    upgrade_plan_purchase_blocked:"Données historiques ou non confirmées : les achats sont masqués. Confirme les données utiles avant toute dépense.",
+    upgrade_plan_technology:"Technologie pour cette escouade",upgrade_plan_technology_unknown:"Aucune branche technologique pertinente n’est confirmée ; vérifie le type d’escouade et la branche avant d’investir.",
+    upgrade_plan_tech_max:"Au maximum",
+    upgrade_plan_squad_type:"Composition : {type}",upgrade_plan_reminder:"{squad} · dernier scan confirmé il y a {days} jours ({date}). Ton plan enregistré reste disponible.",
+    upgrade_plan_scan_now:"Scanner cette escouade",upgrade_plan_later:"Me rappeler dans 3 jours",
+    upgrade_plan_composition_changed:"La composition confirmée a changé.",upgrade_plan_conflict:"Un conflit actuel touche la composition de {squad}.",
+    upgrade_plan_conflict_details_unknown:"Vérifie les noms et les emplacements avant d’utiliser ce plan.",
+    upgrade_plan_duplicate_heroes:"Héros en doublon",upgrade_plan_composition_stale:"Les données confirmées de l’escouade sont anciennes.",
+    upgrade_plan_data_stale:"Au moins un champ de priorité est ancien ou inconnu.",upgrade_plan_details:"Détails",upgrade_plan_verified:"Niveau vérifié : {current}",upgrade_plan_item_stale:"Donnée ancienne (scan du {date}) : rescanne {squad} avant toute dépense.",upgrade_plan_item_unknown:"Date de scan inconnue : rescanne {squad} avant toute dépense.",upgrade_plan_recalculate:"Les données utiles du compte ont changé depuis l’enregistrement du plan.",
+    upgrade_plan_no_purchase:"Considère ce plan comme historique ; n’achète rien sur cette base.",upgrade_plan_needs_review:"Vérification de la composition requise",
+    upgrade_plan_no_saved:"Aucun plan n’est encore enregistré pour cette escouade. Lance son analyse PRO après confirmation des cinq héros.",
+    upgrade_plan_first_scan:"Premier scan de l’escouade requis · {squad}",upgrade_plan_detected:"{count}/5 identités de héros sont actuellement visibles dans l’escouade enregistrée.",
+    upgrade_plan_analysis_mismatch:"La réponse ne correspond pas à l’escouade choisie. Aucun plan n’a été enregistré."
+  }
+};
+const SQUAD_REVIEW_COPY={
+  en:{
+    squad_review_busy:"Checking…",
+    squad_review_error_old_alerts:"The name alerts cannot be proven obsolete: a date, slot or name is missing or inconsistent, or the scan is too recent. No data was replaced; review the pending identities before trying again.",
+    squad_review_error_alerts_archived:"These old name alerts have already been archived in the cloud. No second write was made. Run the cloud comparison again before any further confirmation.",
+    squad_review_snapshot:"Previous comparison used for this request, kept for reference only. Run the comparison again to check the current cloud state.",
+    squad_review_error_rate_limit:"Too many attempts. Wait a moment, then compare again before confirming. No local data was replaced.",
+    squad_review_refresh_failed:"The confirmation receipt was verified, but the follow-up cloud comparison could not be read. Run the comparison again to refresh its display.",
+    squad_review_date_title:"Review a composition confirmation date difference",
+    squad_review_date_local:"Local confirmation date",
+    squad_review_date_cloud:"Cloud confirmation date",
+    squad_review_source_explicit_confirmation:"explicit composition confirmation",
+    squad_review_source_explicit_swap:"explicit squad swap",
+    squad_review_date_explanation:"A different date does not mean different heroes. Only the historical marker will be removed after a fresh server check. Both dates and their sources are kept in history. No date, scan or gameplay value will be changed.",
+    squad_review_date_missing:"Missing evidence below will remain unconfirmed. Agreeing here does not confirm power or exclusive weapons.",
+    squad_review_date_no_missing:"No missing power or exclusive-weapon evidence in this comparison.",
+    squad_review_date_ack:"I reviewed both dates and the identical composition. Remove only this squad’s historical marker, without confirming any missing field evidence.",
+    squad_review_date_confirm:"Confirm only this date difference",
+    squad_review_date_success:"Squad {id}: date difference reviewed and recorded. Both dates and all missing field evidence are unchanged. Other squads preserved.",
+    squad_review_date_history:"Squad {id} · confirmation date review history",
+    squad_review_date_recorded:"Manual metadata review recorded",
+    squad_review_error_date_only:"Refused: the difference is not limited to the composition confirmation date, or missing evidence was incorrectly submitted for confirmation. No local data was replaced.",
+    squad_review_error_field_pending:"Refused: a gameplay field is marked as conflicting, pending reconciliation or unreadable. Missing evidence alone is allowed, but an unresolved field is not. No local data was replaced.",
+    squad_review_error_auth:"Session expired or invalid. Sign in again before comparing. No local data was replaced.",
+    squad_review_error_consent:"Cloud consent is required. Confirm it in your account, then compare again. No local data was replaced.",
+    squad_review_error_forbidden:"Your account is not permitted to confirm this cloud save. No data was replaced.",
+    squad_review_error_revision:"Cloud data changed. Run the comparison again before confirming. No local data was replaced.",
+    squad_review_error_identity:"An unresolved identity or scan review remains. Review the affected heroes and slots before confirming. The old plan is preserved.",
+    squad_review_error_comparison:"The squads no longer match completely, or a field cannot be safely confirmed. Compare again; the marker and saved data are preserved.",
+    squad_review_error_request:"The confirmation request is invalid. Run the comparison again and explicitly confirm the selected squad.",
+    squad_review_error_unconfirmed:"Save not confirmed: the server did not return a verifiable receipt. No local data was replaced.",
+    squad_review_error_timeout:"Confirmation timed out. Check the cloud again before retrying; no local data was replaced.",
+    squad_review_error_unavailable:"Cloud confirmation is unavailable. No local data was replaced. Compare again later.",
+    squad_review_error_storage:"The result could not be saved on this device. No local data was replaced. Check device storage, then compare again.",
+    squad_review_error_local_changed:"Your session or local squad changed while the cloud replied. Compare again; no local data was replaced.",
+    squad_review_success_write:"Squad {id} saved and confirmed by the cloud. Other squads preserved.",
+    squad_review_success_local:"Squad {id} already matches the cloud: only its old local marker was cleared, without a cloud write.",
+    squad_review_confirmation_composition:"Confirmed composition differs — review required.",
+    squad_review_confirmation_at:"Composition confirmation date differs — not automatically a hero conflict.",
+    squad_review_confirmation_source:"Composition confirmation source differs — not automatically a hero conflict.",
+    squad_review_confirmation_empty:"Explicit empty-slot confirmation differs — review required.",
+    squad_review_confirmation_powerStatus:"Power confirmation status differs — not automatically a hero conflict."
+  },
+  fr:{
+    squad_review_date_title:"Vérifier une différence de date de confirmation",
+    squad_review_date_local:"Date de confirmation locale",
+    squad_review_date_cloud:"Date de confirmation cloud",
+    squad_review_source_explicit_confirmation:"confirmation explicite de composition",
+    squad_review_source_explicit_swap:"échange explicite d’escouades",
+    squad_review_date_explanation:"Une date différente ne signifie pas des héros différents. Seul le marqueur historique sera retiré après relecture serveur. Les deux dates et leurs provenances restent dans l’historique. Aucune date, aucun scan ni aucune valeur de jeu ne sera modifié.",
+    squad_review_date_missing:"Les preuves manquantes ci-dessous resteront non confirmées. Cet accord ne confirme ni les puissances ni les armes exclusives.",
+    squad_review_date_no_missing:"Aucune preuve de puissance ou d’arme exclusive manquante dans cette comparaison.",
+    squad_review_date_ack:"J’ai vérifié les deux dates et la composition identique. Retirer uniquement le marqueur historique de cette escouade, sans confirmer les preuves de champs manquantes.",
+    squad_review_date_confirm:"Confirmer uniquement cet écart de date",
+    squad_review_busy:"Vérification en cours…",
+    squad_review_error_old_alerts:"Impossible de prouver que les alertes de nom sont anciennes : date, emplacement ou nom absent ou incohérent, ou scan trop récent. Aucune donnée n’a été remplacée ; vérifie les identités en attente avant de réessayer.",
+    squad_review_error_alerts_archived:"Ces anciennes alertes de nom sont déjà archivées dans le cloud. Aucune seconde écriture n’a été effectuée. Relance la comparaison cloud avant toute nouvelle confirmation.",
+    squad_review_snapshot:"Comparaison utilisée pour cette demande, conservée uniquement pour consultation. Relance la comparaison pour vérifier l’état actuel du cloud.",
+    squad_review_error_rate_limit:"Trop de tentatives. Patiente un instant, puis relance la comparaison avant de confirmer. Aucune donnée locale n’a été remplacée.",
+    squad_review_refresh_failed:"Le reçu de confirmation a été vérifié, mais la comparaison cloud suivante n’a pas pu être relue. Relance la comparaison pour actualiser son affichage.",
+    squad_review_date_success:"Escouade {id} : écart de date vérifié et historisé. Les deux dates et les preuves de champs manquantes sont inchangées. Autres escouades conservées.",
+    squad_review_date_history:"Escouade {id} · historique des écarts de date de confirmation",
+    squad_review_date_recorded:"Vérification manuelle des métadonnées enregistrée",
+    squad_review_error_date_only:"Refus : l’écart ne concerne pas uniquement la date de confirmation de composition, ou des preuves manquantes ont été soumises à tort pour confirmation. Aucune donnée locale n’a été remplacée.",
+    squad_review_error_field_pending:"Refus : un champ de jeu est marqué en conflit, en attente de réconciliation ou illisible. Une simple preuve manquante est admise, mais pas un champ non résolu. Aucune donnée locale n’a été remplacée.",
+    squad_review_error_auth:"Session expirée ou invalide. Reconnecte-toi avant de comparer. Aucune donnée locale n’a été remplacée.",
+    squad_review_error_consent:"Le consentement cloud est requis. Confirme-le dans ton compte puis relance la comparaison. Aucune donnée locale n’a été remplacée.",
+    squad_review_error_forbidden:"Ton compte n’a pas les droits nécessaires pour confirmer cette sauvegarde cloud. Aucune donnée n’a été remplacée.",
+    squad_review_error_revision:"Les données cloud ont évolué. Relance la comparaison avant de confirmer. Aucune donnée locale n’a été remplacée.",
+    squad_review_error_identity:"Une identité ou un scan reste en cours de vérification. Vérifie les héros et emplacements concernés avant de confirmer. Le dernier plan est conservé.",
+    squad_review_error_comparison:"Les escouades ne concordent plus entièrement ou un champ ne peut pas être confirmé sûrement. Relance la comparaison ; le marqueur et les données sont conservés.",
+    squad_review_error_request:"La demande de confirmation est invalide. Relance la comparaison et confirme explicitement l’escouade choisie.",
+    squad_review_error_unconfirmed:"Sauvegarde non confirmée : le serveur n’a pas renvoyé de reçu vérifiable. Aucune donnée locale n’a été remplacée.",
+    squad_review_error_timeout:"La confirmation a dépassé le délai. Vérifie de nouveau le cloud avant de réessayer ; aucune donnée locale n’a été remplacée.",
+    squad_review_error_unavailable:"La confirmation cloud est indisponible. Aucune donnée locale n’a été remplacée. Relance la comparaison plus tard.",
+    squad_review_error_storage:"Le résultat n’a pas pu être enregistré sur cet appareil. Aucune donnée locale n’a été remplacée. Vérifie son stockage puis relance la comparaison.",
+    squad_review_error_local_changed:"Ta session ou ton escouade locale a changé pendant la réponse cloud. Relance la comparaison ; aucune donnée locale n’a été remplacée.",
+    squad_review_success_write:"Escouade {id} enregistrée et confirmée par le cloud. Autres escouades conservées.",
+    squad_review_success_local:"Escouade {id} déjà concordante dans le cloud : seul son ancien marqueur local a été retiré, sans écriture cloud.",
+    squad_review_confirmation_composition:"La composition confirmée diffère — vérification nécessaire.",
+    squad_review_confirmation_at:"La date de confirmation de composition diffère — pas automatiquement un conflit de héros.",
+    squad_review_confirmation_source:"La source de confirmation de composition diffère — pas automatiquement un conflit de héros.",
+    squad_review_confirmation_empty:"La confirmation d’emplacement vide diffère — vérification nécessaire.",
+    squad_review_confirmation_powerStatus:"Le statut de confirmation de puissance diffère — pas automatiquement un conflit de héros."
+  }
+};
+Object.assign(EN,SQUAD_REVIEW_COPY.en);
+Object.assign(FR,SQUAD_REVIEW_COPY.fr);
+for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?SQUAD_REVIEW_COPY.fr:SQUAD_REVIEW_COPY.en);
+Object.assign(EN,UPGRADE_PLAN_COPY.en);
+Object.assign(FR,UPGRADE_PLAN_COPY.fr);
+for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?UPGRADE_PLAN_COPY.fr:UPGRADE_PLAN_COPY.en);
+
 Object.assign(EN,{
   pro_live_consent:"I agree to the €4.99 monthly subscription, automatic renewal, and the linked Terms and Privacy Policy. I can cancel through the customer portal.",
   pro_live_country:"Billing country",
   pro_live_country_placeholder:"Choose a country",
   pro_live_terms:"Terms",
   pro_live_privacy:"Privacy policy",
-  pro_live_blocked:"LIVE checkout is unavailable until the merchant, tax, legal, country and security requirements are verified.",
+  pro_live_blocked:"LIVE checkout stays closed until Stripe confirms its native tax-country block, address changes are disabled in the billing portal, and commercial documents are approved.",
   pro_live_cancel:"Manage or cancel subscription",
   pro_live_checkout:"Subscribe · LIVE",
   pro_live_active:"LIVE subscription active. Access is confirmed by signed server webhook.",
-  pro_live_note:"Target price €4.99 per month. LIVE remains disabled until all merchant, legal, tax and country checks are approved.",
+  pro_live_note:"Planned PRO price: €4.99 per month; scans stay free. When enabled, Stripe Managed Payments/Link handles covered indirect taxes, invoices, renewals and payment methods as merchant of record.",
   pro_test_country:"Billing country for the TEST simulation",
   pro_country_required:"Choose an allowed billing country before continuing.",
-  pro_country_disclaimer:"The selected country is a self-declared prefilter, not proof of tax residence. LIVE payments remain disabled until authoritative pre-charge checks are available."
+  pro_country_disclaimer:"The selected country is only a prefilter, not verified tax residence. Stripe checks the final billing address; its native block must reject countries outside tax coverage. LIVE stays closed until the block, portal address lock and commercial documents are verified."
 });
 Object.assign(FR,{
   pro_live_consent:"J’accepte l’abonnement de 4,99 € par mois, son renouvellement automatique, ainsi que les Conditions et la Politique de confidentialité liées. Je peux résilier depuis le portail client.",
@@ -2996,14 +3419,14 @@ Object.assign(FR,{
   pro_live_country_placeholder:"Choisir un pays",
   pro_live_terms:"Conditions",
   pro_live_privacy:"Politique de confidentialité",
-  pro_live_blocked:"Le paiement LIVE reste indisponible tant que les prérequis marchand, fiscaux, légaux, pays et sécurité ne sont pas vérifiés.",
+  pro_live_blocked:"Le paiement LIVE reste fermé tant que Stripe n’a pas confirmé son blocage natif des pays sans couverture fiscale, que la modification d’adresse est désactivée dans le portail et que les documents commerciaux ne sont pas approuvés.",
   pro_live_cancel:"Gérer ou résilier l’abonnement",
   pro_live_checkout:"S’abonner · LIVE",
   pro_live_active:"Abonnement LIVE actif. L’accès est confirmé par un webhook serveur signé.",
-  pro_live_note:"Prix cible : 4,99 € par mois. LIVE reste désactivé tant que les contrôles marchand, légaux, fiscaux et pays ne sont pas approuvés.",
+  pro_live_note:"Prix PRO prévu : 4,99 € par mois ; les scans restent gratuits. Une fois activé, Stripe Managed Payments/Link gère les taxes indirectes couvertes, les factures, renouvellements et moyens de paiement en tant que marchand officiel.",
   pro_test_country:"Pays de facturation pour la simulation TEST",
   pro_country_required:"Choisissez un pays de facturation autorisé avant de continuer.",
-  pro_country_disclaimer:"Le pays choisi est un préfiltre déclaratif, pas une preuve de résidence fiscale. Les paiements LIVE restent bloqués tant qu’un contrôle préalable autoritatif n’est pas disponible."
+  pro_country_disclaimer:"Le pays choisi n’est qu’un préfiltre, pas une résidence fiscale vérifiée. Stripe contrôle l’adresse de facturation finale ; son blocage natif doit refuser les pays hors couverture fiscale. LIVE reste fermé tant que ce blocage, le verrou d’adresse du portail et les documents commerciaux ne sont pas vérifiés."
 });
 for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?{
   pro_live_consent:FR.pro_live_consent,pro_live_country:FR.pro_live_country,
@@ -3022,3 +3445,18 @@ for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?{
   pro_test_country:EN.pro_test_country,pro_country_required:EN.pro_country_required,
   pro_country_disclaimer:EN.pro_country_disclaimer
 });
+
+// ===== Public FREE launch: no invitation, PRO announced as coming soon =====
+// Highest-precedence layer (see translationEntry): replaces the beta-era
+// "after the beta / invite only" wording in every locale and every earlier
+// copy layer, without touching invitation or beta-grant messages.
+var PUBLIC_LAUNCH_COPY=Object.fromEntries(Object.keys(packs).filter(code=>PUBLIC_OFFER_COPY[code]).map(code=>{
+  const offer=PUBLIC_OFFER_COPY[code];
+  const version=String(translationEntry(code,"tagline").text||"").match(/^V[\d.]+(?:\s+HF[\d.]+)?/)?.[0];
+  return [code,Object.freeze({
+    commercial_preview_title:`WarBoost PRO · ${offer.status}`,commercial_preview_note:offer.note,
+    commercial_payment_not_ready:offer.unavailable,beta_payment_disabled:offer.unavailable,
+    beta_release_label:offer.release,beta_pro_short:offer.status,beta_access_title:offer.access,
+    ...(version?{tagline:`${version} · ${offer.release}`}:{})
+  })];
+}));

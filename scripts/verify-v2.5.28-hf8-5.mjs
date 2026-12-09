@@ -58,7 +58,7 @@ for(const [code] of explicit){const tr=translator(code);for(const key of ['vs_st
 // Release metadata and non-regression guard rails.
 assert.match(health,/ui_revision:"hf8\.5-vs-freshness-guard"/);
 for(const guard of ['vs_current_server_day_required_for_live','vs_stale_scan_history_only','vs_stale_scan_blocks_spend_projection_and_timer','vs_real_fixture_2026_09_11_all4_mep_guard','alliance_pending_identity_details_auto_open'])assert.match(health,new RegExp(`${guard}:true`));
-assert.match(sw,/hf8-5-vs-freshness-guard/);assert.match(pkg.description,/HF8\.(?:5|6)/);assert.match(pkg.scripts.verify,/verify-v2\.5\.28-hf8-5\.mjs/);assert.match(manifest.name,/HF8\.(?:5|6)/);
+assert.match(sw,/hf8-5-vs-freshness-guard/);assert.match(pkg.description,/HF8\.(?:5|6)/);assert.match(pkg.scripts.verify,/verify-v2\.5\.28-hf8-5\.mjs/);assert.match(manifest.description,/HF8\.(?:5|6)/);
 assert.match(health,/safe_launch_no_scraping:true/);assert.match(health,/safe_launch_no_gameplay_automation:true/);assert.match(health,/beta_payments_disabled:true/);
 assert.doesNotMatch(app,/localStorage\.clear\s*\(/);assert.doesNotMatch(app,/WARBOOST_PUBLIC_LASTWAR_URL|LASTWAR_API_KEY/);
 const apiFiles=fs.readdirSync(path.join(root,'api')).filter(x=>x.endsWith('.js'));assert.equal(apiFiles.length,12);

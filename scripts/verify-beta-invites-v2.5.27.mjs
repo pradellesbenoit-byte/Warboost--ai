@@ -121,7 +121,7 @@ const log=msg=>console.log(`✓ ${msg}`);
   assert.match(health,/beta_admin_invite_manager:true/);
   assert.match(health,/safe_launch_external_game_access_hard_disabled:true/);
   assert.match(health,/safe_launch_payments_code_disabled:true/);
-  assert.ok(JSON.parse(manifest).name.includes(`V${pkg.version}`));
+  assert.ok(JSON.parse(manifest).description.includes(`V${pkg.version}`));
   const {verifySwResources}=await import('./lib/verify-sw-resources.mjs');
   await verifySwResources(["app.js","support-admin.js"]);
   log('V2.5.27 versioning and Safe Launch payment/game-access locks remain explicit');

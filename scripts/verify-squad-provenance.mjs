@@ -7,6 +7,7 @@ import {confirmedSquadHints,squadEvidence} from "../lib/squad-scan-evidence.js";
 import {normalizeState,mergeNewest} from "../lib/normalize.js";
 import {hydrateCloudState} from "../lib/cloud-state-recovery.js";
 import {reconcileCloudSquads} from "../lib/squad-freshness.js";
+import {mergeProfileAvatar} from "../lib/profile-avatar.js";
 import {mergeFreshRecord} from "../lib/field-freshness.js";
 import {canonicalHeroName} from "../lib/heroes.js";
 import {confirmedHeroPower,heroPowerIsConfirmed} from "../lib/hero-power.js";
@@ -112,7 +113,7 @@ test("swapping historical data cannot manufacture explicit identity; real/empty 
 const app=fs.readFileSync("app.js","utf8");
 function source(name){const start=app.indexOf(`function ${name}(`);assert.ok(start>=0);const end=app.indexOf("\nfunction ",start+9);return app.slice(start,end<0?app.length:end)}
 const carry=(a,b)=>b??a??[];
-const ctx=vm.createContext({...identity,canonicalPowerMillions,confirmedHeroPower,heroPowerIsConfirmed,mergeFreshRecord,
+const ctx=vm.createContext({...identity,canonicalPowerMillions,confirmedHeroPower,heroPowerIsConfirmed,mergeFreshRecord,mergeProfileAvatar,
   canonicalStoredHeroName:canonicalHeroName,APP_VERSION:"fixture",initialState:()=>profile(blank(1)),
   LEGACY_DATA_KEYS:["wb10_profile"],localStorage:{getItem:key=>key==="wb10_profile"?"fixture":null},
   readLegacyJson:key=>key==="wb10_profile"?Object.fromEntries(names.map((name,i)=>[`heroName${i+1}`,name])):null,

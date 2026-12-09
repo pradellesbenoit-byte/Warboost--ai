@@ -7,6 +7,7 @@ import {createFreshLaunchController} from "../lib/fresh-launch.js";
 import {createReturnViewController,RETURN_VIEW_STORAGE_KEY} from "../lib/return-view.js";
 import * as pending from "../lib/pending-scan-storage.js";
 import {applyReviewedSquad} from "../lib/squad-scan-review.js";
+import {rosterScanFileKey} from "../lib/roster-scan-queue.js";
 import {translator} from "../i18n.js";
 
 let count=0;
@@ -86,12 +87,12 @@ function fixture(){
   const context=vm.createContext({
     lang:"fr",state:structuredClone(profile),cloudSession:{user:{id:owner},access_token:"fixture-only"},
     betaState:{allowed:true},proState:{active:true},
-    activeLoadingOperations:0,idleLifecycle:null,analysisIndicator:{begin:()=>()=>{},cancel(){},refresh(){}},
+    activeLoadingOperations:0,idleLifecycle:null,idleHome:null,ownerStatisticsMenu:null,analysisIndicator:{begin:()=>()=>{},cancel(){},refresh(){}},
     scanInputRevision:5,scanFileSelectionRevision:9,pendingScanReview:{patch:{unconfirmed:true}},
     pendingScanRestoreInFlight:Promise.resolve(),pendingScanRestoreOwner:owner,
     scanImageData:image,scanImageDataList:[image],scanImageName:"1000024350.png",
     pendingHeroSuggestions:[{name:"Unknown"}],pendingHeroScanSlots:[{}],pendingExclusiveScan:[{}],
-    rosterScanFiles:[{}],rosterScanDraft:[{name:"Unconfirmed"}],
+    rosterScanFiles:[{}],rosterScanDraft:[{name:"Unconfirmed"}],rosterScanCaptureStates:new Map(),rosterScanFileKey,
     $:get,$$:()=>drawers,t:translator("fr"),renderRosterScanFiles(){},renderRosterScanDraft(){},updateTechnologyScanPreview(){},
     unmountAuthControls(){},closeAlliancePlayerProfile(){},closeAllianceEventDetail(){},returnViewController:{remember(){},clear(){}}
   });
@@ -99,6 +100,8 @@ function fixture(){
   const loadingEnd=app.indexOf("\nasync function fetchWarBoostScan(",loadingStart);
   assert.ok(loadingStart>0&&loadingEnd>loadingStart);
   vm.runInContext(app.slice(loadingStart,loadingEnd),context);
+  const rosterStatusStart=app.indexOf("function rosterScanFileStatus(");
+  vm.runInContext(app.slice(rosterStatusStart,app.indexOf("\n",rosterStatusStart)),context);
   const clear=app.slice(app.indexOf("function discardScanReviewDraft(){"),app.indexOf("async function restorePendingScans(){"));
   const close=app.slice(app.indexOf("function closeDrawers("),app.indexOf("\n",app.indexOf("function closeDrawers(")));
   vm.runInContext(`${clear}\n${close}`,context);
@@ -195,5 +198,20 @@ await test("startup does not restore navigation and still keeps confirmed cloud 
     assert.doesNotMatch(translator(locale)("privacy_scan"),/48/);
     assert.doesNotMatch(translator(locale)("loading_context"),/current screen|écran courant/);
   }
+});
+await test("production BFCache/pagehide preserves temporary work; idle alone owns the 15-minute boundary",()=>{
+  let resets=0;
+  const listeners=new Map();
+  const controller=createFreshLaunchController({
+    windowRef:{history:{},addEventListener:(key,fn)=>listeners.set(key,fn),scrollTo(){}},
+    documentRef:{querySelectorAll:()=>[]},resetTemporary:()=>{resets++},
+    resetOnPageTransition:false
+  });
+  controller.start();
+  assert.equal(resets,1);
+  assert.equal(listeners.has("pagehide"),false);
+  assert.equal(listeners.has("pageshow"),false);
+  assert.match(app,/resetOnPageTransition:false/);
+  assert.equal(resets,1,"backgrounding never discards an in-flight scan or form");
 });
 console.log(`PASS ${count} fresh-launch scenarios`);

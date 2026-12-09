@@ -59,7 +59,7 @@ async function apiFunctions(path,shared,dirty){
   const user={id:"fixture-account"};
   Object.assign(context,{
     configured:()=>true,userConfigured:()=>false,
-    requireBetaUser:async()=>({user}),
+    requireBetaUser:async()=>({user}),requireAccountUser:async()=>({user,access:{allowed:true}}),
     requireProductUser:async()=>({user,entitlement:{active:true,source:"beta"}}),
     betaAccessForUserAsync:async()=>({allowed:true,configured:true}),
     getProfile:async()=>({state:dirty,updated_at:stamp}),

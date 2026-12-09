@@ -7,7 +7,8 @@
 - [Canonical rank identity](canonical-rank-identity.md) — hydrate canonical keys before merges; fallback requires one exact identity plus the expected source rank.
 - [Alliance rank provenance](rank-provenance.md) — manual changes outrank older scans; newer explicit Last War R4/R5 scans can supersede older rank evidence, while missing rank stays unknown.
 - [Desert Storm selection identity](desert-storm-selection-identity.md) — canonical keys migrate legacy lifecycle aliases without losing selections during filtered rerenders.
-- [Verification environment](verification-environment.md) — distinguish private preview masking, injected Supabase config, and public beta deployment state.
+- [Verification environment](verification-environment.md) — distinguish preview masking, injected Supabase config, public beta deployment, and synchronized clocks for fixed-cutoff tests.
+- [Public account diagnostics](public-account-diagnostics.md) — hide internal tools without a scoped server grant; retain honest save status, support and background sync.
 - [Release contract checks](release-contract-verification.md) — validate current package/API/build/title/cache metadata, not historical HF markers or regexes that match comments.
 - [Vercel server imports](vercel-server-imports.md) — keep cache-busting queries at browser entrypoints; use plain imports in modules shared with API routes.
 - [Canonical roster field boundary](canonical-roster-field-boundary.md) — canonical roster persistence must whitelist gameplay fields and never forward arbitrary imported profile fields.
@@ -55,3 +56,10 @@
 - [Knowledge guidance policy](knowledge-guidance-policy.md) — discovery is not confirmed gameplay; advice uses exact squad evidence, with no paid monitoring or automatic production changes.
 - [Code-free FREE access](code-free-access-policy.md) — personal access needs no beta code or alliance; keep PRO and manager authority independent and verified.
 - [SQL fixture provenance](sql-fixture-provenance.md) — native PostgreSQL passes do not prove Supabase compatibility unless fixtures reflect audited types and keys.
+- [Endgame coach evidence](endgame-coach-policy.md) — separate scan coverage from optional optimization facts; the local coach must not trigger paid AI or unnecessary rescans.
+- [Managed Payments billing](launch-card-lifecycle.md) — new PRO subscriptions use Stripe Managed Payments only; no parallel custom charges, and LIVE stays closed until final-country controls pass.
+- [Billing ledger lineage](billing-ledger-lineage.md) — prod has an earlier LIVE ledger; entitlement reads both ledgers, verifies each row, never rewrites history.
+- [Shared scan capacity](shared-scan-capacity.md) — scans free and unlimited for all; only shared technical limits (no quota); missing migration fails closed (503).
+- [Display prose integrity](display-prose-integrity.md) — never hard-slice localized advice prose; shorten by whole sentences with optional details.
+- [Desert Storm single objective](desert-storm-single-objective.md) — one primary per group and phase; extras become sequential follow-ups or explicit uncovered items.
+- [Free-launch legal pages](launch-legal-pages.md) — legal/privacy are official French only; cite provider policies, never claim unverified safeguards or durations.

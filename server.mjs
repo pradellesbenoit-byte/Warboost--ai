@@ -33,7 +33,8 @@ function decorate(req,res,url){
   res.send=value=>{if(Buffer.isBuffer(value)||typeof value==="string")res.end(value);else res.json(value);return res};
 }
 async function api(req,res,url){
-  const name=url.pathname.slice(5);
+  let name=url.pathname.slice(5);
+  if(name==="admin-analytics"){name="support";url.searchParams.set("action","admin_analytics");}
   if(!API_NAMES.has(name))return false;
   decorate(req,res,url);
   let handlerEntered=false;

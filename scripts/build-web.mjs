@@ -4,8 +4,10 @@ import {posix} from "node:path";
 // Publish original browser sources, never the native HTML transformations.
 // API routes remain at repository root for Vercel's serverless discovery.
 const out="web-dist";
-const pages=["index.html","offline.html","privacy.html","security.html","legal.html","delete-account.html","reset-password.html","support-admin.html"];
-const roots=["app.js","publisher-ui.js","i18n.js","sw.js","delete-account-page.js","reset-password.js","support-admin.js"];
+const pages=["index.html","offline.html","privacy.html","security.html","legal.html","delete-account.html","reset-password.html","support-admin.html","admin-analytics.html"];
+const roots=["app.js","publisher-ui.js","i18n.js","sw.js","delete-account-page.js","reset-password.js","support-admin.js","admin-analytics.js","trust-pages.js",
+  // Imported only by the inline module in index.html.
+  "lib/consumer-mediation.js","lib/signup-privacy-notice.js"];
 function isUnpublishedDraft(html){
   const draft=/\bBROUILLON\s+NON\s+(?:VALID[ÉE]|PUBLI[ÉE])(?:\s|<|$)/i.test(html);
   const noindex=[...html.matchAll(/<meta\b[^>]*>/gi)].some(([tag])=>
@@ -14,6 +16,7 @@ function isUnpublishedDraft(html){
 }
 await rm(out,{recursive:true,force:true});
 await mkdir(out,{recursive:true});
+for(const file of ["robots.txt","sitemap.xml"])await cp(file,`${out}/${file}`);
 const publishedPages=[],excludedDraftPages=[];
 for(const file of pages){
   if(isUnpublishedDraft(await readFile(file,"utf8"))){excludedDraftPages.push(file);continue}

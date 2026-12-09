@@ -7,6 +7,7 @@ import {squadComparisonCopy} from "../lib/squad-comparison-copy.js";
 import {ACCOUNT_SYNC_COPY} from "../lib/account-sync-copy.js";
 import {translator} from "../i18n.js";
 import api from "../api/state.js";
+import {isConfirmationDateOnlyReview} from "../lib/squad-review-resolution.js";
 
 let groups=0,labels=0;
 const test=async(name,run)=>{await run();groups++;console.log("PASS "+name)};
@@ -29,6 +30,63 @@ const profile=()=>({player_id:"fixture-owner",squads:squads(),sync:{pending_clou
   last_error:"squad_freshness_ambiguous",last_confirmed_write_at:at},alliance:{role:"R5",members:[]}});
 const freeze=value=>{if(value&&typeof value==="object"){Object.values(value).forEach(freeze);Object.freeze(value)}return value};
 const compare=(a,b)=>compareSquadProjections(projectSquads(a),projectSquads(b));
+await test("date-only summaries separate metadata from gameplay for four squad IDs without writes",()=>{
+  const local=squads(),remote=clone(local);
+  local.forEach(s=>s.composition_conflict=clone(marker));
+  for(const id of [1,2]){
+    remote[id-1].composition_confirmed_at="2026-10-15T09:00:00.000Z";
+    for(const side of [local,remote]){
+      delete side[id-1].heroes[2].field_source.power;
+      delete side[id-1].heroes[2].field_source.exclusive;
+    }
+  }
+  const before=JSON.stringify({local,remote});
+  freeze(local);freeze(remote);
+  const rows=compare(local,remote),raw=JSON.stringify(rows);
+  for(const lang of ["fr","en-GB"]){
+    const html=squadComparisonHtml({kind:"result",at,rows},translator(lang),()=>"DATE");
+    assert.equal((html.match(lang==="fr"?/Différences de gameplay : 0/g:/Gameplay differences: 0/g)||[]).length,2);
+    assert.equal((html.match(lang==="fr"?/Composition identique, dates de confirmation différentes/g:/Identical composition, different confirmation dates/g)||[]).length,2);
+    assert.doesNotMatch(html,lang==="fr"?/Différences constatées : Confirmation/:/Differences found: Confirmation/);
+    assert.match(html,lang==="fr"?/preuve de confirmation du champ non attestée/:/field confirmation evidence missing/);
+    assert.match(html,lang==="fr"?/Marqueur historique conservé/:/Historical marker retained/);
+    assert.match(html,lang==="fr"?/Aucune donnée des deux côtés/:/No data on either side/);
+    assert.match(html,/<code>at<\/code>/);
+    assert.doesNotMatch(html,/<button|<input/); // Display never authorizes a write.
+  }
+  for(const row of rows.slice(0,2)){
+    assert.equal(row.counts.different,1);assert.deepEqual(row.confirmationChanges,["at"]);
+    assert.equal(isConfirmationDateOnlyReview(row),true); // Existing secure protocol remains eligible.
+    for(const category of ["power","weapons"])
+      assert.equal(row.fields.find(f=>f.category===category&&f.slot===3).confirmed,false);
+  }
+  assert.equal(rows[2].kind,"marker");assert.equal(rows[2].marker,true);
+  assert.equal(rows[3].kind,"empty");
+  // Rendering supports all four IDs, without widening server review eligibility.
+  for(const id of [1,2,3,4]){
+    const row={...clone(rows[0]),id};
+    const html=squadComparisonHtml({kind:"result",at,rows:[row]},translator("fr"),()=>"DATE");
+    assert.match(html,/Différences de gameplay : 0/);
+    assert.equal(isConfirmationDateOnlyReview(row),id<=2);
+  }
+  assert.equal(JSON.stringify(rows),raw);assert.equal(JSON.stringify({local,remote}),before);
+});
+await test("real hero/value differences and uncertain composition never get the date-only summary",()=>{
+  for(const change of [
+    s=>{s.heroes[0].name="Tesla";s.confirmed_composition[0]="Tesla";},
+    s=>{s.heroes[0].level=149;},
+    s=>{s.composition_source="explicit_swap";},
+    s=>{delete s.confirmed_composition;delete s.composition_source;}
+  ]){
+    const local=squads(),remote=clone(local);
+    remote[1].composition_confirmed_at="2026-10-15T09:00:00.000Z";change(remote[1]);
+    const row=compare(local,remote)[1];
+    const html=squadComparisonHtml({kind:"result",at,rows:[row]},translator("fr"),()=>"DATE");
+    assert.doesNotMatch(html,/Différences de gameplay : 0|Composition identique, dates de confirmation différentes/);
+    assert.ok(row.counts.different>0);
+    if(row.categories.includes("composition"))assert.match(html,/Différences constatées : Composition/);
+  }
+});
 await test("three stale markers with identical saved squads and empty four are identified without clearing them",()=>{
   const local=profile(),remote=profile();local.squads.forEach(s=>s.composition_conflict=clone(marker));
   const before=JSON.stringify(local);assert.deepEqual(compare(local.squads,remote.squads).map(x=>x.kind),["marker","marker","marker","empty"]);
@@ -195,7 +253,7 @@ await test("no readable cloud row is indeterminate for all four, never assumed e
 await test("all 22 languages and 23 locales resolve every comparison label and category",()=>{
   for(const code of Object.keys(ACCOUNT_SYNC_COPY)){
     const copy=squadComparisonCopy(code.startsWith("en-")?"en":code),t=translator(code);
-    assert.equal(Object.keys(copy).length,51);
+    assert.equal(Object.keys(copy).length,53);
     for(const [key,value] of Object.entries(copy)){
       const params={date:"DATE",categories:"CATEGORIES",reason:"REASON",count:2,same:3,different:1,unknown:4,slot:2,piece:2};
       assert.ok(value?.trim());assert.equal(t(key,params),
@@ -303,10 +361,11 @@ await test("actual UI click disables immediately, starts one inline loader and r
   let context;
   const controller=createSquadComparison({context:()=>own,request:()=>{network++;return d.promise},
     onChange:()=>context.renderSquadComparisonControls()});
-  context=vm.createContext({squadCompareLoading:null,squadComparison:controller,
+  context=vm.createContext({squadCompareLoading:null,squadComparison:controller,accountTechnicalToolsAllowed:()=>true,
+    syncSquadReviewUi(){},squadReviewPending:false,
     gearRepairPreview:{close(){}},renderGearRepairControls(){},
     $:id=>nodes.get(id.slice(1)),document:{createElement:element},locale:"fr",t:translator("fr"),
-    squadComparisonHtml,analysisIndicator:{},beginLoadingButton:(_indicator,button,options)=>{
+    squadComparisonHtml,squadConflictResolutionHtml:()=>"",analysisIndicator:{},beginLoadingButton:(_indicator,button,options)=>{
       loads++;button.textContent=options.label();return ()=>{finishes++;button.textContent=options.idleLabel()};
     }});
   vm.runInContext(source,context);context.renderSquadComparisonControls();

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import vm from "node:vm";
 import {createIdleLifecycle,WARBOOST_IDLE_TIMEOUT_MS} from "../lib/idle-lifecycle.js";
 import {runAuthenticatedIdleResume,verifyExistingSupabaseSession} from "../lib/session-resume.js";
 import {createWarBoostSupabaseAuthClient} from "../lib/browser-auth.js";
+import {createIdleHomeController,idleDraftCopy} from "../lib/idle-home.js";
 
 class FakeTarget{
   listeners=new Map();
@@ -211,9 +213,9 @@ function response(status,body){
     auth:transientAuth,currentSession:session,
     reconcile:async()=>{reconciliations++;return {ok:true}}
   });
-  assert.equal(transient.ok,true);
+  assert.equal(transient.ok,false);
   assert.equal(transient.reauthRequired,undefined);
-  assert.equal(reconciliations,1);
+  assert.equal(reconciliations,0);
 }
 
 // 8. Idle suspension/resume does not alter the existing player record, Desert
@@ -247,8 +249,7 @@ function response(status,body){
   assert.deepEqual(JSON.parse(storage.getItem(coreKey)),profile);
 }
 
-// 9. An active scan/upload holds the idle deadline; finishing it starts a fresh
-// 15-minute window instead of suspending in the middle of the request.
+// 9. An active scan/upload holds navigation, not the original idle deadline.
 {
   let suspensions=0,resumes=0;
   const env=makeLifecycle({
@@ -264,16 +265,14 @@ function response(status,body){
   assert.equal((await env.lifecycle.returnFrom("visibilitychange")).reason,"operation-in-progress");
   env.lifecycle.noteActivity({type:"operation-complete"});
   env.lifecycle.setBusy(false);
-  env.clock.advance(WARBOOST_IDLE_TIMEOUT_MS-1);
-  assert.equal(env.lifecycle.isSuspended(),false);
-  env.clock.advance(1);
   assert.equal(env.lifecycle.isSuspended(),true);
   assert.equal(suspensions,1);
-  assert.equal(resumes,0);
+  await flushPromises();
+  assert.equal(resumes,1);
+  assert.equal(env.lifecycle.isSuspended(),false);
 }
 
-// 10. Startup that already restored local/cloud state marks the app ready rather
-// than immediately repeating an old idle resume from persisted timestamps.
+// 10. Even markReady cannot erase an actual absence on Android document restart.
 {
   const clock=makeClock(),storage=makeStorage({"warboost-idle-v1":JSON.stringify({
     version:1,lastActivityAt:clock.now()-WARBOOST_IDLE_TIMEOUT_MS*4,suspendedAt:clock.now()-WARBOOST_IDLE_TIMEOUT_MS
@@ -283,19 +282,141 @@ function response(status,body){
     storage,onSuspend:()=>{suspensions++},onResume:async()=>{resumes++;return {ok:true}}
   });
   const result=env.lifecycle.start({markReady:true});
-  assert.equal(result.suspended,false);
-  assert.equal(env.lifecycle.isSuspended(),false);
-  assert.equal(suspensions,0);
-  assert.equal(resumes,0);
+  assert.equal(result.suspended,true);
+  assert.equal(env.lifecycle.isSuspended(),true);
+  assert.equal(suspensions,1);
+  await flushPromises();
+  assert.equal(resumes,1);
   assert.equal(JSON.parse(storage.getItem("warboost-idle-v1")).lastActivityAt,clock.now());
 }
 
 const app=fs.readFileSync(new URL("../app.js",import.meta.url),"utf8");
 const index=fs.readFileSync(new URL("../index.html",import.meta.url),"utf8");
 const sw=fs.readFileSync(new URL("../sw.js",import.meta.url),"utf8");
-assert.match(app,/onSuspend:\(\)=>\{stopForegroundRefreshes\(\);loadingScreen\?\.show\("resume","cloud"\)\}/);
+// 11. Exact boundary, including browser timers paused throughout backgrounding.
+for(const minutes of [14,15,20]){
+  let home=0;
+  const env=makeLifecycle({onResume:async()=>{home++;return {ok:true}}});
+  env.lifecycle.start();
+  env.documentRef.visibilityState="hidden";env.documentRef.dispatch("visibilitychange");
+  env.clock.advance(minutes*60_000);
+  env.documentRef.visibilityState="visible";
+  await Promise.all(["visibilitychange","focus","pageshow-bfcache"].map(reason=>env.lifecycle.returnFrom(reason)));
+  assert.equal(home,minutes<15?0:1,`${minutes} minute return`);
+  env.clock.advance(1000);env.lifecycle.noteActivity({type:"click"});
+  assert.equal(env.lifecycle.isSuspended(),false,"navigation after resume remains usable");
+  env.lifecycle.stop();
+}
+
+// 12. Focus events do not count as user activity or indefinitely postpone Home.
+{
+  let resumes=0;
+  const env=makeLifecycle({onResume:async()=>{resumes++;return {ok:true}}});
+  env.lifecycle.start();
+  for(let i=0;i<14;i++){env.clock.advance(60_000);await env.lifecycle.returnFrom("focus")}
+  assert.equal(resumes,0);
+  env.clock.advance(60_000);await flushPromises();
+  assert.equal(resumes,1);
+}
+
+// 13. A save/payment lock not represented by scan setBusy also defers navigation.
+for(const operation of ["save","payment","analysis"]){
+  let locked=true,resumes=0;
+  const env=makeLifecycle({isOperationPending:()=>locked,onResume:async()=>{resumes++;return {ok:true}}});
+  env.lifecycle.start();env.clock.advance(20*60_000);await flushPromises();
+  assert.equal(resumes,0,operation);
+  locked=false;env.clock.advance(1000);await flushPromises();
+  assert.equal(resumes,1,operation);
+  env.lifecycle.stop();
+}
+
+// 14. Unsaved work defers repaint/navigation after one authentication attempt,
+// not one request on every focus/input. No form is submitted by the controller.
+{
+  let draft=true,calls=0;
+  const env=makeLifecycle({
+    isDraftPending:()=>draft,
+    onResume:async()=>{calls++;return draft?{ok:false,deferred:true}:{ok:true}}
+  });
+  env.lifecycle.start();env.clock.advance(15*60_000);await flushPromises();
+  for(let i=0;i<20;i++){
+    env.documentRef.dispatch("input");await env.lifecycle.returnFrom("focus");
+    env.clock.advance(1000);await flushPromises();
+  }
+  assert.equal(calls,1);
+  draft=false;env.clock.advance(1000);await flushPromises();
+  assert.equal(calls,2);assert.equal(env.lifecycle.isSuspended(),false);
+  env.lifecycle.stop();
+}
+
+// 15. Real ephemeral Home controller closes navigation/dialogs and only clears
+// ReturnView. Draft values/files and arbitrary saved data are never serialized.
+function homeFixture(){
+  const documentRef=new FakeTarget(),windowRef={scrollTo:(x,y)=>{windowRef.scroll=[x,y]}};
+  const notices=new Map(),drawers=[{scrollTop:320}],dialog={closed:0,close(){this.closed++}};
+  let closes=0,clears=0,capture=false;
+  documentRef.getElementById=id=>notices.get(id);
+  documentRef.createElement=()=>({style:{},setAttribute(){},remove(){notices.delete(this.id)}});
+  documentRef.body={append:node=>notices.set(node.id,node)};
+  documentRef.querySelectorAll=selector=>selector==="dialog[open]"?[dialog]:selector===".drawer"?drawers:[];
+  const home=createIdleHomeController({documentRef,windowRef,getLocale:()=>"ja",
+    closeDrawers:()=>{closes++},clearReturnView:()=>{clears++},hasCapture:()=>capture});
+  return {home,documentRef,windowRef,drawers,dialog,notices,
+    get closes(){return closes},get clears(){return clears},set capture(v){capture=v}};
+}
+{
+  const f=homeFixture(),input={type:"text",value:"original",defaultValue:"original",isConnected:true,
+    matches:()=>true,closest:()=>({})};
+  f.documentRef.dispatch("focusin",{target:input});
+  input.value="unconfirmed edit";f.documentRef.dispatch("input",{target:input});
+  assert.equal(f.home.hasDraft(),true);f.home.showDeferred();
+  assert.match(f.notices.get("idleDraftNotice").textContent,/[ぁ-んァ-ン]/);
+  assert.equal(input.value,"unconfirmed edit");
+  input.value="original";f.documentRef.dispatch("input",{target:input});
+  assert.equal(f.home.hasDraft(),false);
+  f.capture=true;assert.equal(f.home.hasDraft(),true);f.capture=false;
+  f.home.home();
+  assert.equal(f.closes,1);assert.equal(f.clears,1);assert.equal(f.dialog.closed,1);
+  assert.equal(f.drawers[0].scrollTop,0);assert.deepEqual(f.windowRef.scroll,[0,0]);
+  assert.equal(f.notices.size,0);
+  assert.equal(input.value,"original");
+  for(const locale of ["fr","en-GB","en-US","es","it","de","pt","nl","zh","ja","ru","ar",
+    "pl","tr","ko","vi","th","id","uk","ro","el","cs","sv"])assert.ok(idleDraftCopy(locale).length>30);
+}
+
+// 16. Actual app resume function: valid session closes Home; a draft defers the
+// real reconcile; network/expired sessions never expose a private drawer.
+for(const mode of ["valid","draft","offline","expired"]){
+  const f=homeFixture();if(mode==="draft")f.capture=true;
+  let reconciles=0,applied=0,stage="",hidden=0;
+  const session={access_token:"synthetic",user:{id:"synthetic-owner"}};
+  const auth={
+    getSession:async()=>({data:{session}}),
+    getUser:async()=>mode==="offline"?{error:{code:"auth_network_unavailable"}}:
+      mode==="expired"?{error:{status:401}}:{data:{user:session.user}},
+    refreshSession:async()=>({data:{session},error:{status:400,code:"invalid_grant"}})
+  };
+  const protectedData={scans:["confirmed"],plans:["historic"],language:"ja",events:["joined"],pro:true};
+  const before=JSON.stringify(protectedData);
+  const context=vm.createContext({
+    idleResumeInFlight:null,idleHome:f.home,cloud:{auth},cloudSession:session,runAuthenticatedIdleResume,
+    loadingScreen:{show(){},setStage:s=>{stage=s},setRetryVisible(){},hide:async()=>{hidden++}},
+    renderAuth(){},startForegroundRefreshes(){},
+    applySession:async()=>{applied++;return {ok:true}},
+    reconcileAuthenticatedRuntime:async()=>{reconciles++;return {ok:true}}
+  });
+  const start=app.indexOf("async function performIdleResume(");
+  vm.runInContext(app.slice(start,app.indexOf("\n/* Legacy",start)),context);
+  const result=await context.performIdleResume("synthetic-return");
+  assert.equal(JSON.stringify(protectedData),before);
+  if(mode==="valid"){assert.equal(result.ok,true);assert.equal(reconciles,1);assert.equal(f.closes,1)}
+  if(mode==="draft"){assert.equal(result.deferred,true);assert.equal(reconciles,0);assert.equal(f.closes,0);assert.equal(hidden,1)}
+  if(mode==="offline"){assert.equal(result.ok,false);assert.equal(reconciles,0);assert.equal(stage,"offline");assert.equal(hidden,0)}
+  if(mode==="expired"){assert.equal(result.reauthRequired,true);assert.equal(reconciles,0);assert.equal(stage,"expired");assert.equal(applied,1)}
+}
+assert.match(app,/onSuspend:\(\)=>\{[^\n]*stopForegroundRefreshes\(\);loadingScreen\?\.show\("resume","cloud"\)\}/);
 assert.match(app,/onResume:\(\{reason\}\)=>performIdleResume\(reason\)/);
-assert.match(app,/runAuthenticatedIdleResume\(\{[\s\S]*reconcile:reconcileAuthenticatedRuntime/);
+assert.match(app,/runAuthenticatedIdleResume\(\{[\s\S]*reconcileAuthenticatedRuntime\(\.\.\.args\)/);
 assert.match(app,/event==="TOKEN_REFRESHED"&&session/);
 assert.match(app,/loadingScreen\?\.show\(mode,"profile"\)/);
 assert.match(app,/function beginActiveLoadingOperation\([^)]*\)/);
@@ -304,4 +425,4 @@ assert.match(index,/app\.js\?v=player-hq-confirmation-r1/);
 assert.match(sw,/const CACHE="warboost-v\d[^"]*";/,"active cache is versioned for the current player shell");
 assert.doesNotMatch(fs.readFileSync(new URL("../lib/idle-lifecycle.js",import.meta.url),"utf8"),/signOut|removeItem/);
 
-console.log("WarBoost 15-minute inactivity suspension and safe resume: PASS (10 scenarios)");
+console.log("WarBoost 15-minute inactivity and Home: PASS (16 scenario groups; 14/15/20 min, real resume function, synthetic auth/DOM; no cloud writes)");

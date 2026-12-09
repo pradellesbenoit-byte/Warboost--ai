@@ -37,7 +37,7 @@ assert.match(html,/id="rosterScanFiles"[^>]*multiple/);
 assert.match(styles,/\.rosterScanFileList/);assert.match(styles,/\.rosterScanFileItem/);
 
 // Version/cache/health contracts.
-assert.match(html,/V2\.5\.32 HF8\.6\.34/);assert.match(manifest.name,/HF8\.6\.34/);
+assert.match(html,/V2\.5\.32 HF8\.6\.34/);assert.match(manifest.description,/HF8\.6\.34/);
 assert.match(sw,/hf8-6-(?:1-additive-roster-capture-queue|2-reliable-roster-identity)/);
 assert.match(health,/release:"HF8\.6\.34"/);assert.match(health,/ui_revision_final:"hf8\.6\.12-cloud-restore-guard"/);
 for(const flag of ['alliance_roster_android_additive_capture_queue','alliance_roster_capture_picker_resets_without_clearing_queue','alliance_roster_capture_deduplication','alliance_roster_capture_individual_remove','alliance_roster_capture_queue_limit_24'])assert.match(health,new RegExp(`${flag}:true`));

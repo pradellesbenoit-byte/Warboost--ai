@@ -7,12 +7,14 @@ import {buildGlobalDiagnostic,resolveDiagnosticState} from "../lib/player-global
 import {renderGlobalDiagnostic} from "../lib/player-global-diagnostic-ui.js";
 import {buildDiagnosticShop} from "../lib/diagnostic-shop.js";
 import {renderDiagnosticShop} from "../lib/diagnostic-shop-ui.js";
+import {adviceLanguage,adviceTextLanguageMatches} from "../lib/advice-language.js";
 import {createScanReviewDraft,scanReviewEntries,applyOwnedScanReview,scanRequestMatches} from "../lib/scan-review.js";
 import {buildScanReviewGroups} from "../lib/scan-review-presentation.js";
 import {sanitizeDroneScan} from "../lib/drone-scan.js";
 import {mergeKnownResources,mergeDroneFacts} from "../lib/player-known-facts.js";
 import {normalizeState} from "../lib/normalize.js";
 import {playerAdviceInputSignature} from "../lib/player-advice-signature.js";
+import {technologyBranchDisplayName,localizeTechnologyAdviceText} from "../lib/technology-display.js";
 
 const old="2020-01-01T00:00:00Z",now=new Date().toISOString();
 const confirmed=(values,at=now)=>({...values,source:"confirmed_scan",updated_at:at,
@@ -88,18 +90,41 @@ function functionSource(name){
   for(let i=open;i<app.length;i++){if(app[i]==="{")depth++;if(app[i]==="}"&&!--depth)return app.slice(start,i+1)}
   throw new Error(`function_missing:${name}`);
 }
+const siegeState={...state,technology:{branches:{siege_to_seize:{name:"Siege to Seize",state:"percent",percent:42}}}};
+const siegeFr=buildGlobalDiagnostic(siegeState,{},"fr"),siegeEn=buildGlobalDiagnostic(siegeState,{},"en-US");
+assert.ok(siegeFr.priorities.every(row=>!row.domain.startsWith("technology")),"a branch percentage alone must not populate the upgrade TOP 3");
+assert.doesNotMatch(JSON.stringify([siegeFr.priorities,siegeFr.today,siegeFr.seven_days]),/Siege to Seize/i);
+assert.ok(siegeEn.priorities.every(row=>!row.domain.startsWith("technology")));
+assert.doesNotMatch(JSON.stringify([siegeEn.priorities,siegeEn.today,siegeEn.seven_days]),/Siège et conquête/);
+const sourcedAdvice={priorities:[{kind:"technology",title:"Siege to Seize",target:"Siege to Seize",reason:"Siege to Seize is confirmed",action:"Improve Siege to Seize",
+  technology_evidence:"confirmed_node_cost",next_target:"Confirmed next node",cost_confirmed:true,source_updated_at:now}]};
+const localizedSourced=buildGlobalDiagnostic(siegeState,sourcedAdvice,"fr").priorities.find(item=>item.title.includes("Siège et conquête"));
+assert.ok(localizedSourced);
+for(const field of ["title","why","action"])assert.match(localizedSourced[field],/Siège et conquête/);
+assert.equal(localizeTechnologyAdviceText("Conseil Siege to Seize","es"),"Conseil Siege to Seize");
+assert.equal(technologyBranchDisplayName("siege_to_seize","Assiéger pour Saisir","fr"),"Siège et conquête");
+const techPanel={innerHTML:"",classList:{add(){},remove(){}}};
+const techRenderContext={$:()=>techPanel,t:key=>key,esc:String,lang:"fr",adaptiveObjectiveLabel:value=>value,
+  technologyBranchDisplayName,localizeTechnologyAdviceText};
+vm.runInNewContext(`${functionSource("renderTechnologyAdvicePanel")};renderTechnologyAdvicePanel(${JSON.stringify({
+  context:{objective:"pvp"},main:{key:"siege_to_seize",name:"Siege to Seize",percent:42,reason_key:"technology_advice_reason_pvp"},
+  next:[],locked:[],sources:[]
+})})`,techRenderContext);
+assert.match(techPanel.innerHTML,/Siège et conquête/);
+assert.doesNotMatch(techPanel.innerHTML,/Siege to Seize/);
 const nodes=new Map(),node=id=>{
   if(!nodes.has(id))nodes.set(id,{value:"A-file.png",innerHTML:"A-file.png",textContent:"Analyzing…",disabled:true,open:true,
     dataset:{scanReviewStatusKey:"old"},style:{removeProperty(key){delete this[key]}},
     classList:{add(){},remove(){},toggle(){}},removeAttribute(){}});
   return nodes.get(id);
 };
-const context={$:node,t:k=>k,lang:"fr",scanInputRevision:0,scanFileSelectionRevision:0,pendingExclusiveRequest:{owner:"A"},
+const context={$:node,t:k=>k,lang:"fr",adviceLanguage,adviceTextLanguageMatches,scanInputRevision:0,scanFileSelectionRevision:0,pendingExclusiveRequest:{owner:"A"},
   discardScanReviewDraft(){},renderRosterScanFiles(){},renderRosterScanDraft(){},scanImageData:"A-image",scanImageDataList:["A-image"],scanImageName:"A-file.png",
   pendingHeroSquadId:1,pendingHeroSuggestions:[],pendingHeroScanSlots:[],pendingHeroScannedAt:now,pendingHeroOwner:"A",
-  rosterScanFiles:[],rosterScanDraft:[],pendingExclusiveScan:[],pendingExclusiveScannedAt:now,
+  rosterScanFiles:[],rosterScanDraft:[],rosterScanCaptureStates:new Map(),pendingExclusiveScan:[],pendingExclusiveScannedAt:now,
   PLAYER_SCAN_BATCH_LIMIT:3,playerScanBatchLimit,MAX_FORMATION_BATCH_LENGTH:3_600_000,esc:String,aiUsesNativeCopy:()=>true,aiUiText:()=>({}),currentPlayerAdviceAnalysis:null,
   activeAcquisitionShopView:null,renderTechnologyAdvicePanel(){},renderGlobalDiagnostic,
+  renderHqProgressionReference(){},renderPlayer7DayPlan(){},
   state,buildDiagnosticShop,renderDiagnosticShop,
   diagnosticDisclosures:{capture(){},restore(){}}};
 context.scanSquadId=scanSquadId;

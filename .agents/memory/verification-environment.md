@@ -9,6 +9,12 @@ The full legacy beta verification suite must run with Supabase URL and service-r
 
 **How to apply:** Unset the Supabase variables only for that local test command; never alter the workspace secrets or production database.
 
+The beta-code acceptance test has a fixed production cutoff. When that date is in the past, freeze the test process clock before it reaches the API and seed invitation expiries against the same synthetic date; leave the production cutoff unchanged.
+
+**Why:** Node's application clock and the isolated PostgreSQL clock can diverge, so a partial clock override produces misleading owner-mismatch errors instead of exercising the intended expiration path.
+
+**How to apply:** Keep the test clock scoped to the isolated script, make expired/future fixture timestamps explicit, and restore the original `Date` in `finally`.
+
 The anonymous browser preview also masks private Player data and clears `#squadList`; interactive squad tests therefore need an authenticated beta session or a temporary test-only render fixture.
 
 **Why:** A blank squad list in preview is the privacy boundary, not evidence that squad rendering or accordion handlers failed.

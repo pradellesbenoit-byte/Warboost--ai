@@ -122,7 +122,7 @@ test("actual own-account cache preserves receipt across gameplay normalization a
   assert.equal(memory.has("fixture:different-fixture-owner"),false);
 });
 let resolveRead;
-const ctx=vm.createContext({Date,Intl,clearTimeout(){},cloudRetryTimer:null,pushTimer:null,
+const ctx=vm.createContext({Date,Intl,accountTechnicalToolsAllowed:()=>true,clearTimeout(){},cloudRetryTimer:null,pushTimer:null,
   cloudSession:{access_token:session,user:{id:owner}},betaState:{allowed:true},state:clone(saved),
   accountSyncOperations:createCloudOperations(),cloudDirty:false,cloudRevision:now,locale:"fr",
   navigator:{onLine:true},sessionApplyKey:value=>value?.access_token||"",betaConsentAccepted:()=>true,

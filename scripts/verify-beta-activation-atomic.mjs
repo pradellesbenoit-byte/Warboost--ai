@@ -12,6 +12,14 @@ import {betaAccessForUserAsync} from "../lib/beta-access.js";
 import {betaCodeVisible,betaActivationSucceeded,betaActivationErrorKey} from "../lib/beta-activation-ui.js";
 import {LANGUAGES,translator} from "../i18n.js";
 
+// Exercise the still-active window deterministically without extending the
+// production deadline, which is intentionally 2026-10-31.
+const realDate=Date,fixedTestNow=Date.parse("2026-10-15T12:00:00.000Z");
+globalThis.Date=class extends realDate{
+  constructor(...args){super(...(args.length?args:[fixedTestNow]))}
+  static now(){return fixedTestNow}
+};
+
 // Isolated Unix-socket-only PostgreSQL. No network, production credentials or real users.
 const run=promisify(execFile),dir=fs.mkdtempSync(path.join(os.tmpdir(),"wb-beta-atomic-"));
 const data=path.join(dir,"data"),port="55439",sqlArgs=["-h",dir,"-p",port,"-U","wb_audit","-d","postgres","-Atq","-v","ON_ERROR_STOP=1"];
@@ -74,10 +82,10 @@ async function request(handler,id,body){
 }
 const activate=(id=ids[0],code=validCode)=>request(support,id,{action:"beta_code_activate",code,email:"untrusted@example.test",user_id:ids[2],nickname:"Untrusted"});
 const count=()=>sql(`select count(*) from wb1_beta_invites where invited_by_user_id=${quote(source)} and status in ('pending','accepted')`);
-async function reset(){await sql("delete from wb1_beta_invites;update wb1_beta_signup_policy set accept_until='2026-10-31T23:59:59Z'");}
+async function reset(){await sql("delete from wb1_beta_invites;update wb1_beta_signup_policy set accept_until=now()+interval '30 days'");}
 async function seed({status="accepted",owner=null,expired=false,email="player1@example.test"}={}){
   await sql(`insert into wb1_beta_invites(email,status,accepted_user_id,invited_by_user_id,expires_at)
-    values(${quote(email)},${quote(status)},${owner?quote(owner):"null"},${quote(source)},${expired?"now()-interval '1 day'":"null"})`);
+    values(${quote(email)},${quote(status)},${owner?quote(owner):"null"},${quote(source)},${expired?"'2026-10-14T00:00:00Z'::timestamptz":"null"})`);
 }
 try{
   execFileSync("initdb",["-D",data,"-U","wb_audit","--auth=trust","--no-locale","-E","UTF8"],{stdio:"ignore"});
@@ -92,8 +100,11 @@ try{
   assert.ok(current.includes(`const BETA_CODE_SOURCE="${source}";`));
   assert.match(current,/const BETA_CODE_MAX_USERS=25;/);
   assert.equal(Number(await sql("select extract(epoch from accept_until)*1000 from wb1_beta_signup_policy")),
-    Date.parse(current.match(/const BETA_CODE_ACCEPT_UNTIL=Date.parse\("([^"]+)"\)/)[1]));
+    Date.parse(fs.readFileSync("lib/beta-access.js","utf8").match(/export const BETA_CODE_ACCEPT_UNTIL=Date.parse\("([^"]+)"\)/)[1]));
   assert.equal(await sql("select max_users from wb1_beta_signup_policy"),"25");
+  // Keep invalid-code coverage independent of the intentionally expired
+  // production cohort deadline; the dedicated expiry case below tests closure.
+  await sql("update wb1_beta_signup_policy set accept_until=now()+interval '30 days'");
   for(const role of ["anon","authenticated"]){
     await assert.rejects(sql(`set role ${role};select public.wb1_activate_beta_invitation(${quote(ids[0])},true)`),/permission denied/);
   }
@@ -125,7 +136,7 @@ try{
   for(const status of ["pending","accepted"]){
     await reset();await seed({status,owner:status==="accepted"?ids[0]:null,expired:true});
     const snapshot=await sql("select row_to_json(r) from wb1_beta_invites r");
-    r=await activate();assert.equal(r.json.error,"BETA_INVITE_EXPIRED");assert.equal(snapshot,await sql("select row_to_json(r) from wb1_beta_invites r"));
+    r=await activate();assert.equal(r.json.error,"BETA_INVITE_EXPIRED",JSON.stringify({status,snapshot,result:r.json}));assert.equal(snapshot,await sql("select row_to_json(r) from wb1_beta_invites r"));
     assert.equal(JSON.parse(await sql(`set role service_role;select wb1_activate_beta_invitation(${quote(ids[0])},true)`)).error,"BETA_INVITE_EXPIRED");
     p=await request(pro,ids[0]);assert.equal(betaCodeVisible(p.json,{logged:true}),false);
     if(status==="accepted"){
@@ -196,4 +207,4 @@ try{
     for(const key of ["beta_invitation_other_account","beta_access_expired","beta_code_invalid","beta_code_full"])
       assert.notEqual(translator(language)(key),key);
   console.log("PASS UI success requires explicit server approval; all supported languages have refusal messages");
-}finally{cleanup();}
+}finally{try{cleanup()}finally{globalThis.Date=realDate}}

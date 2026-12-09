@@ -1,6 +1,11 @@
+import {buildHqProgressionIntel} from "../lib/hq-progression-reference.js";
+import {translationCatalogue} from "../i18n.js";
+import {adviceLanguage,adviceLanguageCopy,adviceResponseLanguageMatches,SUPPORTED_ADVICE_LOCALES} from "../lib/advice-language.js";
 import {buildTechnologyAdvice} from "../lib/technology-advisor.js";
+import {technologyBranchDisplayName} from "../lib/technology-display.js";
+import {roleAwareGearAdvice} from "../lib/ai-advice-reliability.js";
 import {loadKnowledge} from "./_knowledge.js";
-import {scopedDiagnosticState,buildKnowledgeGuidance} from "../lib/knowledge-guidance.js";
+import {scopedDiagnosticState,buildKnowledgeGuidance,presentKnowledgeGuidance} from "../lib/knowledge-guidance.js";
 import {requireProductUser} from "../lib/pro-access.js";
 import {configured,getProfile,getAllianceMembership,getAllianceRoster} from "../lib/supabase.js";
 import {canonicalAllianceAuthorization} from "../lib/alliance-authorization.js";
@@ -8,18 +13,27 @@ import {normalizeLastWarNickname,normalizeServerId,normalizeAllianceTag} from ".
 import { metaAdjustment, metaContext, metaShopAdjustment } from '../lib/meta-intel.js';
 import {canonicalHeroName,heroType} from '../lib/heroes.js';
 import {classifyAllianceMember,summarizeAllianceActivity,normalizeAllianceRole} from '../lib/alliance-activity.js';
-import {freshnessInfo,refreshBeforePaidText} from '../lib/data-freshness.js';
+import {refreshBeforePaidText} from '../lib/data-freshness.js';
 import {canonicalShopStore,findShopReference,referenceCategoryForItem,referenceItemsForStrategy,shopReferenceStats,SHOP_REFERENCE_DATE} from '../lib/shop-catalog.js';
 import {formationBonusPct,mainSquadType,awakeningReadiness,awakeningDecisionScore,heroReshapeDecisionValue,season6TechPriorities,awakeningSwapAssessment,S6_AWAKENING_HEROES} from '../lib/season6-awakening.js';
 import {seasonLifecycle,seasonIsActive,activeSeasonProgress} from '../lib/season-lifecycle.js';
 import {buildAdaptiveContext,applyAdaptiveScoring,technologyOpportunity} from '../lib/adaptive-context.js';
 import {confirmedCompositionForSquad,selectPrimarySquad} from '../lib/squad-identity.js';
 import {scoreKnown,vsSituation,vsTrend,personalVsPosition,vsDecisionEngine} from '../lib/vs-live.js';
-import {LAST_WAR_RULES,LAST_WAR_RULES_VERSION,crystalEventEligibility,crystalBossGuidance,ammoBonanzaGuidance,shopRuleGuidance,lastWarRuleContext,ruleProvenance} from '../lib/last-war-rules.js';
+import {LAST_WAR_RULES,LAST_WAR_RULES_VERSION,crystalEventEligibility,lastWarRuleContext,ruleProvenance} from '../lib/last-war-rules.js';
 import {mergeFreshRecord} from "../lib/field-freshness.js";
-import {resolveDiagnosticState,buildGlobalDiagnostic} from "../lib/player-global-diagnostic.js";
+import {resolveDiagnosticState,buildGlobalDiagnostic,actionableTechnologyPriority} from "../lib/player-global-diagnostic.js";
 import {eventStrategyFromState} from "../lib/event-strategy.js";
 import {researchForAllianceManager} from "../lib/event-research-api.js";
+import {buildSeason7Guidance} from "../lib/season7-guidance.js";
+import {apiCopy,apiInline,apiSupplement,apiJoin,apiPublicCopy,adviceCopyScope,hasAdviceCopyScope,withAdviceCopyScope,
+  localizedFreshnessInfo as freshnessInfo} from "../server/advice-copy-context.js";
+function crystalBossGuidance(){
+  const r=LAST_WAR_RULES.crystal_boss;
+  return apiPublicCopy("rules.crystal",{attacks:r.attacks_per_day,reward:r.daily_reward.amount,after:r.daily_reward.after_attacks});
+}
+function shopRuleGuidance(){return apiPublicCopy("rules.shop")}
+function ammoBonanzaGuidance(){return apiPublicCopy("rules.ammo",{cap:LAST_WAR_RULES.ammo_bonanza.maximum_ammo_per_event})}
 const ENGINE_VERSION="2.5.28";
 function num(v){if(v===null||v===undefined||v==="")return null;const n=Number(v);return Number.isFinite(n)?n:null}
 function latestIso(...values){const valid=values.filter(Boolean).map(v=>({v,t:Date.parse(v)})).filter(x=>Number.isFinite(x.t)).sort((a,b)=>b.t-a.t);return valid[0]?.v||null}
@@ -90,12 +104,192 @@ export function hydrateHeroFromMemory(state,raw={}){
   }
   out.name=name;return out;
 }
+const CONFIRMED_HERO_MEMORY_SOURCES=new Set(["confirmed_scan","confirmed_manual","owner_confirmed_scan","lastwar_scan_confirmed","owner_confirmed","manual","explicit_confirmation"]);
+const HERO_MEMORY_DETAIL_FIELDS=["level","stars","power","exclusive","gear","awakening"];
+function namedHero(value){
+  const name=canonicalHeroName(value);
+  return name&&!/^(hero|héros)\s*\d+$/i.test(name)?name:"";
+}
+function memoryFieldConfirmed(record,field,kind){
+  const source=String(record?.field_source?.[field]||record?.source||"");
+  return CONFIRMED_HERO_MEMORY_SOURCES.has(source)||
+    (field==="exclusive"&&source==="exclusive_weapon")||
+    (kind==="weapon"&&field==="level"&&source==="exclusive_weapon");
+}
+function memoryRowBelongsToPlayer(record,{ownerId=null,playerId=null}={}){
+  for(const key of ["owner_id","user_id","account_id","beta_user_id"]){
+    const value=record?.[key];
+    if(value!=null&&value!==""){
+      if(!ownerId||String(value)!==String(ownerId))return false;
+    }
+  }
+  if(record?.player_id!=null&&record.player_id!==""){
+    if(!playerId||String(record.player_id)!==String(playerId))return false;
+  }
+  return true;
+}
+function confirmedMemoryRows(rows,{names,nameField,kind,ownerId,playerId}={}){
+  const allow=new Set((names||[]).map(heroKey).filter(Boolean));
+  const out=[];
+  for(const record of Array.isArray(rows)?rows:[]){
+    const name=namedHero(record?.[nameField]||record?.name);
+    if(!name||!allow.has(heroKey(name))||!memoryRowBelongsToPlayer(record,{ownerId,playerId}))continue;
+    const kept={...record,[nameField]:name};
+    let found=false;
+    for(const field of HERO_MEMORY_DETAIL_FIELDS){
+      if(record[field]===null||record[field]===undefined||record[field]===""||!memoryFieldConfirmed(record,field,kind))delete kept[field];
+      else found=true;
+    }
+    if(kind==="weapon"){
+      const level=Number(record.level);
+      if(!Number.isFinite(level))delete kept.level;
+      else found=true;
+      delete kept.power;
+    }
+    if(!found)continue;
+    kept.field_source={...(record.field_source||{})};
+    kept.field_updated_at={...(record.field_updated_at||{})};
+    out.push(kept);
+  }
+  return out;
+}
+function squadReviewContextFor(input={},id=1){
+  const rows=(Array.isArray(input?.squads)?input.squads:[]).filter(row=>Number(row?.id)===Number(id));
+  const raw=rows.length===1?rows[0]:rows.length?{}:
+    (input?.squads?.[Number(id)-1]?.id==null?input.squads?.[Number(id)-1]:{});
+  const composition=confirmedCompositionForSquad(raw||{},id);
+  const rawHeroes=Array.isArray(raw?.heroes)?raw.heroes:[];
+  const names=(composition||rawHeroes.map(hero=>hero?.name||hero?.hero_name||"")).map(namedHero);
+  const present=names.map((name,index)=>({name,index})).filter(row=>row.name);
+  const uniqueNames=new Set(present.map(row=>heroKey(row.name)));
+  const conflict=raw?.composition_conflict&&typeof raw.composition_conflict==="object"?raw.composition_conflict:{};
+  const pendingName=Array.isArray(conflict.scan_pending)&&conflict.scan_pending.some(item=>item?.field==="name");
+  const confirmedAt=raw?.composition_confirmed_at||raw?.last_confirmed_scan_at||null;
+  const changedAt=Date.parse(raw?.composition_changed_at||"");
+  const confirmationTime=Date.parse(raw?.composition_confirmed_at||"");
+  const changedAfterConfirmation=Number.isFinite(changedAt)&&Number.isFinite(confirmationTime)&&changedAt>confirmationTime;
+  const duplicateIdentities=uniqueNames.size<present.length;
+  const activeConflict=rows.length>1||conflict.status==="needs_verification"||pendingName||changedAfterConfirmation||duplicateIdentities;
+  const conflictDetails=[];
+  if(pendingName){
+    for(const item of conflict.scan_pending.filter(row=>row?.field==="name")){
+      const slot=Number(item?.slot);
+      conflictDetails.push({slot:Number.isInteger(slot)&&slot>=1&&slot<=5?slot:null,
+        confirmed_name:slot>=1&&slot<=5?names[slot-1]||"": "",
+        observed_name:namedHero(item?.value||item?.name||item?.candidate||"")});
+    }
+  }
+  if(changedAfterConfirmation&&composition){
+    rawHeroes.forEach((hero,index)=>{
+      const observed=namedHero(hero?.name||hero?.hero_name||"");
+      const confirmed=namedHero(composition[index]||"");
+      if(observed&&confirmed&&heroKey(observed)!==heroKey(confirmed))
+        conflictDetails.push({slot:index+1,confirmed_name:confirmed,observed_name:observed});
+    });
+  }
+  if(duplicateIdentities){
+    const firstByName=new Map();
+    present.forEach(({name,index})=>{
+      const key=heroKey(name),first=firstByName.get(key);
+      if(first!==undefined)conflictDetails.push({slot:index+1,confirmed_name:name,observed_name:name,duplicate_with_slot:first+1});
+      else firstByName.set(key,index);
+    });
+  }
+  const freshness=composition?freshnessInfo(confirmedAt,"player","en"):null;
+  const staleComposition=Boolean(composition&&freshness?.status==="stale");
+  const legacyNeedsRescan=Boolean(raw?.needs_rescan===true&&composition&&!activeConflict&&!staleComposition);
+  const missingSlots=Array.from({length:5},(_,index)=>index+1).filter(slot=>!names[slot-1]);
+  return {id:Number(id),identityConfirmed:Boolean(composition),identifiedCount:uniqueNames.size,identifiedNames:[...uniqueNames],
+    missingSlots,activeConflict,conflictDetails,conflictStatus:activeConflict?(pendingName?"pending_identity":conflict.status||"composition_changed"):null,
+    confirmedAt,staleComposition,freshness,legacyNeedsRescan,needsRescan:raw?.needs_rescan===true,
+    duplicateSquadRows:rows.length>1,composition};
+}
+export function buildScopedPlayerAdviceState(input={},requested=1,ownerId=null){
+  const scoped=scopedDiagnosticState(input,requested),state=scoped.state;
+  const review=squadReviewContextFor(input,scoped.id);
+  if(review.legacyNeedsRescan){
+    const index=(state.squads||[]).findIndex(row=>Number(row?.id)===scoped.id);
+    if(index>=0)state.squads[index]={...state.squads[index],needs_rescan:false};
+  }
+  const names=scoped.identityConfirmed&&!review.activeConflict?scoped.squad.heroes.map(hero=>hero.name).filter(Boolean):[];
+  if(names.length){
+    const identity={ownerId,playerId:input?.player_id||input?.player?.player_id||null};
+    state.hero_profiles=confirmedMemoryRows(input?.hero_profiles,{...identity,names,nameField:"hero_name",kind:"profile"});
+    state.hero_progression=confirmedMemoryRows(input?.hero_progression,{...identity,names,nameField:"hero_name",kind:"progression"});
+    state.exclusive_weapons=confirmedMemoryRows(input?.exclusive_weapons,{...identity,names,nameField:"hero_name",kind:"weapon"});
+  }
+  return {state:resolveDiagnosticState(state),reviewContext:review};
+}
+function squadReviewCopy(lang){
+  const fr=lang==="fr";
+  const copy=apiSupplement("site_0");
+  // Review context is built before the request's copy scope exists. Rebuild
+  // its freshness label from numeric evidence, never reuse its English prose.
+  return {...copy,stale:f=>copy.stale(f?{...f,label:adviceCopyScope().messages.text("freshness_copy_stale",
+    {count:f.age_days})}:f)};
+}
+function squadDetailsForNotice(heroes,state,lang){
+  const copy=squadReviewCopy(lang),missing=[],aged=[],undated=[];
+  for(const {h} of heroes){
+    const name=namedHero(h?.name);if(!name)continue;
+    const absent=[],old=[];
+    for(const field of ["level","stars","power","exclusive","gear"]){
+      const value=field==="exclusive"?metric(h?.exclusive):field==="gear"?gearMetric(h?.gear):num(h?.[field]);
+      if(value===null||(field==="power"&&value<=0)){absent.push(copy.fieldLabels[field]);continue;}
+      const at=field==="exclusive"
+        ?exclusiveFieldUpdatedAt(state,name,h)
+        :h?.field_updated_at?.[field]||h?.updated_at||null;
+      const freshness=freshnessInfo(at,"player",lang);
+      if(freshness.status==="stale")old.push(copy.fieldLabels[field]);
+      else if(freshness.status==="unknown"&&field==="exclusive")undated.push(`${name}: ${copy.fieldLabels[field]}`);
+    }
+    if(absent.length)missing.push(`${name}: ${absent.join(", ")}`);
+    if(old.length)aged.push(`${name}: ${old.join(", ")}`);
+  }
+  return {missing,aged,undated};
+}
+function squadNotice(review,details,lang){
+  const copy=squadReviewCopy(lang),parts=[];
+  if(review?.activeConflict){
+    const conflicts=(review.conflictDetails||[]).slice(0,5).map(item=>{
+      const slot=item.slot?`${lang==="fr"?"emplacement":"slot"} ${item.slot}`:"";
+      const names=[item.confirmed_name,item.observed_name].filter(Boolean);
+      const pair=names.length>1&&names[0]!==names[1]?`${names[0]} → ${names[1]}`:names[0]||"";
+      const duplicate=item.duplicate_with_slot?` (${apiInline("site_0")} ${item.duplicate_with_slot})`:"";
+      return [slot,pair].filter(Boolean).join(" : ")+duplicate;
+    }).filter(Boolean);
+    parts.push(`${copy.conflict}${conflicts.length?` ${conflicts.join("; ")}`:""}`);
+  }
+  else if(review?.staleComposition)parts.push(copy.stale(review.freshness));
+  else if(review&&!review.identityConfirmed){
+    parts.push(review.identifiedCount>=5?copy.unconfirmed:copy.incomplete(review.identifiedCount,review.missingSlots));
+  }
+  if(details?.missing?.length)parts.push(copy.missing(details.missing));
+  if(details?.aged?.length)parts.push(copy.aged(details.aged));
+  if(details?.undated?.length)parts.push(copy.undated(details.undated));
+  return parts.join(" ");
+}
 function heroMemoryUpdatedAt(state,name,fallback=null){
   return latestIso(heroWeaponByName(state,name)?.updated_at,heroProgressionByName(state,name)?.updated_at,heroProfileByName(state,name)?.updated_at,fallback);
 }
+function exclusiveFieldUpdatedAt(state,name,hero){
+  const weapon=heroWeaponByName(state,name),progress=heroProgressionByName(state,name),profile=heroProfileByName(state,name);
+  const directSource=String(hero?.field_source?.exclusive||"");
+  const directAt=["confirmed_scan","confirmed_manual","owner_confirmed_scan","lastwar_scan_confirmed","owner_confirmed","manual","exclusive_weapon","hero_progression"]
+    .includes(directSource)?hero?.field_updated_at?.exclusive:null;
+  return latestIso(
+    directAt,
+    weapon?.field_updated_at?.exclusive,
+    weapon?.field_updated_at?.level,
+    weapon?.updated_at,
+    progress?.field_updated_at?.exclusive,
+    progress?.exclusive_updated_at,
+    profile?.field_updated_at?.exclusive,
+    profile?.exclusive_updated_at
+  );
+}
 function localePack(locale){
-  const x=String(locale||"en").toLowerCase();
-  if(x.startsWith("fr"))return "fr";if(x.startsWith("es"))return "es";if(x.startsWith("de"))return "de";if(x.startsWith("ja"))return "ja";if(x.startsWith("zh"))return "zh";if(x.startsWith("ar"))return "ar";return "en";
+  return adviceLanguage(locale)||"en-GB";
 }
 const T={
   fr:{
@@ -155,27 +349,33 @@ const T={
     main:(n,p)=>`ركّز مواردك على ${n} (${p}).`,mainDetail:(n,p,g)=>`ركّز مواردك على ${n} (${p}). ${g}`,noSquad:"امسح فريقاً واحداً على الأقل لتفعيل تشخيص PRO.",needHeroes:n=>`أعد مسح ${n} على شاشة تظهر الأبطال الخمسة. يحتاج WarBoost إلى المستويات والنجوم والسلاح الحصري والمعدات لترتيب المشتريات بدقة.`,level:(h,g,t)=>`${h} أقل بـ ${g} مستوى من أعلى بطل في الفريق (الهدف المرصود: Lv.${t}).`,stars:(h,g)=>`${h} يحتاج ${g} نجمة للوصول إلى 5★.`,exclusive:(h,g,t)=>`السلاح الحصري لـ ${h} أقل بـ ${g} مستوى من أفضل مستوى ظاهر (${t}).`,gear:(h,g,t)=>`معدات ${h} أقل بـ ${g} مستوى من أفضل مستوى ظاهر (${t}).`,drone:(l,p)=>`الدرون: ${l?`Lv.${l}`:"المستوى غير مقروء"}${p?` · ${p}`:""}. استثمر بعد فجوات الفريق الرئيسي الأعلى.`,scanMissing:l=>`ما زال ${l} بحاجة للمسح لمقارنة كل الفرق المتاحة في حسابك.`,actionLevel:h=>`ارفع مستوى ${h} أولاً ثم أعد المسح لقياس المكسب.`,actionStars:h=>`أعطِ الأولوية لشظايا ${h} / شظايا UR العامة.`,actionExclusive:h=>`ضع شظايا السلاح الحصري في ${h} قبل توزيعها على فريق آخر.`,actionGear:h=>`طوّر أضعف معدات ${h} أولاً.`,actionDrone:"احتفظ بمكونات الدرون وبيانات القتال حتى تعالج أكبر فجوتين للأبطال.",actionScan:"لا تشترِ الآن: أكمل المسح أولاً لتجنب إنفاق خاطئ.",freeHero:"متاجر التحالف / الشرف / الأحداث: شظايا UR عامة أو شظايا البطل عند توفرها.",paidHero:"إذا دفعت، اختر فقط حزمة تحتوي شظايا هذه الأولوية.",freeLevel:"المكافآت والأحداث والمتاجر المجانية: خبرة الأبطال.",paidLevel:"تجنب الحزم العامة؛ اشترِ خبرة فقط إذا كان فرق المستوى يعيق الفريق 1.",freeExclusive:"الأحداث والمتاجر: شظايا السلاح الحصري.",paidExclusive:"اشترِ حزمة السلاح الحصري فقط إذا كانت تسرّع البطل ذي الأولوية مباشرة وكان مردود التكلفة جيداً؛ لا توزّع الشظايا على عدة أبطال.",freeGear:"الشرف / الأحداث: خامات التطوير ومخططات المعدات.",paidGear:"حزمة المعدات/المخططات فقط إذا كانت المعدات هي العائق الرئيسي.",freeDrone:"الأحداث والمتاجر: مكونات الدرون / بيانات القتال.",paidDrone:"حزمة الدرون فقط بعد الأولويات الأعلى.",freeNone:"لا تنفق قبل اكتمال المسح.",paidNone:"لا يُنصح بشراء مدفوع مع بيانات ناقصة.",focusHold:n=>`لا توزع الموارد على ${n} قبل إصلاح فجوات الفريق الرئيسي ذات الأولوية.`,squadStatusMain:"الأولوية الرئيسية",squadStatusReady:"ثانوي",squadStatusLow:"احتفاظ",squadStatusMissing:"يحتاج مسح",confidence:n=>`الثقة ${n}%`,titles:{scan:"إكمال البيانات",level:"مستوى البطل",stars:"نجوم البطل",exclusive:"السلاح الحصري",gear:"المعدات",drone:"الدرون",focus:"تركيز الموارد"}
   }
 };
-function heroName(h,i,lang){const n=canonicalHeroName(h?.name);if(n&&!/^(hero|héros)\s*\d+$/i.test(n))return n;return lang==="fr"?`Héros ${i+1}`:lang==="es"?`Héroe ${i+1}`:lang==="de"?`Held ${i+1}`:lang==="ja"?`英雄${i+1}`:lang==="zh"?`英雄${i+1}`:lang==="ar"?`البطل ${i+1}`:`Hero ${i+1}`}
-function squadName(s,i,lang){return lang==="fr"?`Escouade ${i+1}`:lang==="es"?`Escuadrón ${i+1}`:lang==="de"?`Trupp ${i+1}`:lang==="ja"?`部隊 ${i+1}`:lang==="zh"?`队伍 ${i+1}`:lang==="ar"?`الفريق ${i+1}`:`Squad ${i+1}`}
+function heroName(h,i,lang){const n=canonicalHeroName(h?.name);if(n&&!/^(hero|héros)\s*\d+$/i.test(n))return n;return adviceCopyScope(lang).player.heroName(i+1)}
+function squadName(s,i,lang){return adviceCopyScope(lang).player.squadName(i+1)}
 function heroDetailCoverage(sq){
-  const hs=(sq?.heroes||[]).filter(heroConfigured);if(!hs.length)return 0;
+  const hs=(sq?.heroes||[]).filter(h=>namedHero(h?.name));if(!hs.length)return 0;
   let fields=0,total=hs.length*5;
-  hs.forEach(h=>{if(num(h?.level)!==null)fields++;if(num(h?.stars)!==null)fields++;if(num(h?.power)!==null)fields++;if(cleanName(h?.exclusive))fields++;if(cleanName(h?.gear))fields++});
+  hs.forEach(h=>{
+    if(num(h?.level)!==null)fields++;
+    if(num(h?.stars)!==null)fields++;
+    if(num(h?.power)!==null&&num(h?.power)>0)fields++;
+    if(metric(h?.exclusive)!==null)fields++;
+    if(gearMetric(h?.gear)!==null)fields++;
+  });
   return Math.round(fields/total*100);
 }
 function hasRecordedDroneDetail(value){return Array.isArray(value)?value.length>0:value&&typeof value==="object"?Object.keys(value).length>0:value!==null&&value!==undefined&&value!==""}
 function droneDataNote(state,lang){
   const drone=state?.drone||{},endgame=state?.endgame||{},components=hasRecordedDroneDetail(drone.components)||hasRecordedDroneDetail(endgame.drone_components),chips=hasRecordedDroneDetail(drone.chips)||hasRecordedDroneDetail(endgame.drone_chips),missing=[];
-  if(!components)missing.push(lang==="fr"?"composants":"Drone components");
-  if(!chips)missing.push(lang==="fr"?"puces de compétence":"Skill Chips");
-  missing.push(lang==="fr"?"Combat Boost (non confirmé dans les données Drone enregistrées)":"Combat Boost (not represented in the supported saved Drone data)");
-  if(lang==="fr")return `Données Drone manquantes ou non confirmées : ${missing.join(", ")}. Vérifie-les en jeu ; la lecture OCR de ces détails n’est pas confirmée.`;
-  if(lang==="es")return `Datos del dron ausentes o sin confirmar: ${missing.join(", ")}. Verifícalos en el juego; no se confirma que el OCR lea estos detalles.`;
-  if(lang==="de")return `Drohnen-Daten fehlen oder sind unbestätigt: ${missing.join(", ")}. Prüfe sie im Spiel; eine OCR-Erkennung dieser Details wird nicht behauptet.`;
-  if(lang==="ja")return `ドローン情報が未提供または未確認です：${missing.join("、")}。ゲーム内で確認してください。これらの詳細をOCRが読み取ったとは確認できていません。`;
-  if(lang==="zh")return `无人机数据缺失或未确认：${missing.join("、")}。请在游戏中核对；此处不声称 OCR 已读取这些详情。`;
-  if(lang==="ar")return `بيانات الدرون مفقودة أو غير مؤكدة: ${missing.join("، ")}. تحقق منها داخل اللعبة؛ لا ندّعي أن OCR قرأ هذه التفاصيل.`;
-  return `Drone details missing or unconfirmed: ${missing.join(", ")}. Check them in game; OCR has not been confirmed to read these details.`;
+  if(!components)missing.push(apiInline("site_1"));
+  if(!chips)missing.push(apiInline("site_2"));
+  missing.push(apiInline("site_3"));
+  ;
+  ;
+  ;
+  ;
+  ;
+  ;
+  return apiInline("site_4",missing);
 }
 function optionalSquadStatus(lang){return ({fr:"Optionnelle · à débloquer dans Last War",en:"Optional · unlockable in Last War",es:"Opcional · desbloqueable en Last War",de:"Optional · in Last War freischaltbar",ja:"任意 · Last Warで解放可能",zh:"可选 · 可在 Last War 中解锁",ar:"اختياري · يمكن فتحه في Last War"})[lang]||"Optional · unlockable in Last War"}
 
@@ -205,7 +405,7 @@ de:(h,c,t)=>`${h} ist auf EX${c}. Der nächste effiziente Meilenstein ist EX${t}
 ja:(h,c,t)=>`${h} は EX${c}。次の効率的な節目は EX${t}。WarBoost は単純な均等化より 10/20/30 の節目を優先します。`,
 zh:(h,c,t)=>`${h} 当前 EX${c}。下一个高效节点是 EX${t}；WarBoost 优先 10/20/30 节点，而不是简单拉平等级。`,
 ar:(h,c,t)=>`${h} عند EX${c}. نقطة الكفاءة التالية هي EX${t}؛ يعطي WarBoost الأولوية لمراحل 10/20/30 بدلاً من مساواة المستويات فقط.`};
-function exReason(locale,h,c,t){return (EX_TEXT[localePack(locale)]||EX_TEXT.en)(h,c,t)}
+function exReason(locale,h,c,t){return apiCopy("EX_TEXT",locale)(h,c,t)}
 const AWAKENING_TEXT={
   fr:{title:"Éveil / Reshape",ready:(h)=>`${h} remplit les prérequis visibles d'Éveil S6. Compare son gain marginal aux EX, équipements, technologie et Drone avant de dépenser.`,unknown:(h)=>`${h} est éligible à l'Éveil S6 mais les fragments d'Éveil nominatifs ne sont pas confirmés. Scanne l'écran Éveil avant toute dépense.`,shards:(h,n)=>`${h} a ${n} fragment${n>1?"s":""} d'Éveil nominatif${n>1?"s":""} visible${n>1?"s":""} ; le seuil d'ouverture observé est 50.`,action:(h)=>`Priorise l'Éveil de ${h} uniquement si son gain marginal dépasse les autres goulots du compte.`,free:"Événements/Saison : fragments d'Éveil du héros, si disponibles.",paid:"Pack Éveil uniquement pour le héros prioritaire et seulement si le gain calculé justifie le coût.",gateEx:(h)=>`${h} doit atteindre EX20 avant l'Éveil : ce palier EX devient un goulot de déblocage.`,gateStars:(h)=>`${h} doit atteindre 5★ avant l'Éveil : les étoiles deviennent un goulot de déblocage.`,mono:n=>`Bonus de formation mono-type détecté : +${n}% PV/ATQ/DEF.`,hybrid:"Composition hybride : WarBoost applique une pénalité prudente tant qu'une synergie mesurée ne justifie pas le mélange."},
   en:{title:"Awakening / Reshape",ready:(h)=>`${h} meets the visible S6 Awakening gates. Compare its marginal gain with EX, gear, technology and Drone before spending.`,unknown:(h)=>`${h} is S6-Awakening eligible but named Awakening shards are not confirmed. Scan the Awakening screen before spending.`,shards:(h,n)=>`${h} has ${n} visible named Awakening shard${n===1?"":"s"}; the observed unlock threshold is 50.`,action:(h)=>`Prioritize ${h}'s Awakening only when its marginal gain beats the account's other bottlenecks.`,free:"Season/events: hero-specific Awakening shards when available.",paid:"Buy an Awakening pack only for the priority hero and only when calculated gain justifies cost.",gateEx:(h)=>`${h} must reach EX20 before Awakening; this EX breakpoint becomes an unlock bottleneck.`,gateStars:(h)=>`${h} must reach 5★ before Awakening; stars become an unlock bottleneck.`,mono:n=>`Mono-type formation bonus detected: +${n}% HP/ATK/DEF.`,hybrid:"Hybrid composition: WarBoost applies a cautious penalty unless measured synergy justifies the mix."},
@@ -232,7 +432,7 @@ Object.assign(AWAKENING_TEXT,{
   cs:{title:"Probuzení / Reshape",ready:h=>`${h} splňuje viditelné podmínky Probuzení S6. Porovnej mezní přínos s EX, výbavou, technologií a Dronem.`,unknown:h=>`${h} je způsobilý pro Probuzení S6, ale specifické střepy nejsou potvrzeny. Naskenuj obrazovku Probuzení.`,shards:(h,n)=>`${h}: viditelných specifických střepů Probuzení ${n}; pozorovaný práh 50.`,action:h=>`Upřednostni Probuzení ${h} jen pokud mezní přínos překoná ostatní úzká místa.`,free:"Sezóna/události: specifické střepy Probuzení hrdiny, pokud jsou dostupné.",paid:"Balíček Probuzení pouze pro prioritního hrdinu, pokud vypočtený přínos ospravedlní cenu.",gateEx:h=>`${h} musí dosáhnout EX20 před Probuzením.`,gateStars:h=>`${h} musí dosáhnout 5★ před Probuzením.`,mono:n=>`Zjištěn bonus formace jednoho typu: +${n}% HP/ATK/DEF.`,hybrid:"Hybridní sestava: opatrná penalizace bez změřené synergie."},
   sv:{title:"Awakening / Reshape",ready:h=>`${h} uppfyller de synliga S6 Awakening-kraven. Jämför marginalnyttan med EX, utrustning, teknik och Drönare.`,unknown:h=>`${h} är berättigad till S6 Awakening men hjältespecifika skärvor är inte bekräftade. Skanna Awakening-skärmen.`,shards:(h,n)=>`${h}: ${n} synliga hjältespecifika Awakening-skärvor; observerad tröskel 50.`,action:h=>`Prioritera ${h}s Awakening bara om marginalnyttan slår övriga flaskhalsar.`,free:"Säsong/event: hjältespecifika Awakening-skärvor om tillgängliga.",paid:"Awakening-paket endast för prioritetshjälten om beräknad nytta motiverar kostnaden.",gateEx:h=>`${h} måste nå EX20 före Awakening.`,gateStars:h=>`${h} måste nå 5★ före Awakening.`,mono:n=>`Bonus för formation av en typ upptäckt: +${n}% HP/ATK/DEF.`,hybrid:"Hybridformation: försiktig nedvärdering utan uppmätt synergi."}
 });
-function awakeningText(locale){return AWAKENING_TEXT[shopLocaleKey(locale)]||AWAKENING_TEXT.en}
+function awakeningText(locale){return apiCopy("AWAKENING_TEXT",locale)}
 function dataConfidence(squads,drone){
   let score=0,max=0;
   squads.forEach((s,i)=>{if(i===3&&!squadConfigured(s))return;max+=20;if(s?.needs_rescan===true){score+=Math.min(5,heroDetailCoverage(s)/100*5);return}if(squadConfigured(s))score+=5;if(num(s?.power)!==null)score+=5;const c=heroDetailCoverage(s);score+=c/100*10});
@@ -278,7 +478,7 @@ const TECH_TIMING_TEXT={
   ar:{now:"توقيت جيد: اليوم 3 من VS يعطي قيمة أعلى لترقيات التقنية.",before:d=>`إذا كان VS هو الأولوية، احتفظ بموارد التقنية لليوم 3 من الدورة الحالية (اليوم ${d}).`,after:d=>`اليوم 3 من VS مضى في هذه الدورة (اليوم ${d}). احتفظ بها لليوم 3 القادم إلا إذا كان الاختناق الحالي يعطي قيمة أعلى بوضوح الآن.`}
 };
 function timingWindow(kind,state,lang,meta={}){
-  const day=Number(state?.vs?.day),heroLane=["level","stars","exclusive","awakening"].includes(kind),tx=VS_TIMING_TEXT[lang]||VS_TIMING_TEXT.en,tt=TECH_TIMING_TEXT[lang]||TECH_TIMING_TEXT.en;
+  const day=Number(state?.vs?.day),heroLane=["level","stars","exclusive","awakening"].includes(kind),tx=apiCopy("VS_TIMING_TEXT",lang),tt=apiCopy("TECH_TIMING_TEXT",lang);
   if(kind==="scan")return {status:"now",best_day:null,label:tx.scan};
   if(vsDecisionEngine(state?.vs||{},{now:new Date()}).stale){
     return {status:"refresh_before_spend",best_day:null,label:freshnessInfo(state?.vs?.updated_at||null,"vs",lang).label};
@@ -309,8 +509,8 @@ function allHeroDecisionValues(state,mainSquadIndex=0){
   squads.forEach((sq,i)=>{if(sq?.needs_rescan===true)return;(i===mainSquadIndex?mainHeroes:(sq?.heroes||[])).filter(heroConfigured).forEach(h=>add(h,i+1))});progress.forEach(h=>add(h,null));rows.sort((a,b)=>b.strategic_value_index-a.strategic_value_index||String(a.hero).localeCompare(String(b.hero)));return {scope:'all-configured-heroes-across-scanned-squads',main_type:mainType,formation_bonus_pct:mainBonus,heroes:rows,exact_power_projection:false};
 }
 function candidate(kind,title,reason,action,buyFree,buyPaid,target,impact,cost,state,lang,meta={}){
-  const presentation={hero:canonicalHeroName(meta?.hero||target),current_label:meta?.current_label||null,next_target:meta?.next_target||null,progress_label:(meta?.current_label&&meta?.next_target)?`${meta.current_label} → ${meta.next_target}`:null};
-  const timing=timingAdjustment(kind,state,meta),window=timingWindow(kind,state,lang,meta),intel=metaAdjustment({kind,target,...meta},state,lang);
+  const presentation={hero:["exclusive","stars","gear","level","awakening"].includes(kind)?canonicalHeroName(meta?.hero||target):null,current_label:meta?.current_label||null,next_target:meta?.next_target||null,progress_label:(meta?.current_label&&meta?.next_target)?`${meta.current_label} → ${meta.next_target}`:null};
+  const timing=timingAdjustment(kind,state,meta),window=timingWindow(kind,state,lang,meta),intel=metaAdjustment({kind,target,...meta},state,lang,{messages:adviceCopyScope().messages});
   const freshnessDomain=kind==="drone"?"drone":kind==="scan"?null:"player";
   const freshness=freshnessDomain?freshnessInfo(meta?.source_updated_at,freshnessDomain,lang):null;
   const safePaid=freshness?.blocks_paid?refreshBeforePaidText(lang):buyPaid;
@@ -329,7 +529,7 @@ const MISSING_EXCLUSIVE_TEXT={
   zh:(s,n)=>({title:"核对专属武器",target:`EX · ${s}`,reason:`WarBoost 尚未获得 ${n.join("、")} 的可靠EX数值。在确认前，把无人机排在这些英雄之前并不安全。`,action:"在投入专武碎片、稀有组件或付费资源前，先扫描或确认主力小队的专属武器。"}),
   ar:(s,n)=>({title:"تحقق من الأسلحة الحصرية",target:`EX · ${s}`,reason:`لا يملك WarBoost بعد قيمة EX موثوقة لـ ${n.join("، ")}. قبل تأكيدها، ليس من الآمن وضع الدرون قبل هؤلاء الأبطال.`,action:"امسح أو أكد الأسلحة الحصرية للفريق الرئيسي قبل إنفاق الشظايا أو المكونات النادرة أو المال."})
 };
-function missingExclusiveDataText(lang,squad,names){return (MISSING_EXCLUSIVE_TEXT[lang]||MISSING_EXCLUSIVE_TEXT.en)(squad,names)}
+function missingExclusiveDataText(lang,squad,names){return apiCopy("MISSING_EXCLUSIVE_TEXT",lang)(squad,names)}
 
 const EX_COMPARISON_TEXT={
   fr:{leader:(c,cs,n,ns,d)=>`Classé n°1 parmi les armes exclusives analysées : ${c} (${cs}/100) devance ${n} (${ns}/100) de ${d} point${d>1?"s":""}. Le classement combine rendement marginal, coût relatif jusqu’au prochain palier, rôle dans l’escouade, contexte/méta datée et timing.`,follower:(r,c,cs,l,ls,d)=>`Classé n°${r} parmi les armes exclusives : ${c} (${cs}/100) reste derrière ${l} (${ls}/100) de ${d} point${d>1?"s":""} après comparaison du rendement marginal, du coût relatif, du rôle, du contexte/méta datée et du timing.`,solo:(c,cs)=>`${c} est la seule arme exclusive avec un prochain palier fiable actuellement classable (${cs}/100).`},
@@ -349,8 +549,8 @@ const EX_STATUS_TEXT={
   zh:{eligible:"已比较",cap:"已达EX30 · 10/20/30模型无更高节点",missing:"EX待核对",other:"无可排名节点"},
   ar:{eligible:"تمت المقارنة",cap:"تم بلوغ EX30 · لا توجد عتبة 10/20/30 أعلى في النموذج",missing:"يجب التحقق من EX",other:"لا توجد عتبة قابلة للترتيب"}
 };
-function exComparisonPack(lang){return EX_COMPARISON_TEXT[localePack(lang)]||EX_COMPARISON_TEXT.en}
-function exStatusPack(lang){return EX_STATUS_TEXT[localePack(lang)]||EX_STATUS_TEXT.en}
+function exComparisonPack(lang){return apiCopy("EX_COMPARISON_TEXT",lang)}
+function exStatusPack(lang){return apiCopy("EX_STATUS_TEXT",lang)}
 function buildExclusiveComparison(mainHeroes,scoredCandidates,lang){
   const ranked=(Array.isArray(scoredCandidates)?scoredCandidates:[]).filter(x=>x.kind==="exclusive").sort((a,b)=>(b.marginal_value_score??b.severity)-(a.marginal_value_score??a.severity)||b.severity-a.severity||b.roi_score-a.roi_score);
   const rankByHero=new Map(ranked.map((x,i)=>[canonicalHeroName(x.hero||x.target).toLowerCase(),{candidate:x,rank:i+1}]));
@@ -368,8 +568,8 @@ function buildExclusiveComparison(mainHeroes,scoredCandidates,lang){
 function exclusiveComparisonTail(comparison,lang){
   const rows=comparison?.heroes||[],caps=rows.filter(x=>x.status==="model_cap").map(x=>x.hero),missing=rows.filter(x=>x.status==="missing").map(x=>x.hero),l=localePack(lang);
   const bits=[];
-  if(caps.length)bits.push(l==="fr"?`${caps.join(", ")} : EX30 déjà atteint dans le modèle 10/20/30, donc aucune dépense EX supplémentaire n’est classée.`:l==="es"?`${caps.join(", ")}: EX30 ya alcanzado en el modelo 10/20/30; no se clasifica gasto EX adicional.`:l==="de"?`${caps.join(", ")}: EX30 im 10/20/30-Modell bereits erreicht; keine weitere EX-Ausgabe wird bewertet.`:l==="ja"?`${caps.join("、")}：10/20/30モデルでEX30到達済みのため、追加EX投資は順位付けしません。`:l==="zh"?`${caps.join("、")}：10/20/30模型中已达EX30，因此不对额外EX投入排名。`:l==="ar"?`${caps.join("، ")}: تم بلوغ EX30 في نموذج 10/20/30، لذلك لا يتم ترتيب إنفاق EX إضافي.`:`${caps.join(", ")}: EX30 already reached in the 10/20/30 model, so no additional EX spend is ranked.`);
-  if(missing.length)bits.push(l==="fr"?`EX de ${missing.join(", ")} à confirmer avant comparaison complète.`:l==="es"?`Confirma el EX de ${missing.join(", ")} antes de una comparación completa.`:l==="de"?`EX von ${missing.join(", ")} vor einem vollständigen Vergleich bestätigen.`:l==="ja"?`完全比較の前に ${missing.join("、")} のEXを確認してください。`:l==="zh"?`完整比较前请确认 ${missing.join("、")} 的EX。`:l==="ar"?`أكد EX لـ ${missing.join("، ")} قبل المقارنة الكاملة.`:`Verify ${missing.join(", ")} EX before a complete comparison.`);
+  if(caps.length)bits.push(apiSupplement("site_1",caps));
+  if(missing.length)bits.push(apiSupplement("site_2",missing));
   return bits.join(" ");
 }
 const EX_TIE_TEXT={
@@ -386,7 +586,7 @@ function rankAwareExclusiveWhy(comparison,chosen,lang){
   const rows=comparison?.heroes||[],hero=canonicalHeroName(chosen.hero||chosen.target),row=rows.find(x=>x.hero.toLowerCase()===hero.toLowerCase()),leader=rows.find(x=>x.exclusive_rank===1),next=rows.find(x=>x.exclusive_rank===2),tx=exComparisonPack(lang);
   if(!row||!row.exclusive_rank)return exclusiveComparisonTail(comparison,lang);
   const score=Math.round(Number(row.marginal_value_score)||0);let text="";
-  const tie=EX_TIE_TEXT[localePack(lang)]||EX_TIE_TEXT.en;
+  const tie=apiCopy("EX_TIE_TEXT",lang);
   if(row.exclusive_rank===1){if(next){const ns=Math.round(Number(next.marginal_value_score)||0),d=Math.max(0,score-ns);text=d===0?tie.leader(row.hero,next.hero,score):tx.leader(row.hero,score,next.hero,ns,d)}else text=tx.solo(row.hero,score)}
   else {
     const previous=rows.find(x=>x.exclusive_rank===row.exclusive_rank-1);
@@ -396,15 +596,15 @@ function rankAwareExclusiveWhy(comparison,chosen,lang){
   const tail=exclusiveComparisonTail(comparison,lang);return [text,tail].filter(Boolean).join(" ");
 }
 const EX_RANK_ACTION={
-  fr:{one:h=>`Priorité principale actuelle : concentre les fragments d’arme exclusive sur ${h}, puis recalcule au prochain palier.`,two:(h,l)=>`Deuxième priorité : garde ${h} derrière ${l}. N’y bascule que si la priorité n°1 est volontairement différée par le timing, les ressources ou un palier.`,three:(h,l)=>`Troisième priorité : ${h} reste une option, mais ne détourne pas les fragments des priorités n°1/n°2 sauf si elles sont volontairement différées.`},
-  en:{one:h=>`Current main priority: focus exclusive-weapon shards on ${h}, then recalculate at the next breakpoint.`,two:(h,l)=>`Second priority: keep ${h} behind ${l}. Switch only if #1 is deliberately deferred by timing, resources or a breakpoint.`,three:(h,l)=>`Third priority: ${h} remains an option, but do not divert shards from #1/#2 unless those priorities are deliberately deferred.`},
-  es:{one:h=>`Prioridad principal actual: concentra los fragmentos de arma exclusiva en ${h} y recalcula en el próximo hito.`,two:(h,l)=>`Segunda prioridad: mantén ${h} detrás de ${l}. Cambia solo si la n.º 1 se difiere por timing, recursos o hito.`,three:(h,l)=>`Tercera prioridad: ${h} sigue siendo opción, pero no desvíes fragmentos de la n.º 1/n.º 2 salvo que se difieran deliberadamente.`},
-  de:{one:h=>`Aktuelle Hauptpriorität: Exklusivwaffen-Splitter auf ${h} konzentrieren und am nächsten Meilenstein neu berechnen.`,two:(h,l)=>`Zweite Priorität: ${h} bleibt hinter ${l}. Nur wechseln, wenn Nr. 1 wegen Timing, Ressourcen oder Meilenstein bewusst verschoben wird.`,three:(h,l)=>`Dritte Priorität: ${h} bleibt eine Option, aber Splitter nicht von Nr. 1/Nr. 2 abziehen, außer diese werden bewusst verschoben.`},
-  ja:{one:h=>`現在の最優先：専用武器欠片を ${h} に集中し、次の節目で再計算します。`,two:(h,l)=>`第2優先：${h} は ${l} の後。1位をタイミング・資源・節目の都合で意図的に延期する場合のみ切り替えます。`,three:(h,l)=>`第3優先：${h} も候補ですが、1位/2位を意図的に延期しない限り欠片を分散しません。`},
-  zh:{one:h=>`当前第一优先：专武碎片集中给 ${h}，到下一节点后重新计算。`,two:(h,l)=>`第二优先：${h} 排在 ${l} 之后。只有第1优先因时机、资源或节点被主动延后时才切换。`,three:(h,l)=>`第三优先：${h} 仍是候选，但除非第1/第2优先被主动延后，否则不要分散碎片。`},
-  ar:{one:h=>`الأولوية الرئيسية الحالية: ركّز شظايا السلاح الحصري على ${h} ثم أعد الحساب عند العتبة التالية.`,two:(h,l)=>`الأولوية الثانية: أبقِ ${h} بعد ${l}. انتقل إليه فقط إذا تم تأجيل الأولوية 1 عمداً بسبب التوقيت أو الموارد أو العتبة.`,three:(h,l)=>`الأولوية الثالثة: يبقى ${h} خياراً، لكن لا تحول الشظايا من الأولوية 1/2 إلا إذا تم تأجيلهما عمداً.`}
+  fr:{one:h=>`Première priorité EX parmi les EX du TOP 3 retenu : concentre les fragments sur ${h}, puis recalcule au prochain palier.`,two:(h,l)=>`Priorité EX suivante du TOP 3 retenu : ${h} vient après ${l}, et non après la priorité globale. Ne bascule que si ${l} est volontairement différé selon le timing, les ressources ou le palier.`,three:(h,l)=>`Autre option EX du TOP 3 retenu : ${h} vient après ${l}. Ne détourne pas les fragments sauf si la priorité EX précédente est volontairement différée.`},
+  en:{one:h=>`First EX priority among the EX entries retained in the TOP 3: focus shards on ${h}, then recalculate at the next breakpoint.`,two:(h,l)=>`Next EX priority in the retained TOP 3: ${h} follows ${l}, not the overall priority. Switch only if ${l} is deliberately deferred for timing, resources or a breakpoint.`,three:(h,l)=>`Another EX option in the retained TOP 3: ${h} follows ${l}. Do not divert shards unless the previous EX priority is deliberately deferred.`},
+  es:{one:h=>`Primera prioridad EX entre las EX del TOP 3 seleccionado: concentra los fragmentos en ${h} y vuelve a calcular en el próximo hito.`,two:(h,l)=>`Siguiente prioridad EX del TOP 3 seleccionado: ${h} va después de ${l}, no de la prioridad global. Cambia solo si ${l} se aplaza deliberadamente por tiempo, recursos o un hito.`,three:(h,l)=>`Otra opción EX del TOP 3 seleccionado: ${h} va después de ${l}. No desvíes fragmentos salvo que la prioridad EX anterior se aplace deliberadamente.`},
+  de:{one:h=>`Erste EX-Priorität unter den EX-Einträgen der ausgewählten TOP 3: Splitter auf ${h} konzentrieren und am nächsten Meilenstein neu berechnen.`,two:(h,l)=>`Nächste EX-Priorität in den ausgewählten TOP 3: ${h} folgt auf ${l}, nicht auf die Gesamtpriorität. Nur wechseln, wenn ${l} bewusst verschoben wird.`,three:(h,l)=>`Weitere EX-Option in den ausgewählten TOP 3: ${h} folgt auf ${l}. Splitter nur bei bewusstem Aufschub der vorherigen EX-Priorität umleiten.`},
+  ja:{one:h=>`選択されたTOP 3内の最初のEX優先：${h}に欠片を集中し、次の節目で再計算します。`,two:(h,l)=>`選択されたTOP 3内の次のEX候補：${h}は${l}の次で、全体優先度の次ではありません。${l}を意図的に延期する場合のみ切り替えます。`,three:(h,l)=>`選択されたTOP 3内の別のEX候補：${h}は${l}の次です。前のEX優先を意図的に延期しない限り欠片を分散しません。`},
+  zh:{one:h=>`所选TOP 3中的首个EX优先项：集中碎片给${h}，并在下个节点重新计算。`,two:(h,l)=>`所选TOP 3中的下一个EX选项：${h}排在${l}之后，而不是全局优先项之后。仅在主动推迟${l}时切换。`,three:(h,l)=>`所选TOP 3中的另一个EX选项：${h}排在${l}之后。除非主动推迟前一个EX优先项，否则不要分散碎片。`},
+  ar:{one:h=>`أول أولوية EX ضمن عناصر EX المختارة في أفضل 3: ركّز الشظايا على ${h} ثم أعد الحساب عند المرحلة التالية.`,two:(h,l)=>`خيار EX التالي ضمن أفضل 3 المختارة: يأتي ${h} بعد ${l} وليس بعد الأولوية العامة. انتقل فقط إذا أُجّل ${l} عمداً.`,three:(h,l)=>`خيار EX آخر ضمن أفضل 3 المختارة: يأتي ${h} بعد ${l}. لا تحوّل الشظايا إلا إذا أُجّلت أولوية EX السابقة عمداً.`}
 };
-function rankedExclusiveAction(rank,hero,leader,lang){const tx=EX_RANK_ACTION[localePack(lang)]||EX_RANK_ACTION.en;return rank===1?tx.one(hero):rank===2?tx.two(hero,leader):tx.three(hero,leader)}
+function rankedExclusiveAction(rank,hero,leader,lang){const tx=apiCopy("EX_RANK_ACTION",lang);return rank===1?tx.one(hero):rank===2?tx.two(hero,leader):tx.three(hero,leader)}
 function bottleneckFamily(kind){return kind==="level"||kind==="stars"||kind==="exclusive"||kind==="gear"?"hero":kind}
 function selectSmartTop3(candidates,lang){
   const sorted=[...candidates].sort((a,b)=>(b.marginal_value_score??b.severity)-(a.marginal_value_score??a.severity)||b.severity-a.severity||b.roi_score-a.roi_score||b.impact_score-a.impact_score);
@@ -438,7 +638,7 @@ const TECHNOLOGY_REC_TEXT={
   zh:{title:"科技",reason:(l,p)=>`${l} 当前为 ${p}%。WarBoost 会与英雄、专武、装备、觉醒和无人机比较边际收益，而不是使用固定优先级。`,action:l=>`仅当 ${l} 的边际收益仍高于其他已发现瓶颈时投入。`,free:"活动／免费商店：该科技分支所需资源（如有）。",paid:"避免通用礼包；只有能直接加速当前优先科技分支时才考虑付费。"},
   ar:{title:"التقنية",reason:(l,p)=>`${l} عند ${p}%. يقارن WarBoost العائد الهامشي مع الأبطال وEX والمعدات والإيقاظ والدرون بدلاً من أولوية ثابتة.`,action:l=>`استثمر في ${l} فقط ما دام عائده الهامشي أعلى من الاختناقات الأخرى المكتشفة.`,free:"الأحداث والمتاجر المجانية: موارد التقنية المناسبة لهذا الفرع عند توفرها.",paid:"تجنب الحزم العامة؛ الشراء المدفوع فقط إذا سرّع هذا الفرع ذي الأولوية مباشرة."}
 };
-function technologyRecText(lang){return TECHNOLOGY_REC_TEXT[lang]||TECHNOLOGY_REC_TEXT.en}
+function technologyRecText(lang){return apiCopy("TECHNOLOGY_REC_TEXT",lang)}
 function avoidNowText(lang,mainName,topKinds){
   const packs={
     fr:[
@@ -452,19 +652,28 @@ function avoidNowText(lang,mainName,topKinds){
       `Do not spend a scarce resource just for power if VS or Season timing gives better value.`
     ]
   };
-  const base=packs[lang]||packs.en;
+  const base=apiCopy("avoidNowText__packs",lang,{mainName});
   const out=[...base];
-  if(topKinds.includes("exclusive")) out.push(lang==="fr"?"Ne disperse pas les fragments d'arme exclusive sur plusieurs héros à la fois.":"Do not split exclusive-weapon shards across several heroes at once.");
+  if(topKinds.includes("exclusive")) out.push(apiInline("site_5"));
   return out.slice(0,3);
 }
 
-function buildPlayerAnalysis(state,locale){
-  const lang=localePack(locale),p=T[lang],loc=String(locale||"en-GB");
-  const squads=Array.from({length:4},(_,i)=>state?.squads?.[i]||{id:i+1,heroes:[]});
+function buildPlayerAnalysis(state,locale,reviewOverride=null){
+  if(!hasAdviceCopyScope())return withAdviceCopyScope(locale,scope=>
+    scope.messages.annotate(buildPlayerAnalysis(state,locale,reviewOverride)),{
+      names:(state?.squads||[]).flatMap(s=>(s?.heroes||[]).map(h=>h?.name).filter(Boolean))
+    });
+  const copyScope=adviceCopyScope(locale),lang=localePack(locale),p=copyScope.player,loc=copyScope.locale;
+  const season7Guidance=buildSeason7Guidance(state,locale);
+  const rawSquads=Array.from({length:4},(_,i)=>state?.squads?.[i]||{id:i+1,heroes:[]});
+  const reviewBySquad=rawSquads.map((s,i)=>reviewOverride?.id===i+1?reviewOverride:squadReviewContextFor({squads:[s]},i+1));
+  const squads=rawSquads.map((s,i)=>reviewBySquad[i]?.legacyNeedsRescan?{...s,needs_rescan:false}:s);
+  state={...(state||{}),squads};
   const configured=squads.map((s,i)=>({s,i})).filter(x=>squadConfigured(x.s));
-  if(!configured.length)return {summary:p.noSquad,confidence:0,confidence_label:p.confidence(0),priorities:[],squads:squads.map((s,i)=>({id:i+1,name:squadName(s,i,lang),power:null,status:i===3?optionalSquadStatus(lang):p.squadStatusMissing,data_quality:0,gap_to_main:null,optional:i===3})),focus_squad:null};
+  if(!configured.length)return {summary:p.noSquad,confidence:0,confidence_label:p.confidence(0),priorities:[],squads:squads.map((s,i)=>({id:i+1,name:squadName(s,i,lang),power:null,status:i===3?optionalSquadStatus(lang):p.squadStatusMissing,data_quality:0,gap_to_main:null,optional:i===3})),focus_squad:null,season7_guidance:season7Guidance};
   const selected=selectPrimarySquad({squads});
   const main=selected||configured[0],mainPower=num(main.s.power),mainName=squadName(main.s,main.i,lang);
+  const mainReview=reviewOverride?.id===main.i+1?reviewOverride:reviewBySquad[main.i]||squadReviewContextFor({squads:[main.s]},main.i+1);
   const strongestConfigured=[...configured].filter(x=>num(x.s.power)!==null).sort((a,b)=>num(b.s.power)-num(a.s.power))[0]||main;
   const weaponList=Array.isArray(state?.exclusive_weapons)?state.exclusive_weapons:[];
   const progressionList=Array.isArray(state?.hero_progression)?state.hero_progression:[];
@@ -476,11 +685,33 @@ function buildPlayerAnalysis(state,locale){
   // Squad slots provide identity/current visible data; hero_profiles, hero_progression and exclusive_weapons
   // restore only the SAME hero's known fields. Nothing is ever inherited from a previous slot occupant.
   const enhancedHeroes=squadHeroesForAnalysis(main.s).map(h=>hydrateHeroFromMemory(state,h));
-  const heroes=enhancedHeroes.map((h,i)=>({h,i})).filter(x=>heroConfigured(x.h));
+  const heroes=mainReview?.identityConfirmed?enhancedHeroes.map((h,i)=>({h,i})).filter(x=>namedHero(x.h?.name)):[];
   const coverage=heroDetailCoverage({...main.s,heroes:enhancedHeroes});
   const candidates=[];
-  if(heroes.length<5||coverage<60){candidates.push(candidate("scan",p.titles.scan,p.needHeroes(mainName),p.actionScan,p.freeNone,p.paidNone,mainName,99,.55,state,lang,{missing_field:"selected_squad_data",source_updated_at:main.s.updated_at||null}));}
-  else{
+  const reviewCopy=squadReviewCopy(lang);
+  if(mainReview?.activeConflict){
+    const countText=mainReview.identifiedCount<5?(apiInline("site_6",mainReview)):"";
+    candidates.push(candidate("scan",apiInline("site_7"),
+      `${reviewCopy.conflict}${countText}`,
+      apiInline("site_8"),
+      p.freeNone,p.paidNone,mainName,100,.30,state,lang,{missing_field:"squad_identity_conflict",source_updated_at:main.s.updated_at||null}));
+  }else if(mainReview?.staleComposition){
+    candidates.push(candidate("scan",apiInline("site_9"),
+      reviewCopy.stale(mainReview.freshness),
+      apiInline("site_10"),
+      p.freeNone,p.paidNone,mainName,96,.35,state,lang,{missing_field:"stale_squad_composition",source_updated_at:mainReview.confirmedAt||null}));
+  }else if(mainReview&&!mainReview.identityConfirmed){
+    const reason=mainReview.identifiedCount>=5?reviewCopy.unconfirmed:
+      reviewCopy.incomplete(mainReview.identifiedCount,mainReview.missingSlots);
+    const action=mainReview.identifiedCount>=5
+      ?(apiInline("site_11"))
+      :(apiInline("site_12"));
+    candidates.push(candidate("scan",mainReview.identifiedCount>=5?
+      (apiInline("site_13")):p.titles.scan,
+      reason,action,p.freeNone,p.paidNone,mainName,99,.55,state,lang,
+      {missing_field:"squad_identity",identified_heroes:mainReview.identifiedCount,expected_heroes:5,missing_slots:mainReview.missingSlots,source_updated_at:main.s.updated_at||null}));
+  }
+  {
     const squadType=squadTypeFromHeroes(heroes),formationBonus=formationBonusPct(enhancedHeroes),measuredHybrid=state?.season?.measured_hybrid_synergy===true,awTx=awakeningText(locale);
     const levels=heroes.map(x=>num(x.h.level)).filter(x=>x!==null), levelTarget=levels.length?Math.max(...levels):null;
     const gears=heroes.map(({h})=>gearMetric(h.gear)).filter(x=>x!==null), gearTarget=gears.length?Math.max(...gears):null;
@@ -488,38 +719,72 @@ function buildPlayerAnalysis(state,locale){
       const hn=heroName(h,i,lang),baseImportance=heroImportance(h,heroes,squadType),offType=Boolean(squadType&&heroType(hn)&&heroType(hn)!==squadType),importance=baseImportance*((offType&&!measuredHybrid)?0.90:1),awReady=awakeningReadiness(h,weaponList,state?.season||{}),awEligible=seasonIsActive(state?.season||{})&&Number(state?.season?.number)===6&&Boolean(S6_AWAKENING_HEROES[canonicalHeroName(hn)]);
       const lv=num(h.level);if(lv!==null&&levelTarget!==null&&levelTarget-lv>=3){const gap=levelTarget-lv,impact=Math.min(92,(67+gap*2.2)*importance),cost=.72+gap/18;candidates.push(candidate("level",p.titles.level,p.level(hn,gap,levelTarget),p.actionLevel(hn),p.freeLevel,p.paidLevel,hn,impact,cost,state,lang,{hero:hn,current:lv,current_label:`Lv.${lv}`,next_target:`Lv.${levelTarget}`,source_updated_at:fieldUpdatedAt(h,"level")}));}
       const st=num(h.stars);if(st!==null&&st<5){const gap=Math.max(.1,Math.round((5-st)*10)/10),gate=awEligible?8:0,impact=Math.min(99,(82+gap*5+gate)*importance),cost=.9+gap*.42,reason=p.stars(hn,gap)+(awEligible?` ${awTx.gateStars(hn)}`:"");candidates.push(candidate("stars",p.titles.stars,reason,p.actionStars(hn),p.freeHero,p.paidHero,hn,impact,cost,state,lang,{hero:hn,current:st,current_label:`${st}★`,next_target:`${Math.min(5,Math.ceil((st+.1)*2)/2)}★`,awakening_gate:awEligible,source_updated_at:fieldUpdatedAt(h,"stars")}));}
-      const ex=metric(h.exclusive),exTarget=nextKnownExBreakpoint(ex);if(ex!==null&&exTarget!==null){const raw=exPriorityScore(hn,squadType,ex,exTarget),gap=exTarget-ex,gate=awEligible&&ex<20&&exTarget===20?11:0,impact=Math.min(99,(64+raw*.28+gate)*importance),cost=.75+gap/12,reason=exReason(locale,hn,ex,exTarget)+(gate?` ${awTx.gateEx(hn)}`:"");candidates.push(candidate("exclusive",p.titles.exclusive,reason,p.actionExclusive(hn),p.freeExclusive,p.paidExclusive,hn,impact,cost,state,lang,{hero:hn,current:ex,current_label:`EX${ex}`,next_target:`EX${exTarget}`,breakpoint:exTarget,awakening_gate:gate>0,source_updated_at:fieldUpdatedAt(h,"exclusive")||heroUpdatedAt(hn)}));}
-      if(awEligible&&st!==null&&st>=5&&ex!==null&&ex>=20){const awScore=awakeningDecisionScore({hero:h,weapons:weaponList,season:state?.season||{},mainType:squadType,formationBonus,importance}),shards=awReady?.awakening?.named_shards,reason=(shards===null?awTx.unknown(hn):shards>=50||awReady?.unlock_confirmed?awTx.ready(hn):awTx.shards(hn,shards))+` ${formationBonus>=20?awTx.mono(formationBonus):(!measuredHybrid&&formationBonus<20?awTx.hybrid:"")}`,cost=awReady?.unlock_confirmed?.82:shards===null?1.20:shards>=50?1.0:1.35;candidates.push(candidate("awakening",awTx.title,reason,awTx.action(hn),awTx.free,awTx.paid,hn,Math.max(58,awScore||58),cost,state,lang,{hero:hn,current:awReady?.awakening?.stars,current_label:awReady?.unlock_confirmed?(awReady?.awakening?.stars!==null?`Awakening ${awReady.awakening.stars}★`:awTx.title):"Awakening locked/unknown",next_target:awReady?.unlock_confirmed?"Next Awakening step":"Awakening unlock",named_shards:shards,fragment_cost_known:shards!==null,source_updated_at:latestIso(progressionByHero(hn)?.updated_at,weaponByHero(hn)?.updated_at,main.s.updated_at)}));}
-      const gr=gearMetric(h.gear);if(gr!==null&&gearTarget!==null&&gearTarget-gr>=3){const gap=gearTarget-gr,impact=Math.min(94,(65+gap*1.7)*importance),cost=.68+gap/16;candidates.push(candidate("gear",p.titles.gear,p.gear(hn,Math.round(gap*10)/10,gearTarget),p.actionGear(hn),p.freeGear,p.paidGear,hn,impact,cost,state,lang,{hero:hn,current:gr,current_label:`Nv.${gr}`,next_target:`Nv.${gearTarget}`,source_updated_at:fieldUpdatedAt(h,"gear")}));}
-    }
-    const exUnknown=heroes.map(({h,i})=>({h,i,name:heroName(h,i,lang)})).filter(x=>metric(x.h.exclusive)===null).map(x=>x.name);
-    const reliableHeroCandidates=candidates.filter(x=>["level","stars","exclusive","awakening","gear"].includes(x.kind)).length;
-    if(exUnknown.length&&reliableHeroCandidates<3&&!candidates.some(x=>x.kind==="scan")){
-      const gapText=missingExclusiveDataText(lang,mainName,exUnknown);
-      candidates.push(candidate("scan",gapText.title,gapText.reason,gapText.action,p.freeNone,p.paidNone,gapText.target,94,.22,state,lang,{missing_field:"exclusive",missing_heroes:exUnknown,source_updated_at:main.s.updated_at||null}));
+      const ex=metric(h.exclusive),exTarget=nextKnownExBreakpoint(ex);if(ex!==null&&exTarget!==null){const raw=exPriorityScore(hn,squadType,ex,exTarget),gap=exTarget-ex,gate=awEligible&&ex<20&&exTarget===20?11:0,impact=Math.min(99,(64+raw*.28+gate)*importance),cost=.75+gap/12,reason=exReason(locale,hn,ex,exTarget)+(gate?` ${awTx.gateEx(hn)}`:"");candidates.push(candidate("exclusive",p.titles.exclusive,reason,p.actionExclusive(hn),p.freeExclusive,p.paidExclusive,hn,impact,cost,state,lang,{hero:hn,current:ex,current_label:`EX${ex}`,next_target:`EX${exTarget}`,breakpoint:exTarget,awakening_gate:gate>0,source_updated_at:exclusiveFieldUpdatedAt(state,hn,h)}));}
+      if(awEligible&&st!==null&&st>=5&&ex!==null&&ex>=20){
+        const awScore=awakeningDecisionScore({hero:h,weapons:weaponList,season:state?.season||{},mainType:squadType,formationBonus,importance}),
+          shards=awReady?.awakening?.named_shards,
+          reason=(shards===null?awTx.unknown(hn):shards>=50||awReady?.unlock_confirmed?awTx.ready(hn):awTx.shards(hn,shards))+
+            ` ${formationBonus>=20?awTx.mono(formationBonus):(!measuredHybrid&&formationBonus<20?awTx.hybrid:"")}`,
+          cost=awReady?.unlock_confirmed?.82:shards===null?1.20:shards>=50?1.0:1.35,
+          messages=copyScope.messages,
+          currentLabel=awReady?.unlock_confirmed
+            ?messages.join([awTx.title,...(awReady?.awakening?.stars!=null?[`${awReady.awakening.stars}★`]:[])])
+            :messages.join([awTx.title,messages.text("scan_review_label_unknown")]," · "),
+          nextTarget=awReady?.unlock_confirmed?awTx.title:
+            messages.join([awTx.title,messages.text("scan_review_label_unlocked")]," · ");
+        candidates.push(candidate("awakening",awTx.title,reason,awTx.action(hn),awTx.free,awTx.paid,hn,
+          Math.max(58,awScore||58),cost,state,lang,{hero:hn,current:awReady?.awakening?.stars,
+            current_label:currentLabel,next_target:nextTarget,named_shards:shards,
+            fragment_cost_known:shards!==null,source_updated_at:latestIso(progressionByHero(hn)?.updated_at,weaponByHero(hn)?.updated_at,main.s.updated_at)}));
+      }
+      const gr=gearMetric(h.gear);if(gr!==null&&gearTarget!==null&&gearTarget-gr>=3){
+        const gap=gearTarget-gr,roleGear=roleAwareGearAdvice(h,lang,{messages:copyScope.messages});
+        // A relative numeric gap is not an exact item-level ROI or proof that every gear should be equal.
+        // Role-dependent next action remains conditional on the equipment screen and real resource cost.
+        const impact=Math.min(94,(65+gap*1.7)*importance)*(roleGear.role?1:0.9),cost=.68+gap/16;
+        candidates.push(candidate("gear",p.titles.gear,`${p.gear(hn,Math.round(gap*10)/10,gearTarget)} ${roleGear.reason}`,
+          roleGear.action,p.freeGear,p.paidGear,hn,impact,cost,state,lang,
+          {hero:hn,current:gr,current_label:`Lv.${gr}`,next_target:`Lv.${gearTarget}`,
+           combat_role:roleGear.role,role_focus:roleGear.focus,gain_confirmed:false,cost_confirmed:false,
+           source_updated_at:fieldUpdatedAt(h,"gear")}));
+      }
     }
     const dLevel=num(state?.drone?.level),dPower=num(state?.drone?.power_m);if(dLevel!==null||dPower!==null){const impact=dLevel===null?62:dLevel<100?84:dLevel<150?75:dLevel<200?66:58;candidates.push(candidate("drone",p.titles.drone,p.drone(dLevel,dPower!==null?fmt(dPower,loc):null),p.actionDrone,p.freeDrone,p.paidDrone,"Drone",impact,1.15,state,lang,{source_updated_at:state?.drone?.updated_at||null}));}
   }
-  const selectedEvidenceStale=heroes.some(({h})=>["level","stars","exclusive","gear"].some(key=>{
-    const value=key==="gear"?cleanName(h?.gear):key==="exclusive"?metric(h?.exclusive):num(h?.[key]);
-    return value!==null&&value!==""&&freshnessInfo(fieldUpdatedAt(h,key),"player",lang).blocks_paid;
-  }));
-  if((main.s.needs_rescan===true||selectedEvidenceStale)&&!candidates.some(x=>x.kind==="scan")){
-    candidates.push(candidate("scan",p.titles.scan,p.needHeroes(mainName),p.actionScan,p.freeNone,p.paidNone,mainName,96,.35,state,lang,{missing_field:selectedEvidenceStale?"selected_squad_stale":"selected_squad_review",source_updated_at:main.s.updated_at||null}));
-  }
+  const details=squadDetailsForNotice(heroes,state,lang);
+  const squadDataNotice=squadNotice(mainReview,details,lang);
   const formationBonus=formationBonusPct(enhancedHeroes),mainType=mainSquadType(enhancedHeroes);
   const adaptiveContext=buildAdaptiveContext(state,{mainType,formationBonusPct:formationBonus,locale:loc});
   const techContext=mainType?adaptiveContext:{...adaptiveContext,technology:{...adaptiveContext.technology,values:(adaptiveContext.technology?.values||[]).filter(item=>item.key!=="type_mastery_pct")}};
-  const techOpp=technologyOpportunity(state,techContext);if(techOpp){const tt=technologyRecText(lang);candidates.push(candidate("technology",tt.title,tt.reason(techOpp.label,Math.round(techOpp.pct)),tt.action(techOpp.label),tt.free,tt.paid,techOpp.label,techOpp.impact,techOpp.cost,state,lang,{current:techOpp.pct,current_label:`${Math.round(techOpp.pct)}%`,technology_lane:techOpp.lane,source_updated_at:techOpp.source_updated_at}));}
+  const techOpp=technologyOpportunity(state,techContext);
+  // Keep branch-level guidance in technology_advice. A percentage and an
+  // estimated scoring cost do not prove the next node, its benefit or its cost.
+  if(techOpp&&actionableTechnologyPriority({kind:"technology",...techOpp})){
+    const tt=technologyRecText(lang);candidates.push(candidate("technology",tt.title,tt.reason(techOpp.label,Math.round(techOpp.pct)),tt.action(techOpp.label),tt.free,tt.paid,techOpp.label,techOpp.impact,techOpp.cost,state,lang,{...techOpp,current:techOpp.pct,current_label:`${Math.round(techOpp.pct)}%`,technology_lane:techOpp.lane}));
+  }
   const scoredCandidates=applyAdaptiveScoring(candidates,adaptiveContext);
   scoredCandidates.sort((a,b)=>(b.marginal_value_score??b.severity)-(a.marginal_value_score??a.severity)||b.severity-a.severity||b.roi_score-a.roi_score||b.impact_score-a.impact_score);
   // V2.4.9: adaptive scoring ranks the complete reliable candidate pool; it does not replace the underlying Diagnostic PRO candidate builders.
   const unique=selectSmartTop3(scoredCandidates,lang);
   const exclusiveComparison=buildExclusiveComparison(enhancedHeroes,scoredCandidates,lang);
-  const exclusiveLeader=unique.find(x=>x.kind==="exclusive")?.hero||unique.find(x=>x.kind==="exclusive")?.target||"#1";
-  unique.forEach((x,i)=>{x.rank=i+1;if(x.kind==="exclusive"){x.comparison_note=rankAwareExclusiveWhy(exclusiveComparison,x,lang);x.action=rankedExclusiveAction(x.rank,canonicalHeroName(x.hero||x.target),canonicalHeroName(exclusiveLeader),lang)}});
-  const comparison=squads.map((s,i)=>{const power=num(s.power),configuredHere=squadConfigured(s),needsRescan=s?.needs_rescan===true,optional=i===3&&!configuredHere,isMain=i===main.i,ratio=mainPower&&power!==null?power/mainPower:null,dataQ=Math.round((configuredHere?20:0)+(power!==null?20:0)+heroDetailCoverage(s)*.6),detected=(s?.heroes||[]).filter(heroConfigured).length,complete=detected>=5;let status=optional?optionalSquadStatus(lang):p.squadStatusMissing;if(configuredHere&&!needsRescan)status=isMain?p.squadStatusMain:(ratio!==null&&ratio>=.75?p.squadStatusReady:p.squadStatusLow);if(needsRescan)status=p.squadStatusMissing;return {id:i+1,name:squadName(s,i,lang),power,power_label:power!==null?fmt(power,loc):"—",status,data_quality:Math.max(0,Math.min(needsRescan?45:100,dataQ)),gap_to_main:mainPower&&power!==null?Math.max(0,Math.round((mainPower-power)*100)/100):null,optional,needs_rescan:needsRescan,heroes_detected:detected,composition_complete:complete&&!needsRescan};});
-  const mainHeroesDetected=heroes.length,compositionComplete=mainHeroesDetected>=5;
+  const retainedExclusive=unique.filter(x=>x.kind==="exclusive");
+  unique.forEach((x,i)=>{
+    x.rank=i+1;
+    if(x.kind==="exclusive"){
+      const exclusiveRank=retainedExclusive.indexOf(x)+1;
+      const previous=retainedExclusive[exclusiveRank-2];
+      x.exclusive_priority_rank=exclusiveRank;
+      x.comparison_note=rankAwareExclusiveWhy(exclusiveComparison,x,lang);
+      x.action=rankedExclusiveAction(
+        exclusiveRank,
+        canonicalHeroName(x.hero||x.target),
+        canonicalHeroName(previous?.hero||previous?.target||""),
+        lang
+      );
+    }
+  });
+  const comparison=squads.map((s,i)=>{const review=reviewBySquad[i],power=num(s.power),configuredHere=squadConfigured(s),optional=i===3&&!configuredHere,needsRescan=configuredHere&&(s?.needs_rescan===true||!review?.identityConfirmed||review?.activeConflict||review?.staleComposition),isMain=i===main.i,ratio=mainPower&&power!==null?power/mainPower:null,dataQ=Math.round((configuredHere?20:0)+(power!==null?20:0)+heroDetailCoverage(s)*.6),detected=(s?.heroes||[]).filter(h=>namedHero(h?.name)).length,complete=Boolean(review?.identityConfirmed&&detected>=5&&!review?.activeConflict&&!review?.staleComposition);let status=optional?optionalSquadStatus(lang):p.squadStatusMissing;if(configuredHere&&!needsRescan)status=isMain?p.squadStatusMain:(ratio!==null&&ratio>=.75?p.squadStatusReady:p.squadStatusLow);if(needsRescan)status=p.squadStatusMissing;return {id:i+1,name:squadName(s,i,lang),power,power_label:power!==null?fmt(power,loc):"—",status,data_quality:Math.max(0,Math.min(needsRescan?45:100,dataQ)),gap_to_main:mainPower&&power!==null?Math.max(0,Math.round((mainPower-power)*100)/100):null,optional,needs_rescan:needsRescan,heroes_detected:Math.max(detected,review?.identifiedCount||0),composition_complete:complete};});
+  const mainHeroesDetected=Math.max(heroes.length,mainReview?.identifiedCount||0),compositionComplete=Boolean(mainReview?.identityConfirmed&&mainHeroesDetected>=5&&!mainReview?.activeConflict&&!mainReview?.staleComposition);
   let conf=dataConfidence(squads,state?.drone||{});if(coverage<60)conf=Math.min(conf,82);if(!compositionComplete)conf=Math.min(conf,72);if(weaponList.length)conf=Math.min(96,conf+3);conf=Math.round(conf*.85+adaptiveContext.confidence*.15);
   const top=unique[0];
   const metaTopicForKind=k=>k==="exclusive"?"exclusive":k==="gear"?"gear":k==="drone"?"drone":null;
@@ -534,13 +799,19 @@ function buildPlayerAnalysis(state,locale){
   }
   const decisionFreshness=top?.data_freshness||freshnessInfo(main.s.updated_at||null,"player",lang);
   conf=Math.max(0,Math.min(96,conf-(decisionFreshness?.confidence_penalty||0)));
-  const incompleteNote=!compositionComplete?(lang==="fr"?` Composition incomplète : ${mainHeroesDetected}/5 héros détectés, les recommandations restent prudentes.`:` Incomplete composition: ${mainHeroesDetected}/5 heroes detected; recommendations remain cautious.`):"";
-  const summary=(top?p.mainDetail(mainName,mainPower!==null?fmt(mainPower,loc):"—",top.reason):p.main(mainName,mainPower!==null?fmt(mainPower,loc):"—"))+incompleteNote+` ${droneDataNote(state,lang)}`;
+  const incompleteNote=!compositionComplete?(apiInline("site_14",mainHeroesDetected)):"";
+  const summary=(top?p.mainDetail(mainName,mainPower!==null?fmt(mainPower,loc):"—",top.reason):p.main(mainName,mainPower!==null?fmt(mainPower,loc):"—"))+incompleteNote+(squadDataNotice?` ${squadDataNotice}`:"")+` ${droneDataNote(state,lang)}${season7Guidance.status==="active_confirmed"&&adviceLanguage(season7Guidance.copy_locale)===adviceLanguage(locale)?` ${season7Guidance.summary}`:""}`;
   const bottleneck=top?{kind:top.kind,target:top.target||null,hero:top.hero||null,next_target:top.next_target||null,resource_family:top.resource_family||resourceFamily(top.kind),severity:top.severity,impact_score:top.impact_score,roi_score:top.roi_score,marginal_value_score:top.marginal_value_score,certainty:top.certainty,condition_key:top.condition_key,timing_window:top.timing_window||null,data_freshness:top.data_freshness||null}:null;
   const decisionTrace=scoredCandidates.slice(0,6).map(x=>({kind:x.kind,target:x.target||null,hero:x.hero||null,next_target:x.next_target||null,breakpoint:x.breakpoint||null,severity:x.severity,impact_score:x.impact_score,roi_score:x.roi_score,marginal_value_score:x.marginal_value_score,context_adjustment:x.context_adjustment,certainty:x.certainty,condition_key:x.condition_key,calculated_at:x.calculated_at,relative_cost:x.relative_cost,resource_family:x.resource_family,timing_adjustment:x.timing_adjustment,timing_window:x.timing_window,evidence_ids:x.evidence_ids||[],data_freshness:x.data_freshness||null}));
   const resourcePlan=unique.map((x,i)=>({rank:i+1,resource_family:x.resource_family,target:x.target||null,spend_timing:x.timing_window?.status||"neutral",best_vs_day:x.timing_window?.best_day??null,relative_cost:x.relative_cost,marginal_value_score:x.marginal_value_score,certainty:x.certainty,condition_key:x.condition_key}));
   const activeS6=seasonIsActive(state?.season||{})&&Number(state?.season?.number)===6,reshapeValues=activeS6?enhancedHeroes.map(h=>heroReshapeDecisionValue({hero:h,weapons:weaponList,season:state?.season||{},mainType,formationBonus,importance:heroImportance(h,heroes,mainType)})).filter(Boolean).sort((a,b)=>b.decision_value_index-a.decision_value_index):[],tech=activeS6?season6TechPriorities(state?.technology||{},{mainType,offense:/pvp|offen|siege|attack/i.test(String(state?.season?.focus||"")),defense:/defen|garrison|protect/i.test(String(state?.season?.focus||""))}):{known:false,priorities:[]},swap=activeS6?awakeningSwapAssessment({swap:state?.season?.awakening_swap||{},heroes:[...enhancedHeroes,...(state?.hero_progression||[]).map(x=>({name:x.hero_name,stars:x.stars,exclusive:x.exclusive,awakening:x.awakening}))],weapons:weaponList}):null;
-  return {summary,confidence:conf,confidence_label:p.confidence(conf),priorities:unique,bottleneck,resource_plan:resourcePlan,decision_trace:decisionTrace,squads:comparison,focus_squad:main.i+1,primary_squad_policy:selected?.selection||"fallback",strongest_squad:{id:strongestConfigured.i+1,power:num(strongestConfigured.s.power),is_focus:strongestConfigured.i===main.i},candidates_evaluated:scoredCandidates.length,adaptive_context:adaptiveContext,generated_at:adaptiveContext.generated_at,composition:{heroes_detected:mainHeroesDetected,expected_heroes:5,complete:compositionComplete,main_type:mainType,formation_bonus_pct:formationBonus,measured_hybrid_synergy:state?.season?.measured_hybrid_synergy===true,label:compositionComplete?(lang==="fr"?"Composition confirmée":"Composition confirmed"):(lang==="fr"?`Composition partielle ${mainHeroesDetected}/5`:`Partial composition ${mainHeroesDetected}/5`)},season6_awakening:{active:activeS6,eligible_heroes:Object.keys(S6_AWAKENING_HEROES),hero_value_model:reshapeValues,exact_power_projection:false,model:"relative-decision-value-only",tech_priorities:tech,awakening_swap:swap},all_hero_value_model:allHeroDecisionValues(state,main.i),exclusive_comparison:exclusiveComparison,avoid_now:avoidNowText(lang,mainName,unique.map(x=>x.kind)),decision_model:"personalized adaptive global bottleneck arbitration: rankings are recalculated from this player’s selected main squad and never inherited from another player; Squad 1 is the player-selected main squad when configured; complete player context + all heroes + Awakening/Reshape relative value + EX breakpoints + formation synergy + gear + technology + Drone + explicit/inferred objective + account/server context + conditional VS/Season timing + dated multi-source evidence + certainty tiers",cost_policy:"No exact shard/material quantity or post-Awakening combat power is invented without a validated visible/official source; relative decision values are used otherwise.",meta_intelligence:metaInfo,data_freshness:decisionFreshness,engine:`warboost-ai-smart-v${ENGINE_VERSION}`};
+  return {summary,squad_data_notice:squadDataNotice||null,squad_detail_gaps:details,squad_review:{
+    identity_confirmed:Boolean(mainReview?.identityConfirmed),identified_count:mainReview?.identifiedCount||0,
+    missing_slots:mainReview?.missingSlots||[],active_conflict:Boolean(mainReview?.activeConflict),
+    conflict_details:mainReview?.conflictDetails||[],stale_composition:Boolean(mainReview?.staleComposition),
+    legacy_needs_rescan:Boolean(mainReview?.legacyNeedsRescan),
+    blocks_purchases:Boolean(mainReview?.activeConflict||mainReview?.staleComposition||!mainReview?.identityConfirmed)
+  },confidence:conf,confidence_label:p.confidence(conf),priorities:unique,bottleneck,resource_plan:resourcePlan,decision_trace:decisionTrace,squads:comparison,focus_squad:main.i+1,primary_squad_policy:selected?.selection||"fallback",strongest_squad:{id:strongestConfigured.i+1,power:num(strongestConfigured.s.power),is_focus:strongestConfigured.i===main.i},candidates_evaluated:scoredCandidates.length,adaptive_context:adaptiveContext,generated_at:adaptiveContext.generated_at,composition:{heroes_detected:mainHeroesDetected,expected_heroes:5,complete:compositionComplete,main_type:mainType,formation_bonus_pct:formationBonus,measured_hybrid_synergy:state?.season?.measured_hybrid_synergy===true,label:compositionComplete?(apiInline("site_15")):(apiInline("site_16",mainHeroesDetected))},season6_awakening:{active:activeS6,eligible_heroes:Object.keys(S6_AWAKENING_HEROES),hero_value_model:reshapeValues,exact_power_projection:false,model:"relative-decision-value-only",tech_priorities:tech,awakening_swap:swap},season7_guidance:season7Guidance,all_hero_value_model:allHeroDecisionValues(state,main.i),exclusive_comparison:exclusiveComparison,avoid_now:avoidNowText(lang,mainName,unique.map(x=>x.kind)),decision_model:"personalized adaptive global bottleneck arbitration: rankings are recalculated from this player’s selected main squad and never inherited from another player; Squad 1 is the player-selected main squad when configured; complete player context + all heroes + Awakening/Reshape relative value + EX breakpoints + formation synergy + gear + technology + Drone + explicit/inferred objective + account/server context + conditional VS/Season timing + dated multi-source evidence + certainty tiers",cost_policy:"No exact shard/material quantity or post-Awakening combat power is invented without a validated visible/official source; relative decision values are used otherwise.",meta_intelligence:metaInfo,data_freshness:decisionFreshness,engine:`warboost-ai-smart-v${ENGINE_VERSION}`};
 }
 
 // ===== V1.4 · Last War Shop Advisor =====
@@ -553,7 +824,7 @@ const SHOP_TEXT={
   zh:{buy:"优先购买",consider:"有余量再买",skip:"跳过",scanSummary:(store,n)=>`已扫描商店：${store}。WarBoost 根据账号真实缺口对 ${n} 个可见商品排序。`,rulesSummary:"建议来自你的队伍数据。扫描 Last War 商店后可直接评估可见商品和价格。",honorBp:"传奇装备蓝图",campaignEx:"通用专属武器碎片",allianceHero:"UR / 主力英雄碎片",allianceDrone:"无人机零件与组件",vipStamina:"VIP 商店体力",speed:"科研 / 建造加速",shield:"战斗 / VS 前护盾",paidExclusive:"定向专属武器礼包",paidGear:"定向装备 / 蓝图礼包",paidDrone:"定向无人机礼包",resources:"通用资源礼包",reasonBlueprint:"装备成长的稀缺长期资源，在荣誉商店优先级很高。",reasonExclusive:t=>`当前最大可见缺口是专属武器。碎片集中给 ${t||"主力英雄"}，不要分散。`,reasonHero:t=>`仅当 ${t||"主力英雄"} 尚未达到目标星级时优先。`,reasonDrone:"在英雄、专属武器和装备主要缺口之后购买。",reasonStamina:"活动、战役和日常成长的稳定周价值。",reasonSpeed:"有科研/建造目标或正确 VS 日期时有价值。",reasonShield:"战斗/VS 前的情境购买。",reasonPaid:t=>`如需付费，只购买能直接解决 ${t} 瓶颈的礼包。`,reasonResource:"通用资源较容易通过游戏获得，优先级低于稀缺成长材料。",reasonVisible:"根据 WarBoost 账号资料对当前可见商品进行排序。",target:"目标"},
   ar:{buy:"اشترِ",consider:"عند توفر فائض",skip:"تجنب",scanSummary:(store,n)=>`تم مسح المتجر: ${store}. صنّف WarBoost ${n} عرضاً ظاهراً حسب احتياجات حسابك الفعلية.`,rulesSummary:"تُحسب النصائح من بيانات فرقك. امسح متجر Last War لتقييم العروض والأسعار الظاهرة مباشرة.",honorBp:"مخطط عتاد أسطوري",campaignEx:"شظايا سلاح حصري عامة",allianceHero:"شظايا UR / البطل ذي الأولوية",allianceDrone:"قطع ومكونات الدرون",vipStamina:"طاقة متجر VIP",speed:"تسريعات البحث/البناء",shield:"درع قبل القتال / VS",paidExclusive:"حزمة سلاح حصري مستهدفة",paidGear:"حزمة عتاد/مخططات مستهدفة",paidDrone:"حزمة درون مستهدفة",resources:"حزم موارد عامة",reasonBlueprint:"مورد نادر وطويل الأجل لتطوير العتاد؛ أولوية عالية في متجر الشرف.",reasonExclusive:t=>`أكبر فجوة ظاهرة هي السلاح الحصري. ركّز الشظايا على ${t||"البطل ذي الأولوية"}.`,reasonHero:t=>`أعطِ الأولوية فقط إذا كان ${t||"بطل الفريق الرئيسي"} يحتاج مستوى النجوم التالي.`,reasonDrone:"شراء جيد بعد سد فجوات الأبطال والأسلحة الحصرية والعتاد الأساسية.",reasonStamina:"قيمة أسبوعية جيدة للأحداث والحملة.",reasonSpeed:"مفيد مع هدف بحث/بناء نشط أو يوم VS المناسب.",reasonShield:"مفيد حسب الحاجة قبل القتال/VS.",reasonPaid:t=>`إذا دفعت، اشترِ فقط حزمة تحل مباشرة اختناق ${t}.`,reasonResource:"الموارد العامة يمكن تعويضها باللعب، لذلك أولوية أقل من المواد النادرة.",reasonVisible:"تم ترتيب العرض الظاهر وفق ملف WarBoost ونوع العنصر المكتشف.",target:"الهدف"}
 };
-function shopText(locale){return SHOP_TEXT[localePack(locale)]||SHOP_TEXT.en}
+function shopText(locale){return apiCopy("SHOP_TEXT",locale)}
 const SHOP_SAFETY_TEXT={
   fr:{partialLabel:"Catalogue partiel",officialLabel:"Catalogue officiel",lookFor:"À rechercher",mainGear:"Équipement de l’escouade principale",droneTarget:l=>l?`Drone Nv.${l}`:"Drone",unanalysed:"Non analysé",visibleAvailability:"Visible dans ce scan · disponibilité hors capture inconnue",officialAvailability:"Synchronisé officiellement",notVerified:"Disponibilité non vérifiée dans Last War",unknownReason:"Type d’article non reconnu avec assez de confiance : WarBoost ne donne aucune recommandation d’achat.",partialScanSummary:(store,n)=>`Catalogue partiel : ${n} offre${n>1?"s":""} visible${n>1?"s":""} scannée${n>1?"s":""} dans ${store}. WarBoost classe uniquement ce qui est visible sur cette capture ; il ne suppose pas le reste de la boutique.`,partialRulesSummary:"Catalogue partiel : WarBoost n’a pas accès à toute la boutique Last War. Les cartes ci-dessous sont des catégories à rechercher si elles apparaissent dans le jeu, pas des offres actuellement confirmées.",officialSummary:(store,n)=>`Catalogue officiel synchronisé : ${n} offre${n>1?"s":""} disponible${n>1?"s":""} dans ${store} classée${n>1?"s":""} selon ton compte.`,officialEmpty:"Catalogue officiel connecté, mais aucune offre exploitable n’est disponible dans cette réponse."},
   en:{partialLabel:"Partial catalogue",officialLabel:"Official catalogue",lookFor:"Look for",mainGear:"Main squad gear",droneTarget:l=>l?`Drone Lv.${l}`:"Drone",unanalysed:"Not analysed",visibleAvailability:"Visible in this scan · availability outside the screenshot unknown",officialAvailability:"Officially synchronized",notVerified:"Availability not verified in Last War",unknownReason:"Item type was not recognized with enough confidence, so WarBoost gives no purchase recommendation.",partialScanSummary:(store,n)=>`Partial catalogue: ${n} visible offer${n===1?"":"s"} scanned in ${store}. WarBoost ranks only what is visible in this screenshot and does not assume the rest of the shop.`,partialRulesSummary:"Partial catalogue: WarBoost cannot see the full Last War shop. The cards below are categories to look for if they appear in-game, not currently confirmed offers.",officialSummary:(store,n)=>`Official catalogue synchronized: ${n} available offer${n===1?"":"s"} in ${store}, ranked for your account.`,officialEmpty:"Official catalogue is connected, but no usable offer was returned."},
@@ -563,9 +834,9 @@ const SHOP_SAFETY_TEXT={
   zh:{partialLabel:"部分目录",officialLabel:"官方目录",lookFor:"寻找",mainGear:"主队装备",droneTarget:l=>l?`无人机 Lv.${l}`:"无人机",unanalysed:"未分析",visibleAvailability:"本次扫描可见 · 截图外是否可购买未知",officialAvailability:"官方同步",notVerified:"未在 Last War 中验证是否可用",unknownReason:"商品类型识别置信度不足，因此 WarBoost 不提供购买建议。",partialScanSummary:(store,n)=>`部分目录：已扫描 ${store} 中可见的 ${n} 个商品。WarBoost 只对截图中实际可见内容排序，不推测商店其余内容。`,partialRulesSummary:"部分目录：WarBoost 目前无法查看完整 Last War 商店。以下卡片只是游戏中出现时可关注的类别，并不表示当前正在出售。",officialSummary:(store,n)=>`官方目录已同步：${store} 中 ${n} 个可用商品已根据你的账号排序。`,officialEmpty:"官方目录已连接，但本次没有返回可用商品。"},
   ar:{partialLabel:"كتالوج جزئي",officialLabel:"كتالوج رسمي",lookFor:"ابحث عنه",mainGear:"معدات الفريق الرئيسي",droneTarget:l=>l?`الدرون Lv.${l}`:"الدرون",unanalysed:"غير محلل",visibleAvailability:"ظاهر في هذا المسح · التوفر خارج الصورة غير معروف",officialAvailability:"متزامن رسمياً",notVerified:"التوفر غير مؤكد داخل Last War",unknownReason:"لم يتم التعرف على نوع العنصر بثقة كافية، لذلك لا يقدم WarBoost توصية شراء.",partialScanSummary:(store,n)=>`كتالوج جزئي: تم مسح ${n} عرض ظاهر في ${store}. يصنّف WarBoost ما يظهر في الصورة فقط ولا يفترض بقية المتجر.`,partialRulesSummary:"كتالوج جزئي: لا يستطيع WarBoost رؤية متجر Last War بالكامل. البطاقات أدناه فئات للبحث عنها إذا ظهرت داخل اللعبة وليست عروضاً مؤكدة حالياً.",officialSummary:(store,n)=>`تمت مزامنة الكتالوج الرسمي: تم تصنيف ${n} عرض متاح في ${store} حسب حسابك.`,officialEmpty:"الكتالوج الرسمي متصل، لكن لم يتم إرجاع عرض قابل للاستخدام."}
 };
-function shopSafetyText(locale){return SHOP_SAFETY_TEXT[localePack(locale)]||SHOP_SAFETY_TEXT.en}
+function shopSafetyText(locale){return apiCopy("SHOP_SAFETY_TEXT",locale)}
 const SHOP_STORES={fr:{honor:"Boutique Honneur",campaign:"Boutique Campagne",alliance:"Boutique Alliance",vip:"Boutique VIP",paid:"Boutique payante",allianceCampaign:"Alliance / Campagne",vipAlliance:"VIP / Alliance",allianceDiamond:"Alliance / Diamants",diamondPaid:"Diamants / boutique payante"},en:{honor:"Honor Shop",campaign:"Campaign Store",alliance:"Alliance Store",vip:"VIP Shop",paid:"Paid shop",allianceCampaign:"Alliance / Campaign",vipAlliance:"VIP / Alliance",allianceDiamond:"Alliance / Diamond",diamondPaid:"Diamond / paid shop"},es:{honor:"Tienda de Honor",campaign:"Tienda de Campaña",alliance:"Tienda de Alianza",vip:"Tienda VIP",paid:"Tienda de pago",allianceCampaign:"Alianza / Campaña",vipAlliance:"VIP / Alianza",allianceDiamond:"Alianza / Diamantes",diamondPaid:"Diamantes / tienda de pago"},de:{honor:"Ehren-Shop",campaign:"Kampagnen-Shop",alliance:"Allianz-Shop",vip:"VIP-Shop",paid:"Bezahl-Shop",allianceCampaign:"Allianz / Kampagne",vipAlliance:"VIP / Allianz",allianceDiamond:"Allianz / Diamanten",diamondPaid:"Diamanten / Bezahl-Shop"},ja:{honor:"名誉ショップ",campaign:"キャンペーンショップ",alliance:"同盟ショップ",vip:"VIPショップ",paid:"課金ショップ",allianceCampaign:"同盟 / キャンペーン",vipAlliance:"VIP / 同盟",allianceDiamond:"同盟 / ダイヤ",diamondPaid:"ダイヤ / 課金ショップ"},zh:{honor:"荣誉商店",campaign:"战役商店",alliance:"联盟商店",vip:"VIP 商店",paid:"付费商店",allianceCampaign:"联盟 / 战役",vipAlliance:"VIP / 联盟",allianceDiamond:"联盟 / 钻石",diamondPaid:"钻石 / 付费商店"},ar:{honor:"متجر الشرف",campaign:"متجر الحملة",alliance:"متجر التحالف",vip:"متجر VIP",paid:"المتجر المدفوع",allianceCampaign:"التحالف / الحملة",vipAlliance:"VIP / التحالف",allianceDiamond:"التحالف / الألماس",diamondPaid:"الألماس / المتجر المدفوع"}};
-function shopStores(locale){return SHOP_STORES[localePack(locale)]||SHOP_STORES.en}
+function shopStores(locale){return apiCopy("SHOP_STORES",locale)}
 function heroNeedSnapshot(state){
   const squads=Array.from({length:4},(_,i)=>state?.squads?.[i]||{heroes:[]});
   const selected=selectPrimarySquad({squads});
@@ -616,18 +887,18 @@ function alignShopNeedsWithDiagnostic(needs,analysis={}){
 function shopGearTargetLabel(needs,locale){
   const first=Array.isArray(needs?.gearTargets)?needs.gearTargets[0]:null,l=localePack(locale),sq=Number(needs?.main_squad)||1;
   if(first?.name){const lv=num(first?.gear);return l==='fr'?`${first.name}${lv!==null?` · équipement Nv.${lv}`:''}`:l==='es'?`${first.name}${lv!==null?` · equipo Nv.${lv}`:''}`:l==='de'?`${first.name}${lv!==null?` · Ausrüstung Lv.${lv}`:''}`:l==='ja'?`${first.name}${lv!==null?` · 装備Lv.${lv}`:''}`:l==='zh'?`${first.name}${lv!==null?` · 装备Lv.${lv}`:''}`:l==='ar'?`${first.name}${lv!==null?` · معدات Lv.${lv}`:''}`:`${first.name}${lv!==null?` · gear Lv.${lv}`:''}`;}
-  return l==='fr'?`Escouade ${sq} · équipement principal à confirmer`:l==='es'?`Escuadrón ${sq} · equipo principal por confirmar`:l==='de'?`Trupp ${sq} · Hauptausrüstung noch zu bestätigen`:l==='ja'?`部隊${sq} · 主力装備は要確認`:l==='zh'?`队伍${sq} · 主力装备待确认`:l==='ar'?`الفريق ${sq} · المعدات الرئيسية تحتاج تأكيد`:`Squad ${sq} · main gear target to confirm`;
+  return apiSupplement("site_3",sq);
 }
 function shopTargetReason(category,target,locale){
   if(!target||!["blueprint","gear_material"].includes(String(category||"")))return "";
   const l=localePack(locale),unknown=/confirmer|confirm|bestätigen|要確認|待确认|تأكيد|verificar/i.test(String(target));
-  if(l==='fr')return unknown?`Cible équipement exacte non confirmée : ${target}. Un nouveau scan peut préciser le héros et l’équipement.`:`Cible équipement actuelle : ${target}.`;
-  if(l==='es')return unknown?`Objetivo exacto de equipo sin confirmar: ${target}. Un nuevo escaneo puede precisar héroe y equipo.`:`Objetivo de equipo actual: ${target}.`;
-  if(l==='de')return unknown?`Genaues Ausrüstungsziel nicht bestätigt: ${target}. Ein neuer Scan kann Held und Ausrüstung präzisieren.`:`Aktuelles Ausrüstungsziel: ${target}.`;
-  if(l==='ja')return unknown?`正確な装備対象は未確認です：${target}。再スキャンで英雄と装備を特定できます。`:`現在の装備対象：${target}。`;
-  if(l==='zh')return unknown?`具体装备目标尚未确认：${target}。重新扫描可进一步确定英雄和装备。`:`当前装备目标：${target}。`;
-  if(l==='ar')return unknown?`هدف العتاد الدقيق غير مؤكد: ${target}. يمكن لمسح جديد تحديد البطل والعتاد.`:`هدف العتاد الحالي: ${target}.`;
-  return unknown?`Exact gear target not confirmed: ${target}. A fresh scan can identify the hero and gear.`:`Current gear target: ${target}.`;
+  ;
+  ;
+  ;
+  ;
+  ;
+  ;
+  return apiSupplement("site_4",target,unknown);
 }
 
 function normItem(v){return cleanName(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
@@ -685,7 +956,7 @@ const SHOP_EVIDENCE_TEXT={
   zh:{relevance:n=>`相关度 ${n}/100`,data:n=>`数据置信度 ${n}%`,reserve:n=>`2026-08-30交叉核对参考：30天VIP曾显示为 ${n.toLocaleString("zh-CN")} 钻石。购买前请在游戏内确认当前价格。`},
   ar:{relevance:n=>`الملاءمة ${n}/100`,data:n=>`ثقة البيانات ${n}%`,reserve:n=>`مرجع تمت مراجعته في 2026-08-30: شوهد VIP لمدة 30 يوماً بسعر ${n.toLocaleString("ar")} ألماسة. تحقق من السعر الحالي داخل اللعبة قبل الشراء.`}
 };
-function shopEvidenceText(locale){return SHOP_EVIDENCE_TEXT[localePack(locale)]||SHOP_EVIDENCE_TEXT.en;}
+function shopEvidenceText(locale){return apiCopy("SHOP_EVIDENCE_TEXT",locale);}
 function shopSourceConfidence(source,freshnessStatus="unknown"){
   if(source==="official")return 98;
   if(source==="scan")return freshnessStatus==="fresh"?94:freshnessStatus==="aging"?84:72;
@@ -734,7 +1005,7 @@ function shopLocaleKey(locale){
   const x=String(locale||"en").toLowerCase();
   if(x.startsWith("fr"))return "fr";if(x.startsWith("es"))return "es";if(x.startsWith("it"))return "it";if(x.startsWith("de"))return "de";if(x.startsWith("pt"))return "pt";if(x.startsWith("nl"))return "nl";if(x.startsWith("zh"))return "zh";if(x.startsWith("ja"))return "ja";if(x.startsWith("ru"))return "ru";if(x.startsWith("ar"))return "ar";if(x.startsWith("pl"))return "pl";if(x.startsWith("tr"))return "tr";if(x.startsWith("ko"))return "ko";if(x.startsWith("vi"))return "vi";if(x.startsWith("th"))return "th";if(x.startsWith("id"))return "id";if(x.startsWith("uk"))return "uk";if(x.startsWith("ro"))return "ro";if(x.startsWith("el"))return "el";if(x.startsWith("cs"))return "cs";if(x.startsWith("sv"))return "sv";return "en";
 }
-function shopAlignmentText(locale){return SHOP_ALIGNMENT_TEXT[shopLocaleKey(locale)]||SHOP_ALIGNMENT_TEXT.en;}
+function shopAlignmentText(locale){return apiCopy("SHOP_ALIGNMENT_TEXT",locale);}
 const SHOP_SITUATIONAL_TEXT={
   fr:{deferred:"Ressource situationnelle : sans besoin confirmé par le VS, la Saison ou un événement, WarBoost la place derrière les ressources de progression directe.",matched:"Contexte confirmé : cette ressource situationnelle correspond au besoin actuel et peut remonter temporairement.",season:"Saison active : l'Endurance garde une valeur utile, mais reste derrière un goulot de progression direct sauf besoin explicite.",transfer:"Utilité de transfert non confirmée : conserve les jetons/ressources de progression avant ce type d'achat."},
   en:{deferred:"Situational resource: without a confirmed VS, Season or event need, WarBoost ranks it below direct progression resources.",matched:"Confirmed context: this situational resource matches the current need and may temporarily rank higher.",season:"Active Season: Stamina remains useful, but stays below a direct progression bottleneck unless an explicit need is detected.",transfer:"Transfer utility is not confirmed: keep progression currencies/resources ahead of this purchase."},
@@ -759,8 +1030,8 @@ const SHOP_SITUATIONAL_TEXT={
   cs:{deferred:"Situační zdroj: bez potvrzené potřeby VS, Sezóny nebo události jej WarBoost řadí za přímé zdroje postupu.",matched:"Kontext potvrzen: zdroj odpovídá aktuální potřebě a může dočasně postoupit výš.",season:"Aktivní sezóna: Energie je užitečná, ale bez výslovné potřeby zůstává za přímým úzkým místem postupu.",transfer:"Potřeba transferu není potvrzena: nejdřív šetři měny a zdroje postupu."},
   sv:{deferred:"Situationsresurs: utan bekräftat behov i VS, Säsong eller event placerar WarBoost den efter direkta progressionsresurser.",matched:"Bekräftad kontext: resursen matchar det aktuella behovet och kan tillfälligt rankas högre.",season:"Aktiv säsong: Energi är fortfarande nyttig, men ligger utan uttryckligt behov efter en direkt progressionsflaskhals.",transfer:"Överföringsbehov är inte bekräftat: spara först progressionsvalutor och resurser."}
 };
-function shopSituationalText(locale){return SHOP_SITUATIONAL_TEXT[shopLocaleKey(locale)]||SHOP_SITUATIONAL_TEXT.en;}
-function adaptiveText(locale){return ADAPTIVE_TEXT[localePack(locale)]||ADAPTIVE_TEXT.en;}
+function shopSituationalText(locale){return apiCopy("SHOP_SITUATIONAL_TEXT",locale);}
+function adaptiveText(locale){return apiCopy("ADAPTIVE_TEXT",locale);}
 function isDiamondCurrency(v){return /diamond|diamant|diamante|gem|gems|钻石|ダイヤ|ألماس|💎/.test(normItem(v));}
 function isCashCurrency(v){const raw=String(v||"");return /eur|usd|gbp|euro|dollar|pound/.test(normItem(v))||/[€$£]/.test(raw);}
 const SHOP_PAYMENT_TEXT={
@@ -772,7 +1043,12 @@ const SHOP_PAYMENT_TEXT={
   zh:{real:'真钱购买',diamond:'钻石 / 高级货币',game:'游戏内货币',unknown:'支付类型待确认',verify:'真钱购买：付款前请确认当前价格、当前内容和成本收益。',historical:'此前记录的商品，尚未在你当前商店中确认。任何购买建议前请重新扫描商店。',observed:(d,p)=>`${d}观察价格：${p} · 当前价格未验证。`,contents:(d,n)=>`${d}观察内容：${n} 当前内容未验证。`},
   ar:{real:'شراء بأموال حقيقية',diamond:'ألماس / عملة مميزة',game:'عملة داخل اللعبة',unknown:'نوع الدفع يحتاج تحقق',verify:'شراء بأموال حقيقية: تحقق من السعر الحالي والمحتوى الحالي ومقارنة التكلفة بالعائد قبل الدفع.',historical:'عرض مسجل سابقاً وغير مؤكد في متجرك الحالي. أعد مسح المتجر قبل أي توصية شراء.',observed:(d,p)=>`السعر المرصود في ${d}: ${p} · السعر الحالي غير مؤكد.`,contents:(d,n)=>`المحتوى المرصود في ${d}: ${n} المحتوى الحالي غير مؤكد.`}
 };
-function shopPaymentText(locale){return SHOP_PAYMENT_TEXT[localePack(locale)]||SHOP_PAYMENT_TEXT.en}
+function shopPaymentText(locale){
+  // Original screenshot notes remain in reference_observed_contents. Do not
+  // present their untranslated wording as current-language generated advice.
+  // The native historical-price/content warning remains on every reference.
+  return {...apiCopy("SHOP_PAYMENT_TEXT",locale),contents:()=>""};
+}
 function purchaseType(currency){return isCashCurrency(currency)?'real_money':isDiamondCurrency(currency)?'diamonds':cleanName(currency)?'game_currency':'unknown'}
 function purchaseTypeLabel(type,locale){const t=shopPaymentText(locale);return type==='real_money'?t.real:type==='diamonds'?t.diamond:type==='game_currency'?t.game:t.unknown}
 function paidPurchaseGuard({source,currency,price,current_price_verified=false,current_contents_verified=false,cost_gain_verified=false}={},locale){
@@ -884,7 +1160,10 @@ function baseOfferScore(cat,needs){
   return 45;
 }
 function campaignExclusiveUpgradeTargets(needs){return (needs?.exTargets||[]).filter(hero=>num(hero?.exclusive)!==null&&num(hero.exclusive)>0)}
-function scoreVisibleOffer(o,needs,state){const rawStore=o?.store_type||o?.store||"",cat=itemCategory(o?.item_name,o?.category,rawStore),store=storeKind(rawStore),shop=state?.shop||{},a=adaptiveText(state?._locale),factors=[];let score=baseOfferScore(cat,needs);const mi=metaShopAdjustment(cat,needs,state);score+=mi.bonus;if(mi.bonus)factors.push(`Multi-source meta +${mi.bonus}`);
+function scoreVisibleOffer(o,needs,state){
+  if(!hasAdviceCopyScope())return withAdviceCopyScope(state?._locale||needs?._locale||"en-GB",
+    ()=>scoreVisibleOffer(o,needs,state));
+  const rawStore=o?.store_type||o?.store||"",cat=itemCategory(o?.item_name,o?.category,rawStore),store=storeKind(rawStore),shop=state?.shop||{},a=adaptiveText(state?._locale),factors=[];let score=baseOfferScore(cat,needs);const mi=metaShopAdjustment(cat,needs,state);score+=mi.bonus;if(mi.bonus)factors.push(apiInline("site_17",mi));
   if(store==="honor"){if(cat==="blueprint")score=Math.max(score,99);if(cat==="exclusive"&&needs.needExclusive)score=Math.max(score,97);else if(cat==="hero"&&!needs.needStars)score=Math.min(score,34);else if(!["blueprint","exclusive"].includes(cat))score-=6;}
   const campaignExclusiveTargets=campaignExclusiveUpgradeTargets(needs);
   if(store==="campaign"){if(cat==="exclusive"&&needs.needExclusive&&campaignExclusiveTargets.length)score=Math.max(score,98);if(cat==="campaign_chest")score=Math.max(score,88);if(cat==="drone")score=Math.max(score,82);}
@@ -898,8 +1177,8 @@ function scoreVisibleOffer(o,needs,state){const rawStore=o?.store_type||o?.store
   if(num(o?.discount_pct)!==null)factors.push(shopRuleGuidance(state?._locale));
   const crystal=crystalEventEligibility(state);
   if(["crystal_pass","crystal_shop_pass","crystal_boss"].includes(cat)){
-    if(crystal.eligible===false){score=0;factors.push(state?._locale&&String(state._locale).toLowerCase().startsWith("fr")?"Compte non confirmé comme éligible à l’événement Crystal.":"Account is not confirmed eligible for the Crystal Event.");}
-    else if(!crystal.known){score=Math.min(score,48);factors.push(state?._locale&&String(state._locale).toLowerCase().startsWith("fr")?"Éligibilité Crystal non confirmée : scanne ou saisis le statut du compte.":"Crystal eligibility is not confirmed: scan or enter the account status.");}
+    if(crystal.eligible===false){score=0;factors.push(apiPublicCopy("rules.crystalIneligible"));}
+    else if(!crystal.known){score=Math.min(score,48);factors.push(apiPublicCopy("rules.crystalUnknown"));}
     if(cat==="crystal_boss")factors.push(crystalBossGuidance(state?._locale));
   }
   const currency=cleanName(o?.currency)||cleanName(shop?.currency),price=num(o?.price),balance=num(shop?.currency_balance),reserve=VIP30_REFERENCE_POLICY.diamonds;
@@ -911,14 +1190,14 @@ function scoreVisibleOffer(o,needs,state){const rawStore=o?.store_type||o?.store
     else if(diamond){const discretionary=Math.max(0,balance-reserve);if(cat!=="vip_time"&&discretionary>0&&price>discretionary*.25)score-=6;factors.push(a.budgetOk);}
   }else if(diamond&&price!==null)factors.push(a.unknownBudget);
   if(isCashCurrency(currency)){const targeted=["exclusive","blueprint","gear_material","drone","armament","armament_material","monthly_pass","super_monthly_pass","crystal_pass","crystal_shop_pass","battle_pass"].includes(cat);score=Math.min(score,targeted?88:78);factors.push(a.realMoney);}
-  if(cat==="legacy_mobilization_coupon"){score=0;factors.push(state?._locale&&String(state._locale).toLowerCase().startsWith("fr")?"Ancien coupon de mobilisation : disponibilité actuelle non confirmée, ne pas le recommander.":"Legacy Mobilization Coupon: current availability is not confirmed; do not recommend it.");}
+  if(cat==="legacy_mobilization_coupon"){score=0;factors.push(apiPublicCopy("rules.legacy"));}
   if(cat==="event_ammo"){
     factors.push(ammoBonanzaGuidance(state?._locale));
-    if(isCashCurrency(currency)){score=0;factors.push(state?._locale&&String(state._locale).toLowerCase().startsWith("fr")?"Aucun achat d’ammunition en argent réel n’est recommandé.":"Real-money ammunition purchases are not recommended.");}
+    if(isCashCurrency(currency)){score=0;factors.push(apiPublicCopy("rules.noPaidAmmo"));}
   }
   if(store==="campaign"&&cat==="exclusive"){
-    if(!campaignExclusiveTargets.length){factors.push(state?._locale&&String(state._locale).toLowerCase().startsWith("fr")?"Arme exclusive déjà débloquée non confirmée : ne pas utiliser ces fragments pour un premier déblocage ; vérifie l’offre et l’arme en jeu.":"An already-unlocked Exclusive Weapon upgrade is not confirmed: do not use these fragments for an initial unlock; verify the offer and weapon in game.");}
-    else factors.push(state?._locale&&String(state._locale).toLowerCase().startsWith("fr")?"Utiliser uniquement pour améliorer une arme exclusive déjà débloquée ; jamais pour un premier déblocage.":"Use only to upgrade an already-unlocked Exclusive Weapon; never for an initial unlock.");
+    if(!campaignExclusiveTargets.length){factors.push(apiPublicCopy("rules.exUnknown"));}
+    else factors.push(apiPublicCopy("rules.exUpgradeOnly"));
   }
   if(cat==="hero"&&!needs.needStars)factors.push(a.allStars);
   if(needs.needExclusive&&["drone","stamina","speed","speed_build","speed_research","speed_train","speed_heal","hero"].includes(cat)){const t=needs.exTargets.slice(0,2).map(exTargetLabel).filter(Boolean).join(" / ");factors.push(a.exFirst(t));}
@@ -950,34 +1229,31 @@ function offerStockState(offer){
 }
 function observedOfferDecision(offer,{source,fresh,budget,paidGuard,score,locale}){
   const verify=shopAlignmentText(locale).verify,fr=localePack(locale)==="fr";
-  if(offerStockState(offer)==="unavailable")return {key:"skip",label:shopText(locale).skip,reason:fr?"Offre épuisée ou indisponible dans les données de cette capture.":"Offer is sold out or marked unavailable in this capture."};
+  if(offerStockState(offer)==="unavailable")return {key:"skip",label:shopText(locale).skip,reason:apiInline("site_18")};
   if(fresh?.status!=="fresh")return {key:"refresh",label:refreshBeforePaidText(locale),reason:fresh?.label||""};
   if(paidGuard?.real_money&&!paidGuard.strong_recommendation_allowed)return {key:"verify_paid",label:verify,reason:paidGuard.label};
   const missing=[];
-  if(num(offer?._price??offer?.price)===null)missing.push(fr?"prix":"price");
+  if(num(offer?._price??offer?.price)===null)missing.push(adviceCopyScope().messages.text("scan_review_label_price"));
   if(!cleanName(offer?._currency||offer?.currency)||offer?._currency_normalized===true||
-    num(offer?._currency_confidence)!==null&&num(offer?._currency_confidence)<.65)missing.push(fr?"monnaie":"currency");
-  if(!offerQuantityKnown(offer))missing.push(fr?"quantité ou contenu":"quantity or contents");
-  if(offerStockState(offer)==="unknown")missing.push(fr?"stock/limite":"stock/limit");
+    num(offer?._currency_confidence)!==null&&num(offer?._currency_confidence)<.65)
+    missing.push(adviceCopyScope().messages.text("scan_review_label_currency"));
+  if(!offerQuantityKnown(offer))missing.push(apiInline("site_19"));
+  if(offerStockState(offer)==="unknown")missing.push(apiInline("site_20"));
   const type=purchaseType(offer?._currency||offer?.currency||budget?.currency);
   if(type!=="real_money"){
-    if(num(budget?.balance)===null)missing.push(fr?"solde de la monnaie":"currency balance");
-    else if(budget?.wallet_matches!==true)missing.push(fr?"correspondance du solde et de la monnaie":"wallet/currency match");
+    if(num(budget?.balance)===null)missing.push(apiInline("site_21"));
+    else if(budget?.wallet_matches!==true)missing.push(apiInline("site_22"));
   }
-  if(missing.length)return {key:"unknown",label:verify,reason:fr?
-    `Informations manquantes pour évaluer l’achat : ${[...new Set(missing)].join(", ")}. Vérifie l’offre dans le jeu avant de dépenser.`:
-    `Missing purchase evidence: ${[...new Set(missing)].join(", ")}. Check the offer in game before spending.`};
+  if(missing.length)return {key:"unknown",label:verify,reason:apiInline("site_23",missing)};
   if(type!=="real_money"&&Number(budget.balance)<Number(budget.price)){
-    return {key:"skip",label:shopText(locale).skip,reason:fr?"Le solde confirmé ne couvre pas le prix affiché; conserve cette monnaie pour une offre prioritaire.":"The confirmed balance does not cover the displayed price; save this currency for a higher-priority offer."};
+    return {key:"skip",label:shopText(locale).skip,reason:apiInline("site_24")};
   }
   if(type!=="real_money"&&budget.diamond&&Number(budget.balance)-Number(budget.price)<budget.reserve){
-    return {key:"consider",label:shopText(locale).consider,reason:fr?"Attends ou économise : cet achat ferait passer le solde sous la réserve de référence, qui reste à vérifier en jeu.":"Wait or save: this purchase would cross the dated reserve, which still must be checked in game."};
+    return {key:"consider",label:shopText(locale).consider,reason:apiInline("site_25")};
   }
   // A relevance score is not proof of value. Without a reviewed cost/gain
   // comparison, keep even a well-matched offer at "consider", never "buy now".
-  if(offer?.cost_gain_verified!==true)return {key:"consider",label:shopText(locale).consider,reason:fr?
-    "Offre alignée sur un besoin confirmé, mais le rapport coût/gain n’est pas vérifié : compare les alternatives gratuites et décide dans le jeu.":
-    "Offer matches a confirmed need, but cost/gain is not verified: compare free alternatives and decide in game."};
+  if(offer?.cost_gain_verified!==true)return {key:"consider",label:shopText(locale).consider,reason:apiInline("site_26")};
   const result=verdict(score,shopText(locale));
   return {key:result.key,label:result.label,reason:""};
 }
@@ -1006,7 +1282,7 @@ const CURRENCY_LABELS={
   cs:{diamonds:"diamanty",alliance_coins:"alianční mince",honor_medals:"medaile Cti",campaign_points:"body Kampaně",season_tokens:"žetony Sezóny",cosmetic_tokens:"kosmetické žetony",coupons:"kupóny"},
   sv:{diamonds:"diamanter",alliance_coins:"Alliansmynt",honor_medals:"Hedersmedaljer",campaign_points:"Kampanjpoäng",season_tokens:"Säsongstoken",cosmetic_tokens:"Kosmetiska token",coupons:"kuponger"}
 };
-function currencyLabel(v,locale){const c=normItem(v),k=shopLocaleKey(locale),map=CURRENCY_LABELS[k]||CURRENCY_LABELS.en;return map[c]||cleanName(v);}
+function currencyLabel(v,locale){const c=normItem(v),map=apiCopy("CURRENCY_LABELS",locale);return map[c]||cleanName(v);}
 function priceLabel(o,locale){const price=num(o?.price),currency=currencyLabel(o?.currency,locale);if(price===null)return currency||"";const n=price.toLocaleString(String(locale||"en-GB"),{maximumFractionDigits:2});return `${n}${currency?` ${currency}`:""}`;}
 function genericShopRecommendations(state,locale,needs){const p=shopText(locale),st=shopStores(locale),a=adaptiveText(locale),safe=shopSafetyText(locale),action=shopAlignmentText(locale),out=[];const add=(item,store,cat,score,reason,target="")=>{const mi=metaShopAdjustment(cat,needs,state),da=diagnosticShopAdjustment(cat,state?._shop_alignment,locale),sg=situationalUtilityGuard(cat,state,locale,item);score=Math.max(1,Math.min(100,score+mi.bonus+da.bonus));if(sg.situational)score=Math.min(score,sg.cap);out.push({item,store:`${store} · ${safe.notVerified}`,score,score_label:a.score(score),reason:[reason,...da.reasons,sg.reason].filter(Boolean).join(" "),target,verdict:action.verify,verdict_key:"strategy",source:"strategy",availability_label:safe.notVerified,evidence_ids:mi.evidence,diagnostic_alignment:{resource_family:da.family,priority_rank:da.rank,bonus:da.bonus},situational_resource:sg.situational,situational_context_confirmed:sg.contextual,situational_score_cap:sg.cap});};
   add(p.honorBp,st.honor,"blueprint",Math.round(84+needs.gearUrgency*14),p.reasonBlueprint,safe.mainGear);
@@ -1021,10 +1297,10 @@ function genericShopRecommendations(state,locale,needs){const p=shopText(locale)
 
 function shopProfileConfidence(needs){const hs=Array.isArray(needs?.heroes)?needs.heroes:[];if(!hs.length)return 0;const ratio=fn=>hs.filter(fn).length/Math.max(5,hs.length);let score=0;score+=Math.min(20,hs.length/5*20);score+=ratio(h=>cleanName(h.name)&&!/^Hero\s+\d+$/i.test(h.name))*10;score+=ratio(h=>h.level!==null)*15;score+=ratio(h=>h.stars!==null)*15;score+=ratio(h=>h.exclusive!==null)*25;score+=ratio(h=>h.gear!==null)*10;if(needs.droneKnown)score+=5;return Math.max(0,Math.min(100,Math.round(score)));}
 
-function referenceLabel(locale){const k=localePack(locale);return k==="fr"?"Référentiel WarBoost · disponibilité à vérifier":k==="es"?"Referencia WarBoost · disponibilidad por verificar":k==="de"?"WarBoost-Referenz · Verfügbarkeit prüfen":k==="ja"?"WarBoost参照 · 在庫要確認":k==="zh"?"WarBoost 参考目录 · 需确认可用性":k==="ar"?"مرجع WarBoost · التوفر يحتاج تحقق":"WarBoost reference · availability unverified";}
-function referenceSummary(locale,stats){const k=localePack(locale);if(k==="fr")return `Référentiel construit depuis les captures Last War fournies : ${stats.named} articles nommés dans ${stats.stores} boutiques/familles. Il sert à reconnaître et comparer les achats, mais ne confirme jamais qu'une offre est encore disponible aujourd'hui.`;if(k==="es")return `Referencia basada en capturas proporcionadas: ${stats.named} artículos en ${stats.stores} tiendas/familias. Ayuda a reconocer y comparar compras, sin afirmar disponibilidad actual.`;if(k==="de")return `Referenz aus bereitgestellten Screenshots: ${stats.named} benannte Artikel in ${stats.stores} Shop-Familien. Sie dient zum Erkennen und Vergleichen, nicht als Live-Verfügbarkeit.`;if(k==="ja")return `提供されたスクリーンショットから作成した参照：${stats.stores}種類のショップに${stats.named}件。商品認識と比較用で、現在販売中とは断定しません。`;if(k==="zh")return `基于用户截图的参考目录：${stats.stores} 类商店、${stats.named} 个命名商品。用于识别和比较，不代表当前仍在售。`;if(k==="ar")return `مرجع مبني على لقطات الشاشة المقدمة: ${stats.named} عنصراً ضمن ${stats.stores} فئة متجر. يفيد للتعرف والمقارنة ولا يؤكد التوفر الحالي.`;return `Reference built from provided Last War screenshots: ${stats.named} named items across ${stats.stores} shop families. It helps recognition and comparison but never claims live availability.`;}
-function referenceMatchText(locale,score){const k=localePack(locale);if(k==="fr")return `Référentiel WarBoost reconnu ${score}%`;if(k==="es")return `Referencia WarBoost reconocida ${score}%`;if(k==="de")return `WarBoost-Referenz erkannt ${score}%`;if(k==="ja")return `WarBoost参照一致 ${score}%`;if(k==="zh")return `WarBoost 参考匹配 ${score}%`;if(k==="ar")return `تطابق مرجع WarBoost ${score}%`;return `WarBoost reference match ${score}%`;}
-function observedSummary(locale,stores,uniqueOffers,rawOffers=uniqueOffers){const k=localePack(locale),dedup=rawOffers>uniqueOffers;if(k==="fr")return `${stores} boutique${stores>1?"s":""} scannée${stores>1?"s":""} récemment · ${uniqueOffers} offre${uniqueOffers>1?"s":""} unique${uniqueOffers>1?"s":""}${dedup?` (${rawOffers} lignes visibles cumulées)`:""}. WarBoost fusionne les doublons et compare les scans sans écraser la boutique précédente.`;if(k==="es")return `${stores} tienda(s) reciente(s) · ${uniqueOffers} oferta(s) única(s)${dedup?` (${rawOffers} líneas visibles)`:""}.`;if(k==="de")return `${stores} kürzlich gescannte Shops · ${uniqueOffers} eindeutige Angebote${dedup?` (${rawOffers} sichtbare Zeilen)`:""}.`;if(k==="ja")return `最近のショップ ${stores}件 · 重複除外 ${uniqueOffers}件${dedup?`（表示行${rawOffers}件）`:""}。`;if(k==="zh")return `近期扫描 ${stores} 个商店 · 去重后 ${uniqueOffers} 个商品${dedup?`（可见行 ${rawOffers}）`:""}。`;if(k==="ar")return `${stores} متاجر حديثة · ${uniqueOffers} عروض فريدة${dedup?` (${rawOffers} صفوف ظاهرة)`:""}.`;return `${stores} recently scanned shops · ${uniqueOffers} unique offers${dedup?` (${rawOffers} visible rows)`:""}.`;}
+function referenceLabel(locale){const k=localePack(locale);return apiSupplement("site_5");}
+function referenceSummary(locale,stats){const k=localePack(locale);;;;;;;return apiSupplement("site_6",stats);}
+function referenceMatchText(locale,score){const k=localePack(locale);;;;;;;return apiSupplement("site_7",score);}
+function observedSummary(locale,stores,uniqueOffers,rawOffers=uniqueOffers){const k=localePack(locale),dedup=rawOffers>uniqueOffers;;;;;;;return apiSupplement("site_8",dedup,rawOffers,stores,uniqueOffers);}
 
 function observedShopOffers(shop={}){
   const rows=[],sources=[...(Array.isArray(shop?.snapshots)?shop.snapshots:[])];
@@ -1059,7 +1335,7 @@ function referenceCatalogPriceLabel(r,locale){
   if(r?.price===null||r?.price===undefined)return "";
   const raw=priceLabel({price:r.price,currency:r.currency},locale),date=localePack(locale)==='fr'?SHOP_REFERENCE_DATE.split('-').reverse().join('/'):SHOP_REFERENCE_DATE;
   if(isCashCurrency(r?.currency))return shopPaymentText(locale).observed(date,raw);
-  const prefix=localePack(locale)==='fr'?`réf. ${date} · `:`ref. ${date} · `;return `${prefix}${raw}`;
+  const prefix=apiInline("site_27",date);return `${prefix}${raw}`;
 }
 function referenceCatalogRecommendations(state,locale,needs){
   const refs=referenceItemsForStrategy({locale,includeTemporary:true}),p=shopText(locale),a=adaptiveText(locale),safe=shopSafetyText(locale),action=shopAlignmentText(locale),out=[];
@@ -1073,7 +1349,7 @@ function referenceCatalogRecommendations(state,locale,needs){
     if(r.category==="event_pack")score=Math.min(score,42);
     score=Math.max(0,Math.min(100,Math.round(score)));
     const target=r.category==="exclusive"?needs.exTargets.slice(0,3).map(exTargetLabel).filter(Boolean).join(" / "):r.category==="hero"?needs.starTargets.slice(0,3).map(x=>x.name).join(" / "):r.category==="drone"?safe.droneTarget(needs.droneLevel):["blueprint","gear_material"].includes(r.category)?shopGearTargetLabel(needs,locale):"";
-    const price=referenceCatalogPriceLabel(r,locale),da=diagnosticShopAdjustment(r.category,state?._shop_alignment,locale),opaqueGuard=opaqueContainerGuard(r.category,locale),situationalGuard=situationalUtilityGuard(r.category,state,locale,r.item),paidGuard=paidPurchaseGuard({source:'reference',currency:r.currency,price:r.price},locale),historicalPaid=Boolean(paidGuard.real_money),refDate=localePack(locale)==='fr'?SHOP_REFERENCE_DATE.split('-').reverse().join('/'):SHOP_REFERENCE_DATE,observedContents=isCashCurrency(r.currency)&&cleanName(r.notes)?shopPaymentText(locale).contents(refDate,cleanName(r.notes)):"",baseReason=historicalPaid?shopPaymentText(locale).historical:offerReason(r.category,needs,p);out.push({item:r.item,store:`${r.store} · ${safe.notVerified}`,score:historicalPaid?null:score,score_label:historicalPaid?null:a.score(score),reference_relevance_score:historicalPaid?score:null,reason:[baseReason,shopTargetReason(r.category,target,locale),...da.reasons,opaqueGuard.reason,situationalGuard.reason,observedContents,paidGuard.label,r.temporary?(localePack(locale)==="fr"?"Offre/rotation observée : rescanner avant achat.":"Observed rotating offer: rescan before buying."):""].filter(Boolean).join(" ").trim(),target,verdict:action.verify,verdict_key:historicalPaid?"historical_paid":"strategy",price_label:price,source:"reference",category:r.category,currency:r.currency,availability_label:safe.notVerified,diagnostic_alignment:{resource_family:da.family,priority_rank:da.rank,bonus:da.bonus},paid_guard:paidGuard,current_price_verified:false,current_contents_verified:false,cost_gain_verified:false,historical_reference_paid:historicalPaid,ranking_eligible:!historicalPaid,purchase_recommendation_eligible:!historicalPaid,reference_observed_contents:cleanName(r.notes)||null,opaque_container:opaqueGuard.opaque,opaque_score_cap:opaqueGuard.cap,situational_resource:situationalGuard.situational,situational_context_confirmed:situationalGuard.contextual,situational_score_cap:situationalGuard.cap,_sort:score});
+    const price=referenceCatalogPriceLabel(r,locale),da=diagnosticShopAdjustment(r.category,state?._shop_alignment,locale),opaqueGuard=opaqueContainerGuard(r.category,locale),situationalGuard=situationalUtilityGuard(r.category,state,locale,r.item),paidGuard=paidPurchaseGuard({source:'reference',currency:r.currency,price:r.price},locale),historicalPaid=Boolean(paidGuard.real_money),refDate=localePack(locale)==='fr'?SHOP_REFERENCE_DATE.split('-').reverse().join('/'):SHOP_REFERENCE_DATE,observedContents=isCashCurrency(r.currency)&&cleanName(r.notes)?shopPaymentText(locale).contents(refDate,cleanName(r.notes)):"",baseReason=historicalPaid?shopPaymentText(locale).historical:offerReason(r.category,needs,p);out.push({item:r.item,store:`${r.store} · ${safe.notVerified}`,score:historicalPaid?null:score,score_label:historicalPaid?null:a.score(score),reference_relevance_score:historicalPaid?score:null,reason:[baseReason,shopTargetReason(r.category,target,locale),...da.reasons,opaqueGuard.reason,situationalGuard.reason,observedContents,paidGuard.label,r.temporary?(apiInline("site_28")):""].filter(Boolean).join(" ").trim(),target,verdict:action.verify,verdict_key:historicalPaid?"historical_paid":"strategy",price_label:price,source:"reference",category:r.category,currency:r.currency,availability_label:safe.notVerified,diagnostic_alignment:{resource_family:da.family,priority_rank:da.rank,bonus:da.bonus},paid_guard:paidGuard,current_price_verified:false,current_contents_verified:false,cost_gain_verified:false,historical_reference_paid:historicalPaid,ranking_eligible:!historicalPaid,purchase_recommendation_eligible:!historicalPaid,reference_observed_contents:cleanName(r.notes)||null,opaque_container:opaqueGuard.opaque,opaque_score_cap:opaqueGuard.cap,situational_resource:situationalGuard.situational,situational_context_confirmed:situationalGuard.contextual,situational_score_cap:situationalGuard.cap,_sort:score});
   }
   const seen=new Set(),seenCategories=new Set(),ranked=[];
   const sorted=out.sort((a,b)=>b._sort-a._sort);
@@ -1103,11 +1379,13 @@ function referenceObservedPriceLabel(offer,store,locale){
   if(!ref||!sameStore||Number(ref.match_score)<96||num(ref.price)===null)return live;
   const date=localePack(locale)==="fr"?SHOP_REFERENCE_DATE.split("-").reverse().join("/"):SHOP_REFERENCE_DATE;
   if(isCashCurrency(ref.currency))return shopPaymentText(locale).observed(date,priceLabel({price:ref.price,currency:ref.currency},locale));
-  const prefix=localePack(locale)==="fr"?`réf. ${date} · `:`ref. ${date} · `;
+  const prefix=apiInline("site_29",date);
   return `${prefix}${priceLabel({price:ref.price,currency:ref.currency},locale)}`;
 }
 
 function buildShopAdvice(state,locale,analysis){
+  if(!hasAdviceCopyScope())return withAdviceCopyScope(locale,scope=>
+    scope.messages.annotate(buildShopAdvice(state,locale,analysis)));
   const p=shopText(locale),a=adaptiveText(locale),safe=shopSafetyText(locale),rawNeeds=heroNeedSnapshot(state),needs=alignShopNeedsWithDiagnostic(rawNeeds,analysis),shop=state?.shop||{},profileConfidence=shopProfileConfidence(needs),alignment=buildShopDiagnosticAlignment(analysis),stateCtx={...state,_locale:locale,_shop_alignment:alignment},caps=Array.isArray(state?.sync?.capabilities)?state.sync.capabilities:[],officialCatalog=Boolean(state?.sync?.sources?.official&&(caps.includes("shop_catalog")||caps.includes("shop")||caps.includes("store_catalog"))),referenceStats=shopReferenceStats();
   needs._locale=locale;
   let recommendations=[],confidence=Math.min(90,profileConfidence),scanBased=false,store="Last War Shop",catalogFreshness=freshnessInfo(shop?.updated_at||null,"shop",locale),observed=officialCatalog?{rows:(Array.isArray(shop?.offers)?shop.offers.filter(o=>o?.sold!==true).map(o=>({...o,_store_type:canonicalShopStore(shop?.store_type)||shop?.store_type||"Last War Shop",_currency:normalizeObservedCurrency({...o,_store_type:shop?.store_type,_currency:o?.currency||shop?.currency}).currency,_currency_balance:shop?.currency_balance,_updated_at:shop?.updated_at})):[]),raw_count:Array.isArray(shop?.offers)?shop.offers.length:0,unique_count:Array.isArray(shop?.offers)?shop.offers.filter(o=>o?.sold!==true).length:0,sold_count:Array.isArray(shop?.offers)?shop.offers.filter(o=>o?.sold===true).length:0,deduped_count:0,price_conflict_count:0}:observedShopOffers(shop);
@@ -1138,23 +1416,31 @@ function buildShopAdvice(state,locale,analysis){
   const recommendationGroups={game_currency:recommendations.filter(x=>x.purchase_type==='game_currency'),diamonds:recommendations.filter(x=>x.purchase_type==='diamonds'),real_money:recommendations.filter(x=>x.purchase_type==='real_money'&&!x.historical_reference_paid),historical_paid:recommendations.filter(x=>x.purchase_type==='real_money'&&x.historical_reference_paid),unknown:recommendations.filter(x=>x.purchase_type==='unknown')};
   const balance=num(shop?.currency_balance),currency=cleanName(shop?.currency),budgetSummary=(balance!==null&&isDiamondCurrency(currency||store))?` ${shopEvidenceText(locale).reserve(VIP30_REFERENCE_POLICY.diamonds)}`:"";
   let summary,catalogStatus,catalogLabel;
-  if(officialCatalog){summary=liveObserved.length?safe.officialSummary(store,liveObserved.length):safe.officialEmpty;catalogStatus="official";catalogLabel=safe.officialLabel;}
+  if(officialCatalog){
+    const storeDisplay=shopStores(locale)[storeKind(store)]||adviceCopyScope(locale).messages.text("scan_review_group_shop");
+    summary=liveObserved.length?safe.officialSummary(storeDisplay,liveObserved.length):safe.officialEmpty;catalogStatus="official";catalogLabel=safe.officialLabel;
+  }
   else if(liveObserved.length){summary=observedSummary(locale,new Set(liveObserved.map(o=>o._store_type)).size,liveObserved.length,observed.raw_count);catalogStatus="partial";catalogLabel=safe.partialLabel;}
   else {summary=referenceSummary(locale,referenceStats);catalogStatus="reference";catalogLabel=referenceLabel(locale);}
   summary+=budgetSummary;
+  const season7Guidance=buildSeason7Guidance(state,locale);
+  if(season7Guidance.status==="active_confirmed"&&adviceLanguage(season7Guidance.copy_locale)===adviceLanguage(locale)){
+    const shopGuidance=season7Guidance.domains.find(row=>row.id==="seasonal_shop");
+    if(shopGuidance)summary+=` ${shopGuidance.guidance}`;
+  }
   return {summary,confidence:dataConfidence,confidence_label:shopEvidenceText(locale).data(dataConfidence),data_confidence:dataConfidence,source_evidence_confidence:sourceEvidenceConfidence,profile_confidence:profileConfidence,ranking_confidence:rankingConfidence,scan_based:scanBased,catalog_status:catalogStatus,catalog_complete:officialCatalog,catalog_label:catalogLabel,store_type:store,updated_at:shop?.updated_at||null,data_freshness:catalogFreshness,recommendations,recommendation_groups:recommendationGroups,knowledge_date:SHOP_REFERENCE_DATE,reference_catalog:referenceStats,observed_shop_count:new Set(liveObserved.map(o=>o._store_type)).size,observed_offer_count:liveObserved.length,raw_observed_offer_count:observed.raw_count,unique_observed_offer_count:liveObserved.length,sold_observed_offer_count:observed.sold_count,deduped_offer_count:observed.deduped_count,price_conflict_count:observed.price_conflict_count,meta_intelligence:metaContext(state),method:officialCatalog?"official-shop-catalog + separated-relevance-evidence-availability + diagnostic-pro-single-source-of-truth + paid-purchase-evidence-guard + historical-paid-reference-quarantine + payment-channel-separation + opaque-container-guard + situational-utility-guard + adaptive-account-rules + dated-vip-reference + VS/season-context":liveObserved.length?"multi-shop-visible-scan + separated-relevance-evidence-availability + item-deduplication + store-currency-integrity + sold-offer-exclusion + ambiguous-price-suppression + dated-reference-matching + diagnostic-pro-single-source-of-truth + paid-purchase-evidence-guard + historical-paid-reference-quarantine + payment-channel-separation + opaque-container-guard + situational-utility-guard + adaptive-account-rules + dated-vip-reference + VS/season-context":"dated-user-screenshot-reference + separated-relevance-evidence-availability + diagnostic-pro-single-source-of-truth + paid-purchase-evidence-guard + historical-paid-reference-quarantine + payment-channel-separation + opaque-container-guard + situational-utility-guard + adaptive-account-rules + availability-unverified",diagnostic_alignment:alignment,budget:{currency:currency||null,balance,reserve_diamonds:VIP30_REFERENCE_POLICY.diamonds,reserve_days:VIP30_REFERENCE_POLICY.days,reserve_basis:VIP30_REFERENCE_POLICY.evidence_kind,reserve_checked_at:VIP30_REFERENCE_POLICY.checked_at,reserve_live_verified:VIP30_REFERENCE_POLICY.live_verified,reserve_requires_in_game_check:VIP30_REFERENCE_POLICY.requires_in_game_check},needs:{exclusive_urgency:Math.round(needs.exclusiveUrgency*100),stars_urgency:Math.round(needs.starsUrgency*100),gear_urgency:Math.round(needs.gearUrgency*100),drone_urgency:Math.round(needs.droneUrgency*100)},limitations:officialCatalog?[]:["Relevance score is not a certainty score","Reference catalogue is dated and does not prove current availability","Exact reference prices are dated and must be checked in game","Fresh scans are accumulated across multiple shops for live ranking","Duplicate rows from the same item/shop are merged","Store currency is normalized only when the shop has a deterministic currency","Sold items are excluded and ambiguous numeric prices are suppressed","Unknown item types receive no purchase recommendation","Opaque chests cannot outrank known direct progression solely on rarity","Situational utilities require matching VS/Season/event context before they can outrank direct progression","Paid offers require fresh account/shop data","Real-money offers never receive a strong buy recommendation unless current price, current contents and cost/gain are explicitly verified","Shop exclusive targets inherit the current Diagnostic PRO exclusive ranking","Reference real-money prices are labelled as dated observations, never as current prices","Historical real-money references are quarantined outside current paid-offer rankings until a fresh scan or official source confirms availability"],sources:[officialCatalog?"Official Last War read-only catalogue":"User-provided Last War shop scans",`WarBoost screenshot reference catalogue ${SHOP_REFERENCE_DATE}`,"Public community cross-check for VIP30 reference (checked 2026-08-30)","WarBoost saved account state"]};
 }
 
 
 function allianceRoleLine(roleCounts,lang){
   const order=["R5","R4","R3","R2","R1"],parts=order.map(r=>`${r} ${roleCounts[r]||0}`).join(" · ");
-  if(lang==="fr")return `Répartition : ${parts}.`;
-  if(lang==="es")return `Distribución: ${parts}.`;
-  if(lang==="de")return `Verteilung: ${parts}.`;
-  if(lang==="ja")return `構成：${parts}。`;
-  if(lang==="zh")return `分布：${parts}。`;
-  if(lang==="ar")return `التوزيع: ${parts}.`;
-  return `Rank split: ${parts}.`;
+  ;
+  ;
+  ;
+  ;
+  ;
+  ;
+  return apiInline("site_30",parts);
 }
 const ALLIANCE_AI={
  fr:{empty:"Fais rejoindre les membres et synchronise leur progression avant de générer un plan fiable.",line:(a,r,i,u=0)=>`${a} actifs confirmés · ${r} à actualiser · ${i===0&&(r+u)>0?"inactivité non évaluée":`${i} inactifs probables`}.`,refresh:"Données trop anciennes pour des affectations tactiques fiables : actualise d’abord le roster.",core:n=>`Noyau actif confirmé : ${n}.`,action:"R5/R4 pilotent · R3 encadrent · R2 relaient/soutiennent · R1 forment la base. Contacte toujours un membre avant toute exclusion."},
@@ -1211,18 +1497,21 @@ function allianceEventAdviceLines(plans,locale){
     const groups=[...grouped].map(([role,names])=>`${role}: ${names.filter(Boolean).join(", ")}`).filter(Boolean);
     const substitutes=(plan.substitute_assignments||[]).map(row=>cleanName(row.name)).filter(Boolean);
     const count=(plan.confirmation||[]).length;
-    const lead=fr?`${label} · ${plan.participants?.length||0} disponibilités explicites retenues pour une proposition, ${substitutes.length} remplaçants explicitement déclarés, ${count} à confirmer.`:
-      `${label} · ${plan.participants?.length||0} explicit availability records used for a draft, ${substitutes.length} explicitly declared substitutes, ${count} to confirm.`;
-    const groupsLine=groups.length?(fr?` Répartition suggérée, à valider par un R4/R5 : ${groups.join(" · ")}.`:`Suggested groups, to be approved by R4/R5: ${groups.join(" · ")}.`):
-      (fr?" Aucune affectation d’événement sans disponibilité explicite récente.":" No event assignment without recent explicit availability.");
-    const reserveLine=substitutes.length?(fr?` Réserve déclarée : ${substitutes.join(", ")}.`:`Declared reserve: ${substitutes.join(", ")}.`):"";
-    const caution=fr?" Une inscription seule n’est pas une présence confirmée; les règles visibles dans le jeu priment. Aucune donnée n’est modifiée.":
-      " Registration alone is not confirmed attendance; current in-game rules take precedence. No data is changed.";
+    const lead=apiInline("site_31",count,label,plan,substitutes);
+    const groupsLine=groups.length?(apiInline("site_32",groups)):
+      (apiInline("site_33"));
+    const reserveLine=substitutes.length?(apiInline("site_34",substitutes)):"";
+    const caution=apiInline("site_35");
     return `${lead}${groupsLine}${reserveLine}${caution}`;
   });
 }
-function buildAllianceAdvice(state,locale){
-  const lang=localePack(locale),pack=ALLIANCE_AI[lang]||ALLIANCE_AI.en,members=Array.isArray(state?.alliance?.members)?state.alliance.members:[];
+function buildAllianceAdvice(state,locale,{canonicalRoleVerified=false}={}){
+  if(!hasAdviceCopyScope())return withAdviceCopyScope(locale,scope=>
+    scope.messages.annotate(buildAllianceAdvice(state,locale,{canonicalRoleVerified})),{
+      names:[state?.alliance?.name,state?.alliance?.tag,...(state?.alliance?.members||[])
+        .flatMap(member=>[member?.nickname,member?.name])].filter(Boolean)
+    });
+  const lang=localePack(locale),pack=apiCopy("ALLIANCE_AI",locale),members=Array.isArray(state?.alliance?.members)?state.alliance.members:[];
   if(!members.length)return {advice:pack.empty,confidence:20,activity:{active:0,refresh:0,inactive:0,unknown:0},roles:{R5:0,R4:0,R3:0,R2:0,R1:0},immediate_actions:[],plan_b:[]};
   const summary=summarizeAllianceActivity(members),counts=summary.counts;
   const byPower=rows=>rows.map(r=>r.member||r).filter(Boolean).sort((a,b)=>(num(b.power_m)||0)-(num(a.power_m)||0));
@@ -1248,14 +1537,12 @@ function buildAllianceAdvice(state,locale){
   if(!planB.length)planB.push({rank:1,kind:"stable",action_key:"alliance_plan_b_stable",count:active.length});
   const inactivityEvaluated=!((counts.inactive||0)===0&&((counts.refresh||0)>0));
   const eventLines=allianceEventAdviceLines(currentAllianceEventPlans(state),locale);
-  const genericGroupCaution=lang==="fr"?
-    "Les groupes généraux ci-dessus ne prouvent ni inscription ni présence à un événement.":
-    "The general groups above do not prove event registration or attendance.";
-  const eventFallback=lang==="fr"?
-    "Avant Desert Storm, Canyon ou VS : confirme l’événement, les disponibilités et les remplaçants; les statuts inconnus restent à vérifier.":
-    "Before Desert Storm, Canyon, or VS: confirm the event, availability, and substitutes; unknown statuses remain unverified.";
-  const advice=[pack.line(counts.active,counts.refresh,counts.inactive,counts.unknown),allianceRoleLine(summary.roleCounts,lang),needsRefresh?pack.refresh:"",core.length?pack.core(core.join(" / ")):"",!needsRefresh?pack.action:"",genericGroupCaution,...(eventLines.length?eventLines:[eventFallback])].filter(Boolean).join("\n");
-  return {advice,confidence:summary.confidence,activity:counts,inactivity_evaluated:inactivityEvaluated,roles:summary.roleCounts,core,reliability:needsRefresh?"refresh_required":"usable",immediate_actions:immediate,plan_b:planB,policy:"No member is removed or changed by this advice; uncertain activity stays marked for refresh. Event suggestions use recent explicit availability only; registration is not attendance, and all assignments require human approval."};
+  const genericGroupCaution=apiInline("site_36");
+  const eventFallback=apiInline("site_37");
+  const season7Guidance=buildSeason7Guidance(state,locale,Date.now(),{canonicalRoleVerified}),leaderSeasonNote=season7Guidance.status==="active_confirmed"&&["R4","R5"].includes(normalizeAllianceRole(state?.player?.role))
+    ?season7Guidance.domains.find(row=>row.id==="alliance")?.guidance:"";
+  const advice=[pack.line(counts.active,counts.refresh,counts.inactive,counts.unknown),allianceRoleLine(summary.roleCounts,lang),needsRefresh?pack.refresh:"",core.length?pack.core(core.join(" / ")):"",!needsRefresh?pack.action:"",genericGroupCaution,...(eventLines.length?eventLines:[eventFallback]),leaderSeasonNote].filter(Boolean).join("\n");
+  return {advice,confidence:summary.confidence,activity:counts,inactivity_evaluated:inactivityEvaluated,roles:summary.roleCounts,core,reliability:needsRefresh?"refresh_required":"usable",immediate_actions:immediate,plan_b:planB,season7_guidance:season7Guidance,policy:"No member is removed or changed by this advice; uncertain activity stays marked for refresh. Event suggestions use recent explicit availability only; registration is not attendance, and all assignments require human approval."};
 }
 
 const CONTEXT_AI={
@@ -1288,7 +1575,7 @@ const CONTEXT_AI={
   season:{missing:"امسح أو زامن الموسم للحصول على تشخيص موثوق.",progress_unknown:"التقدم غير معروف: حدّث البيانات قبل أي توصية موسمية رقمية.",confirm_state:"أكد أولاً ما إذا كان الموسم نشطاً أو منتهياً أو بين موسمين.",unknown_state:(n,p)=>`${n||"الموسم"} · الحالة تحتاج إلى تأكيد.${p?` آخر مهنة معروفة: ${p}.`:""}`,ended:(n,p)=>`${n||"الموسم"} انتهى.${p?` آخر مهنة معروفة: ${p}.`:""} التقدم الحالي لم يعد قابلاً للتطبيق.`,interseason:(n,p)=>`${n||"الموسم"} انتهى · بين موسمين.${p?` آخر مهنة معروفة: ${p}.`:""} تقدم الموسم لم يعد قابلاً للتطبيق.`,wait_next:"حدّث WarBoost عند بدء الموسم التالي قبل إنفاق موارد موسمية نادرة.",no_old_season:"لا تُعامل نصائح S6/إيقاظ S6 على أنها نشطة بين المواسم.",head:(d,t)=>`الموسم · اليوم ${d||"—"}${t?`/${t}`:""}`,progress:p=>`التقدم ${p}%.`,profession:p=>`المهنة: ${p}.`,resistance:r=>`المقاومة: ${r}.`,unlock:"الأولوية: افتح أولاً العتبة الموسمية التالية التي تزيد التقدم العام.",resist:"المقاومة تبدو إشارة حرجة: لا تشتت موارد الموسم قبل تأمين العتبة المفيدة التالية.",late:"نهاية الموسم: أعط الأولوية للترقيات ذات العائد الفوري.",player:t=>`حساب اللاعب: ${t}`,confidence:n=>`الثقة ${n}%`}
  }
 };
-function contextPack(locale){return CONTEXT_AI[localePack(locale)]||CONTEXT_AI.en}
+function contextPack(locale){return apiCopy("CONTEXT_AI",locale)}
 
 function vsPrepText(locale){
   const k=localePack(locale);
@@ -1301,7 +1588,7 @@ function vsPrepText(locale){
     zh:{head:"VS · 周日准备",focus:"准备第1天：积攒雷达任务到周一重置后领取，并派出在重置后完成的采集。不要消耗其他VS日期专用资源。",hold:"周日不是VS计分日：保留加速、英雄碎片和战斗资源到对应日期。",avoid:"不要把周日当成第6天 Enemy Buster。"},
     ar:{head:"VS · تحضير الأحد",focus:"حضّر اليوم 1: خزّن مهام الرادار لجمعها بعد إعادة ضبط الاثنين وأرسل جمع الموارد لينتهي بعد إعادة الضبط. لا تنفق موارد أيام VS الأخرى.",hold:"الأحد ليس يوم تسجيل نقاط VS: احتفظ بالتسريعات وشظايا الأبطال وموارد القتال ليومها المناسب.",avoid:"تجنب اعتبار الأحد هو اليوم 6 Enemy Buster."}
   };
-  return packs[k]||packs.en;
+  return apiCopy("vsPrepText__packs",locale);
 }
 function playerTopLine(state,locale){
   const a=buildPlayerAnalysis(state,locale),p=a?.priorities?.[0];
@@ -1325,40 +1612,15 @@ const VS_DAILY_PLAN={
     6:{today:"Day 6 · Enemy Buster: prioritize combat actions that actually score in your VS and protect troops according to context.",keep:"After VS, start preparing the next Day 1 without wasting future-day resources.",avoid:"Avoid losing fights or spending resources without verified points."}
   }
 };
-function vsDailyPlan(locale,day,pack){const base=VS_DAILY_PLAN[localePack(locale)]||VS_DAILY_PLAN.en;return base?.[day]||{today:pack.days[day]||pack.hold,keep:pack.hold,avoid:localePack(locale)==="fr"?"Évite les ressources rares hors des tâches VS actives.":"Avoid scarce resources outside active VS tasks."}}
+function vsDailyPlan(locale,day,pack){const base=apiCopy("VS_DAILY_PLAN",locale);return base?.[day]||{today:pack.days[day]||pack.hold,keep:pack.hold,avoid:apiInline("site_38")}}
 function vsFmtScore(v,locale){const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat(locale||"en",{maximumFractionDigits:0}).format(n):"—"}
-function vsFmtCompact(v,locale){const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat(locale||"en",{notation:"compact",maximumFractionDigits:1}).format(n):"—"}
+function vsFmtCompact(v,locale){const n=Number(v);return Number.isFinite(n)?
+  {type:"number",value:n,options:{notation:"compact",maximumFractionDigits:1}}:"—"}
 function vsLiveCopy(locale){
   const lang=localePack(locale),fr=lang==="fr";
-  return fr?{
-    situation:{strong_lead:(g,p)=>`Avance très confortable : +${g} (${p}% du total).`,lead:(g,p)=>`Avance solide : +${g} (${p}% du total).`,narrow_lead:(g,p)=>`Avance faible : +${g} (${p}% du total).`,even:()=>"Duel extrêmement serré.",narrow_trail:(g,p)=>`Retard faible : −${g}.`,trail:(g,p)=>`Retard significatif : −${g}.`,strong_trail:(g,p)=>`Retard important : −${g}.`,unknown:()=>"Score live non confirmé."},
-    decision:{scan:"SCANNER",save:"ÉCONOMISER",monitor:"SURVEILLER",protect:"PROTÉGER L’AVANCE",push:"POUSSER",push_hard:"POUSSER FORT",ended:"VS TERMINÉ"},
-    urgency:{unknown:"Inconnue",low:"Faible",medium:"Moyenne",high:"Élevée",critical:"Critique"},
-    action:{save:"L’avance permet d’économiser. Ne dépense pas uniquement pour gonfler le score : utilise seulement les ressources du jour qui servent aussi tes priorités personnelles.",monitor:"Le duel demande de la surveillance. Évite une grosse dépense tant que la tendance n’est pas assez claire.",protect:"La tendance observée peut menacer l’avance avant la fin. Protège l’écart avec des ressources qui marquent aujourd’hui, puis rescanner rapidement.",push:"Vous êtes derrière : concentre uniquement les ressources qui marquent aujourd’hui et restent cohérentes avec ton Diagnostic PRO.",push_hard:"Le retard ou le temps restant impose une décision coordonnée. R5/R4 doivent coordonner les contributeurs confirmés plutôt que des dépenses isolées.",scan:"Scanne le VS pour obtenir le score réel avant toute décision importante.",ended:"Le VS du jour est terminé. Ne dépense plus de ressources pour cette fenêtre et ne demande pas de nouveau scan ; conserve le résultat et prépare la prochaine fenêtre utile."},
-    late:"Moins de 2 h restantes : rapproche les scans et décide sur l’écart réel.",
-    visibleContribution:(score)=>`Contribution visible : ${score}. Le classement brut reste secondaire et ne justifie jamais à lui seul une dépense.`,
-    trendO:(a,b,m)=>`Depuis le scan précédent (${m} min), votre alliance a gagné ${a} et l’adversaire ${b} : l’adversaire accélère davantage.`,
-    trendU:(a,b,m)=>`Depuis le scan précédent (${m} min), votre alliance a gagné ${a} contre ${b} pour l’adversaire.`,
-    etaOpponent:(eta,beforeEnd)=>beforeEnd?`À rythme inchangé, l’adversaire pourrait combler l’écart dans environ ${eta}.`:`À rythme inchangé, le rattrapage adverse projeté est d’environ ${eta}, au-delà du temps restant.`,
-    etaUs:(eta,beforeEnd)=>beforeEnd?`À rythme inchangé, votre alliance pourrait combler le retard dans environ ${eta}.`:`À rythme inchangé, le rattrapage projeté demanderait environ ${eta}, au-delà du temps restant.`,
-    needSecond:"Un second scan est nécessaire pour mesurer la vitesse réelle de l’adversaire.",
-    rankingGuard:"Le classement visible est conservé uniquement dans les détails du scan ; absence de la liste ≠ inactivité."
-  }:{
-    situation:{strong_lead:(g,p)=>`Very comfortable lead: +${g} (${p}% of total score).`,lead:(g,p)=>`Solid lead: +${g} (${p}% of total score).`,narrow_lead:(g,p)=>`Narrow lead: +${g} (${p}% of total score).`,even:()=>"Extremely close duel.",narrow_trail:(g,p)=>`Narrow deficit: −${g}.`,trail:(g,p)=>`Meaningful deficit: −${g}.`,strong_trail:(g,p)=>`Large deficit: −${g}.`,unknown:()=>"Live score is not confirmed."},
-    decision:{scan:"SCAN",save:"SAVE",monitor:"MONITOR",protect:"PROTECT THE LEAD",push:"PUSH",push_hard:"PUSH HARD",ended:"VS ENDED"},
-    urgency:{unknown:"Unknown",low:"Low",medium:"Medium",high:"High",critical:"Critical"},
-    action:{save:"The lead allows you to save. Do not spend only to inflate the score: use today's resources only when they also advance your personal priorities.",monitor:"The duel needs monitoring. Avoid a large spend until the trend is clearer.",protect:"Observed pace could threaten the lead before the end. Protect the gap with resources that score today, then rescan soon.",push:"You are behind: focus only on resources that score today and remain aligned with Diagnostic PRO.",push_hard:"The deficit or remaining time calls for coordinated action. R5/R4 should coordinate confirmed contributors instead of isolated spending.",scan:"Scan VS to get the real score before any major decision.",ended:"Today's VS window has ended. Do not spend more resources for this window and do not request another scan; keep the result and prepare the next useful scoring window."},
-    late:"Less than 2 hours remain: scan more often and decide from the real gap.",
-    visibleContribution:(score)=>`Visible contribution: ${score}. Raw ranking is secondary and never justifies spending by itself.`,
-    trendO:(a,b,m)=>`Since the previous scan (${m} min), your alliance gained ${a} and the opponent ${b}; the opponent accelerated more.`,
-    trendU:(a,b,m)=>`Since the previous scan (${m} min), your alliance gained ${a} versus ${b} for the opponent.`,
-    etaOpponent:(eta,beforeEnd)=>beforeEnd?`At unchanged pace, the opponent could close the gap in about ${eta}.`:`At unchanged pace, projected opponent catch-up is about ${eta}, beyond the time remaining.`,
-    etaUs:(eta,beforeEnd)=>beforeEnd?`At unchanged pace, your alliance could close the deficit in about ${eta}.`:`At unchanged pace, projected catch-up would take about ${eta}, beyond the time remaining.`,
-    needSecond:"A second scan is needed to measure the opponent's real scoring pace.",
-    rankingGuard:"Visible ranking is kept only in scan details; missing from the list never means inactive."
-  };
+  return apiSupplement("site_9");
 }
-function vsFmtDuration(seconds){const n=Number(seconds);if(!Number.isFinite(n)||n<0)return "—";const h=Math.floor(n/3600),m=Math.floor((n%3600)/60);return `${h}h ${String(m).padStart(2,"0")}`}
+function vsFmtDuration(seconds){const n=Number(seconds);return Number.isFinite(n)&&n>=0?{type:"duration",seconds:n}:"—"}
 
 function buildVsAdviceCore(state,locale,opts={}){
   const v=state?.vs||{},pack=contextPack(locale).vs,day=Number(v.day),freshness=freshnessInfo(v.updated_at||null,"vs",locale),liveCopy=vsLiveCopy(locale);
@@ -1369,18 +1631,25 @@ function buildVsAdviceCore(state,locale,opts={}){
   if(!Number.isInteger(day)||day<1||day>6)return {advice:pack.missing,confidence:25,priorities:[],data_quality:"low"};
   const decisionNow=opts?.now||new Date();
   const sit=vsSituation(v),trend=vsTrend(v),personal=personalVsPosition(v),decisionEngine=vsDecisionEngine(v,{now:decisionNow}),isFr=localePack(locale)==="fr",daily=vsDailyPlan(locale,day,pack),known=scoreKnown(v),liveKnown=known&&!decisionEngine.stale;
-  let situationText=decisionEngine.stale?(isFr?"Données VS anciennes : le dernier scan n’appartient pas au jour serveur VS actuel.":"Stale VS data: the last scan is not from the current VS server day."):liveCopy.situation.unknown();
+  let situationText=decisionEngine.stale?(apiInline("site_39")):liveCopy.situation.unknown();
   if(liveKnown){const gap=vsFmtScore(Math.abs(sit.gap),locale),share=Math.round(sit.our_share??0);situationText=(liveCopy.situation[sit.status]||liveCopy.situation.unknown)(gap,share)}
-  let decisionText=decisionEngine.stale?(isFr?"Scanne le VS du jour avant toute décision de dépense. L’ancien score reste historique uniquement.":"Scan today's VS before any spending decision. The old score is history only."):(liveCopy.action[decisionEngine.decision]||liveCopy.action.scan);
-  const remain=num(v.time_remaining_seconds),activeTrend=(decisionEngine.ended||decisionEngine.stale)?null:trend;if(!decisionEngine.ended&&!decisionEngine.stale&&remain!==null&&remain>0&&remain<=7200)decisionText=`${decisionText} ${liveCopy.late}`;
+  let decisionText=decisionEngine.stale?(apiInline("site_40")):(liveCopy.action[decisionEngine.decision]||liveCopy.action.scan);
+  const remain=num(v.time_remaining_seconds),activeTrend=(decisionEngine.ended||decisionEngine.stale)?null:trend;if(!decisionEngine.ended&&!decisionEngine.stale&&remain!==null&&remain>0&&remain<=7200)decisionText=apiJoin([decisionText,liveCopy.late]);
   let trendText="";if(activeTrend){const mins=Math.max(1,Math.round(activeTrend.elapsed_seconds/60)),a=vsFmtCompact(activeTrend.our_gain,locale),b=vsFmtCompact(activeTrend.their_gain,locale);trendText=activeTrend.momentum==="theirs"?liveCopy.trendO(a,b,mins):liveCopy.trendU(a,b,mins)}else if(liveKnown&&!decisionEngine.ended)trendText=liveCopy.needSecond;
-  let riskText="";if(Number.isFinite(Number(decisionEngine.eta_seconds))){const eta=vsFmtDuration(decisionEngine.eta_seconds),before=remain!==null&&decisionEngine.eta_seconds<=remain;riskText=decisionEngine.eta_kind==="opponent_catchup"?liveCopy.etaOpponent(eta,before):liveCopy.etaUs(eta,before)}
-  const personalText=personal.score!==null?liveCopy.visibleContribution(vsFmtScore(personal.score,locale)):"",todayText=decisionEngine.stale?(isFr?"N’utilise aucune ressource sur la base de cet ancien scan ; scanne d’abord le VS actuel.":"Do not use resources based on this old scan; scan the current VS first."):(decisionEngine.ended?(isFr?"Fenêtre VS terminée : aucune dépense VS supplémentaire.":"VS window ended: no additional VS spending."):daily.today),keepText=decisionEngine.stale?(isFr?"Conserve les ressources jusqu’à un scan du jour confirmé.":"Keep resources until a confirmed current-day scan."):(decisionEngine.ended?(isFr?"Conserve les ressources pour la prochaine fenêtre utile.":"Keep resources for the next useful scoring window."):daily.keep),avoidText=decisionEngine.stale?(isFr?"Évite toute projection, tendance ou dépense basée sur le score ancien.":"Avoid any projection, trend or spending based on the old score."):(decisionEngine.ended?(isFr?"Évite tout nouveau scan ou dépense pour ce VS terminé.":"Avoid any new scan or spending for this ended VS window."):daily.avoid);
-  const lines=[`${isFr?"Décision":"Decision"} : ${liveCopy.decision[decisionEngine.decision]||liveCopy.decision.scan}`,`${isFr?"Urgence":"Urgency"} : ${liveCopy.urgency[decisionEngine.urgency]||liveCopy.urgency.unknown}`,`${isFr?"Situation":"Situation"} : ${situationText}`,v.theme?`${isFr?"Thème":"Theme"} : ${v.theme}`:"",`${isFr?"Aujourd’hui":"Today"} : ${todayText}`,`${isFr?"Pourquoi":"Why"} : ${decisionText}`,trendText?`${isFr?"Tendance":"Trend"} : ${trendText}`:"",riskText?`${isFr?"Projection":"Projection"} : ${riskText}`:"",`${isFr?"À garder":"Keep"} : ${keepText}`,`${isFr?"À éviter":"Avoid"} : ${avoidText}`,personalText?`${isFr?"Contexte personnel":"Personal context"} : ${personalText}`:"",Array.isArray(v.leaderboard)&&v.leaderboard.length?liveCopy.rankingGuard:""].filter(Boolean);
+  let riskText="";if(decisionEngine.eta_seconds!==null&&Number.isFinite(Number(decisionEngine.eta_seconds))){const eta=vsFmtDuration(decisionEngine.eta_seconds),before=remain!==null&&decisionEngine.eta_seconds<=remain;riskText=decisionEngine.eta_kind==="opponent_catchup"?liveCopy.etaOpponent(eta,before):liveCopy.etaUs(eta,before)}
+  const personalText=personal.score!==null?liveCopy.visibleContribution(vsFmtScore(personal.score,locale)):"",todayText=decisionEngine.stale?(apiInline("site_41")):(decisionEngine.ended?(apiInline("site_42")):daily.today),keepText=decisionEngine.stale?(apiInline("site_43")):(decisionEngine.ended?(apiInline("site_44")):daily.keep),avoidText=decisionEngine.stale?(apiInline("site_45")):(decisionEngine.ended?(apiInline("site_46")):daily.avoid);
+  const line=(site,value)=>apiJoin([apiInline(site),value]," : ");
+  const lines=[line("site_47",liveCopy.decision[decisionEngine.decision]||liveCopy.decision.scan),
+    line("site_48",liveCopy.urgency[decisionEngine.urgency]||liveCopy.urgency.unknown),
+    line("site_49",situationText),v.theme?line("site_50",pack.days[day]):"",
+    line("site_51",todayText),line("site_52",decisionText),
+    trendText?line("site_53",trendText):"",riskText?line("site_54",riskText):"",
+    line("site_55",keepText),line("site_56",avoidText),personalText?line("site_57",personalText):"",
+    Array.isArray(v.leaderboard)&&v.leaderboard.length?liveCopy.rankingGuard:""].filter(Boolean);
   let confidence=45+(v.opponent?10:0)+(liveKnown?18:0)+(v.theme?6:0)+(activeTrend?8:0)+(state?.updated_at||state?.sync?.last_sync?7:0);confidence=Math.max(25,Math.min(decisionEngine.stale?49:94,confidence-(freshness?.confidence_penalty||0)));
-  const priorities=[{rank:1,kind:"today",label:isFr?"Aujourd’hui":"Today",text:todayText},{rank:2,kind:"keep",label:isFr?"À garder":"Keep",text:keepText},{rank:3,kind:"avoid",label:isFr?"À éviter":"Avoid",text:avoidText}];
-  const decision_priority={rank:1,kind:"decision",label:isFr?"Décision":"Decision",text:decisionText,rescan_minutes:decisionEngine.rescan_minutes};
-  return {advice:lines.join("\n"),confidence,priorities,decision_priority,live_decision:{situation:situationText,decision:liveCopy.decision[decisionEngine.decision]||liveCopy.decision.scan,decision_key:decisionEngine.decision,urgency:decisionEngine.urgency,rescan_minutes:decisionEngine.rescan_minutes,risk:decisionEngine.risk,eta_seconds:decisionEngine.eta_seconds,eta_kind:decisionEngine.eta_kind,stale:decisionEngine.stale===true},day,week:v.week||null,theme:v.theme||null,opponent:v.opponent||null,score_gap:liveKnown?sit.gap:null,situation:decisionEngine.stale?"stale":sit.status,our_share:liveKnown?sit.our_share:null,their_share:liveKnown?sit.their_share:null,time_remaining_seconds:decisionEngine.stale?null:remain,personal:{rank:personal.rank,score:personal.score,gap_to_next:personal.gap_to_next,next_player:personal.next_player},trend:activeTrend,data_quality:confidence>=75?"high":confidence>=55?"medium":"low",data_freshness:freshness,engine:`warboost-vs-decision-ai-v${ENGINE_VERSION}`,compat_engine:`warboost-vs-live-ai-v${ENGINE_VERSION}`};
+  const priorities=[{rank:1,kind:"today",label:apiInline("site_58"),text:todayText},{rank:2,kind:"keep",label:apiInline("site_59"),text:keepText},{rank:3,kind:"avoid",label:apiInline("site_60"),text:avoidText}];
+  const decision_priority={rank:1,kind:"decision",label:apiInline("site_61"),text:decisionText,rescan_minutes:decisionEngine.rescan_minutes};
+  return {advice:apiJoin(lines,"\n"),confidence,priorities,decision_priority,live_decision:{situation:situationText,decision:liveCopy.decision[decisionEngine.decision]||liveCopy.decision.scan,decision_key:decisionEngine.decision,urgency:decisionEngine.urgency,rescan_minutes:decisionEngine.rescan_minutes,risk:decisionEngine.risk,eta_seconds:decisionEngine.eta_seconds,eta_kind:decisionEngine.eta_kind,stale:decisionEngine.stale===true},day,week:v.week||null,theme:v.theme||null,opponent:v.opponent||null,score_gap:liveKnown?sit.gap:null,situation:decisionEngine.stale?"stale":sit.status,our_share:liveKnown?sit.our_share:null,their_share:liveKnown?sit.their_share:null,time_remaining_seconds:decisionEngine.stale?null:remain,personal:{rank:personal.rank,score:personal.score,gap_to_next:personal.gap_to_next,next_player:personal.next_player},trend:activeTrend,data_quality:confidence>=75?"high":confidence>=55?"medium":"low",data_freshness:freshness,engine:`warboost-vs-decision-ai-v${ENGINE_VERSION}`,compat_engine:`warboost-vs-live-ai-v${ENGINE_VERSION}`};
 }
 
 function season6AwakeningContext(state,locale,player){
@@ -1394,38 +1663,45 @@ function season6AwakeningContext(state,locale,player){
   if(best?.hero)text=tx.action(best.hero);
   if(formation>=20)text=`${text} ${tx.mono(formation)}`.trim();
   else if(formation<20&&!measuredHybrid)text=`${text} ${tx.hybrid}`.trim();
-  return {active:true,title:tx.title,target:best?.hero||null,decision_value_index:best?.decision_value_index??null,text,formation_bonus_pct:formation,main_type:player?.composition?.main_type||null,tech_priority:tech?{key:tech.key,label:tech.label,pct:tech.pct,score:tech.score}:null,awakening_swap:s6.awakening_swap||null,exact_power_projection:false,model:"relative-decision-value-only"};
+  return {active:true,title:tx.title,target:best?.hero||null,decision_value_index:best?.decision_value_index??null,text,formation_bonus_pct:formation,main_type:player?.composition?.main_type||null,tech_priority:tech?{key:tech.key,label:technologyBranchDisplayName(tech.key,tech.label,locale),pct:tech.pct,score:tech.score}:null,awakening_swap:s6.awakening_swap||null,exact_power_projection:false,model:"relative-decision-value-only"};
 }
-function staleSeasonRefreshText(lang,name){
-  const title=name?`${name}: `:"";
-  if(lang==="fr")return `${title}les données de saison sont périmées ou sans horodatage. Rescanne pour confirmer le statut actif avant toute décision saisonnière ; l’identité enregistrée est uniquement connue comme dernière valeur.`;
-  if(lang==="es")return `${title}los datos de temporada están desactualizados o no tienen fecha. Vuelve a escanear para confirmar el estado activo antes de decidir; la identidad guardada es solo la última conocida.`;
-  if(lang==="de")return `${title}Die Saisondaten sind veraltet oder ohne Zeitstempel. Scanne erneut, um den aktiven Status vor Entscheidungen zu bestätigen; die gespeicherte Identität ist nur der letzte bekannte Stand.`;
-  if(lang==="ja")return `${title}シーズンデータが古いか日時不明です。判断の前に再スキャンして開催中か確認してください。保存された識別情報は最後に確認されたものに限られます。`;
-  if(lang==="zh")return `${title}赛季数据已过期或没有时间戳。请重新扫描以确认当前状态后再做赛季决策；保存的身份信息仅代表最后已知状态。`;
-  if(lang==="ar")return `${title}بيانات الموسم قديمة أو بلا طابع زمني. أعد المسح لتأكيد الحالة النشطة قبل أي قرار موسمي؛ الهوية المحفوظة هي آخر قيمة معروفة فقط.`;
-  return `${title}Season data is stale or has no timestamp. Rescan to confirm the active state before making seasonal decisions; the saved identity is last-known only.`;
+function staleSeasonRefreshText(lang,number){
+  // Retain the original label in last_known_season, not inside advice prose.
+  const title=Number.isInteger(Number(number))&&Number(number)>0
+    ?adviceCopyScope().messages.join([{type:"season",number:Number(number)},": "],""):"";
+  return apiInline("site_62",title);
 }
 function buildSeasonAdviceCore(state,locale){
   const s=state?.season||{},pack=contextPack(locale).season,lifecycle=seasonLifecycle(s),day=seasonIsActive(s)?num(s.day):null,total=seasonIsActive(s)?num(s.total_days):null,progress=activeSeasonProgress(s),resistance=seasonIsActive(s)?num(s.resistance):null,freshness=freshnessInfo(s.updated_at||null,"season",locale);
   const player=buildPlayerAnalysis(state,locale),pp=player?.priorities?.[0],pt=pp?`${pp.title}: ${pp.target||pp.reason||""}`.trim():"";
+  const seasonIdentity=Number.isInteger(Number(s.number))&&Number(s.number)>0
+    ?{type:"season",number:Number(s.number)}:"";
+  const professionKey=String(s.profession||"").trim().toLowerCase().replace(/[\s-]+/g,"_");
+  const professionLabel=professionKey==="engineer"
+    ?adviceCopyScope().messages.text("season7_domain_profession_engineer"):
+    ["war_leader","warlord"].includes(professionKey)
+      ?adviceCopyScope().messages.text("season7_domain_profession_warlord"):null;
   if(lifecycle==="ended"||lifecycle==="interseason"){
     const historicalProfession=s.profession||null,confidence=Math.max(55,Math.min(92,(s.lifecycle_source?82:68)-(freshness?.confidence_penalty||0)/2));
     const inter=lifecycle==="interseason";
-    const text=inter?pack.interseason(s.name||(s.number?`S${s.number}`:""),historicalProfession):pack.ended(s.name||(s.number?`S${s.number}`:""),historicalProfession);
+    const text=inter?pack.interseason(seasonIdentity,professionLabel):pack.ended(seasonIdentity,professionLabel);
     const priorities=[{rank:1,kind:"refresh",text:pack.wait_next},{rank:2,kind:"hold",text:pack.no_old_season}];
     if(pt)priorities.push({rank:3,kind:"player",text:pack.player(pt)});
     return {advice:[text,pack.wait_next,pack.no_old_season,pt?pack.player(pt):"",pack.confidence(Math.round(confidence))].filter(Boolean).join(" "),confidence:Math.round(confidence),priorities,day:null,total_days:null,progress_pct:null,progress_applicable:false,profession:historicalProfession,last_known_profession:historicalProfession,resistance:null,lifecycle,season_active:false,season6_awakening:null,data_quality:confidence>=75?"high":"medium",data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
   }
   if(lifecycle!=="active"){
     const hasIdentity=Boolean(s.name||s.number||s.profession),confidence=Math.max(20,Math.min(48,30+(hasIdentity?8:0)-(freshness?.confidence_penalty||0)));
-    const advice=hasIdentity?pack.unknown_state(s.name||(s.number?`S${s.number}`:""),s.profession||null):pack.missing;
+    const advice=hasIdentity?pack.unknown_state(seasonIdentity,professionLabel):pack.missing;
     return {advice,confidence,priorities:[{rank:1,kind:"refresh",text:pack.confirm_state}],day:null,total_days:null,progress_pct:null,progress_applicable:false,profession:s.profession||null,last_known_profession:s.profession||null,resistance:null,lifecycle:"unknown",season_active:false,season6_awakening:null,data_quality:"low",data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
   }
   if(freshness.status==="stale"||freshness.status==="unknown"){
     const lastKnownSeason={name:s.name||null,number:num(s.number),profession:s.profession||null},identity=s.name||(s.number?`S${s.number}`:"");
-    const text=staleSeasonRefreshText(localePack(locale),identity),confidence=24;
+    const text=staleSeasonRefreshText(localePack(locale),s.number),confidence=24;
     return {advice:text,confidence,priorities:[{rank:1,kind:"refresh",text}],day:null,total_days:null,progress_pct:null,progress_applicable:false,profession:null,last_known_profession:lastKnownSeason.profession,last_known_season:lastKnownSeason,resistance:null,lifecycle:"unknown",season_active:false,season6_awakening:null,data_quality:"low",data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
+  }
+  if(Number(s.number)===7&&buildSeason7Guidance(state,locale).status!=="active_confirmed"){
+    const text=pack.confirm_state,confidence=24;
+    return {advice:text,confidence,priorities:[{rank:1,kind:"refresh",text}],day:null,total_days:null,progress_pct:null,progress_applicable:false,profession:null,last_known_profession:s.profession||null,last_known_season:{name:s.name||null,number:7,profession:s.profession||null},resistance:null,lifecycle:"unknown",season_active:false,season6_awakening:null,data_quality:"low",data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
   }
   const s6ctx=season6AwakeningContext(state,locale,player),priorities=[];
   if(s6ctx?.target)priorities.push({rank:1,kind:"awakening",text:`${s6ctx.title} · ${s6ctx.target}: ${s6ctx.text}`});
@@ -1433,10 +1709,14 @@ function buildSeasonAdviceCore(state,locale){
   if(pt)priorities.push({rank:priorities.length+1,kind:"player",text:pack.player(pt)});
   let confidence=35+(day!==null?15:0)+(total!==null?10:0)+(s.profession?10:0)+(progress!==null?10:0)+(resistance!==null?10:0)+(s6ctx?.target?5:0);
   confidence=Math.max(25,Math.min(92,confidence-(freshness?.confidence_penalty||0)));
-  const advice=[pack.head(day,total),progress!==null?pack.progress(progress):pack.progress_unknown,s.profession?pack.profession(s.profession):"",resistance!==null?pack.resistance(resistance):"",s6ctx?.target?`${s6ctx.title} · ${s6ctx.target}: ${s6ctx.text}`:"",s6ctx?.tech_priority?`${s6ctx.tech_priority.label}: ${s6ctx.tech_priority.pct}%`:"",late?pack.late:"",pt?pack.player(pt):"",pack.confidence(confidence)].filter(Boolean).join(" ");
+  // Localize only known display enums; the saved profession and its evidence
+  // stay unchanged. Unrecognized source wording is retained as data, not advice.
+  const advice=[pack.head(day,total),progress!==null?pack.progress(progress):pack.progress_unknown,professionLabel?pack.profession(professionLabel):"",resistance!==null?pack.resistance(resistance):"",s6ctx?.target?`${s6ctx.title} · ${s6ctx.target}: ${s6ctx.text}`:"",s6ctx?.tech_priority?`${s6ctx.tech_priority.label}: ${s6ctx.tech_priority.pct}%`:"",late?pack.late:"",pt?pack.player(pt):"",pack.confidence(confidence)].filter(Boolean).join(" ");
   return {advice,confidence,priorities:priorities.slice(0,4),day,total_days:total,progress_pct:progress,progress_applicable:progress!==null,profession:s.profession||null,resistance,lifecycle:"active",season_active:true,season6_awakening:s6ctx,data_quality:confidence>=75?"high":confidence>=55?"medium":"low",data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
 }
 function buildVsAdvice(state,locale,opts={}){
+  if(!hasAdviceCopyScope())return withAdviceCopyScope(locale,scope=>
+    scope.messages.annotate(buildVsAdvice(state,locale,opts)));
   const advice=buildVsAdviceCore(state,locale,opts);
   return {...advice,event_strategy:eventStrategyFromState(state,"vs",{
     nowMs:opts.now?new Date(opts.now).getTime():Date.now(),
@@ -1445,11 +1725,21 @@ function buildVsAdvice(state,locale,opts={}){
   })};
 }
 function buildSeasonAdvice(state,locale){
+  if(!hasAdviceCopyScope())return withAdviceCopyScope(locale,scope=>
+    scope.messages.annotate(buildSeasonAdvice(state,locale)));
   const advice=buildSeasonAdviceCore(state,locale);
-  return {...advice,event_strategy:eventStrategyFromState(state,"season",{context:{...state?.season,lifecycle:advice.lifecycle}})};
+  const season7Guidance=buildSeason7Guidance(state,locale);
+  const s7Text=season7Guidance.status==="active_confirmed"&&adviceLanguage(season7Guidance.copy_locale)===adviceLanguage(locale)
+    ?`${season7Guidance.summary} ${season7Guidance.domains.map(row=>row.guidance).join(" ")}`
+    :season7Guidance.refresh_required&&adviceLanguage(season7Guidance.copy_locale)===adviceLanguage(locale)?season7Guidance.summary:"";
+  return {...advice,advice:[advice.advice,s7Text].filter(Boolean).join(" "),season7_guidance:season7Guidance,
+    event_strategy:eventStrategyFromState(state,"season",{context:{...state?.season,lifecycle:advice.lifecycle}})};
 }
 function buildSevenDayPlan(state,analysis){
+  if(!hasAdviceCopyScope())return withAdviceCopyScope(analysis?.locale||analysis?.text_locale||state?._locale||"en-GB",
+    scope=>scope.messages.annotate(buildSevenDayPlan(state,analysis)));
   const priorities=Array.isArray(analysis?.priorities)?analysis.priorities:[],top=priorities[0]||null,second=priorities[1]||null;
+  const season7Guidance=analysis?.season7_guidance||buildSeason7Guidance(state,adviceCopyScope().locale);
   const needsData=!analysis?.focus_squad||priorities.some(row=>row?.kind==="scan")||
     analysis?.composition?.complete===false||analysis?.data_freshness?.blocks_paid===true;
   const topKind=top?.kind||"scan",topTarget=top?.target||top?.hero||null,secondKind=second?.kind||null,secondTarget=second?.target||second?.hero||null;
@@ -1461,12 +1751,15 @@ function buildSevenDayPlan(state,analysis){
   plan.push(day(4,"checkpoint","measure_progress",null,null,"verify_progress"));
   // Day 5 and Day 6 are account-wide decisions. Do not pin them to the top hero unless a concrete hero action is actually being prescribed.
   plan.push(day(5,"shop","shop_resources",null,null,"buy_only_if_aligned"));
-  plan.push(day(6,"timing","vs_season_timing",null,null,"score_only_when_active"));
+  plan.push(day(6,"timing","vs_season_timing",season7Guidance.status==="active_confirmed"?"season":null,season7Guidance.status==="active_confirmed"?"S7":null,
+    season7Guidance.status==="active_confirmed"?"verify_s7_screen_before_spend":"score_only_when_active"));
   plan.push(day(7,"review","weekly_review",null,null,"recalculate_after_new_data"));
-  return {days:plan,top_kind:topKind,top_target:topTarget,generated_at:new Date().toISOString(),policy:"relative-priority-only",exact_quantities:false,rule:"Never invent exact shard/material quantities; spend only against confirmed account data and active timing."};
+  return {days:plan,top_kind:topKind,top_target:topTarget,generated_at:new Date().toISOString(),season7_guidance:season7Guidance,policy:"relative-priority-only",exact_quantities:false,rule:adviceCopyScope().messages.text("plan7_policy")};
 }
 
 function buildCrossDomain(state,locale,player){
+  if(!hasAdviceCopyScope())return withAdviceCopyScope(locale,scope=>
+    scope.messages.annotate(buildCrossDomain(state,locale,player)));
   const vs=buildVsAdvice(state,locale),season=buildSeasonAdvice(state,locale),top=player?.priorities?.[0]||null;
   const tw=top?.timing_window||null,staleVs=vsDecisionEngine(state?.vs||{},{now:new Date()}).stale;
   const conflict=tw?.status==="hold_if_vs_priority"?"timing_check":tw?.status==="check_payback"?"season_payback_check":null;
@@ -1528,7 +1821,37 @@ export async function resolveAuthorizedAllianceAdviceContext(userId,services=all
     return denyAllianceAdvice(503,"alliance_authorization_unavailable");
   }
 }
-export function createAdviceHandler({authenticate=requireProductUser,allianceServices=allianceAdviceAuthServices}={}){
+function ruleMetadataForAdvice(value,path=""){
+  if(Array.isArray(value))return value.map(row=>ruleMetadataForAdvice(row,path+"[]"));
+  if(!value||typeof value!=="object")return value;
+  const reference=/^\.rules\.[a-z_]+\.(?:provenance|facts\.supporting_source)$/.test(path)&&
+    typeof value.id==="string"&&typeof value.source_kind==="string"&&Object.hasOwn(value,"url");
+  return Object.fromEntries(Object.entries(value).map(([key,item])=>[
+    key==="title"&&reference?"source_title":key,ruleMetadataForAdvice(item,path+"."+key)
+  ]));
+}
+function adviceLanguageDiagnostic(error,locale,family){
+  const familyPaths={player:".analysis",shop:".shop",seven_day_plan:".seven_day_plan",
+    cross_context:".cross_context",technology:".technology_advice",hq:".hq_progression_reference",
+    global_diagnostic:".global_diagnostic",knowledge:".knowledge_guidance",
+    manifest:".analysis",manifest_validation:".analysis"};
+  const fields=new Set(["analysis","global_diagnostic","shop","seven_day_plan","hq_progression_reference",
+    "knowledge_guidance","priorities","decision_trace","resource_plan","resources","recommendations",
+    "title","action","why","reason","impact","summary","note","message","label","description","advice",
+    "current_label","next_target","prerequisite","today","seven_days","purchases","missing","notices",
+    "keep","spend","steps","squads","data_freshness","options","composition","technology_advice",
+    "cross_context","season7_guidance","hero_value_model","season6_awakening","avoid_now"]);
+  return {code:error?.code==="translation_unavailable"?"translation_unavailable":
+    ["untyped_message_text","invalid_message_composition"].includes(error?.message)?error.message:"manifest_mismatch",
+    family,
+    key:Object.hasOwn(translationCatalogue(locale),error?.key||"")?error.key:null,
+    path:typeof error?.presentationPath==="string"?error.presentationPath.split(".").map(part=>{
+      const name=part.replaceAll("[]","");
+      return !part?"":fields.has(name)?part:"*";
+    }).join("."):familyPaths[family]||null};
+}
+export function createAdviceHandler({authenticate=requireProductUser,allianceServices=allianceAdviceAuthServices,
+  reportLanguageFailure=diagnostic=>console.warn("advice_language_diagnostic",JSON.stringify(diagnostic))}={}){
 return async function handler(req,res){
   if(req.method!=="POST")return res.status(405).json({error:"method_not_allowed"});
   let betaUser=null;try{({user:betaUser}=await authenticate(req,{consent:true,pro:true}));}catch(e){return res.status(e?.status||500).json({ok:false,error:e?.code||"beta_access_failed",message:e?.message||"Access failed"});}
@@ -1543,40 +1866,67 @@ return async function handler(req,res){
     try{return res.status(200).json({ok:true,knowledge:await loadKnowledge({refresh:req.query.action==="knowledge_refresh"})})}
     catch{return res.status(503).json({ok:false,error:"knowledge_unavailable"})}
   }
-  const scope=String(req.body?.scope||"player"),rawState=req.body?.state||{},loc=String(req.body?.locale||"en-GB");
-  let s=rawState;
+  const scope=String(req.body?.scope||"player"),rawState=req.body?.state||{},requestedLocale=String(req.body?.locale||"en-GB"),
+    loc=scope==="player"?(adviceLanguage(requestedLocale)||requestedLocale):requestedLocale;
+  if(scope==="player"&&!adviceLanguage(loc))
+    return res.status(422).json({ok:false,error:"advice_locale_unsupported",supported_locales:SUPPORTED_ADVICE_LOCALES});
+  let s=rawState,playerReviewContext=null;
   if(scope==="player"){
-    try{s=resolveDiagnosticState(scopedDiagnosticState(rawState,req.body?.squad_id).state)}
+    try{({state:s,reviewContext:playerReviewContext}=buildScopedPlayerAdviceState(rawState,req.body?.squad_id,betaUser?.id))}
     catch{return res.status(400).json({ok:false,error:"invalid_diagnostic_squad"})}
   }
+  let languageFamily="player";
+  return withAdviceCopyScope(loc,async copyScope=>{
   if(scope==="player"){
-    const analysis=buildPlayerAnalysis(s,loc);
-     analysis.shop=buildShopAdvice(s,loc,analysis);
-     analysis.last_war_rules=lastWarRuleContext();
-    analysis.seven_day_plan=buildSevenDayPlan(s,analysis);
-    analysis.cross_context=buildCrossDomain(s,loc,analysis);
-    analysis.technology_advice=buildTechnologyAdvice(s,{mainType:analysis.composition?.main_type||null});
-    analysis.global_diagnostic=buildGlobalDiagnostic(s,analysis,loc);
+    const analysis=buildPlayerAnalysis(s,loc,playerReviewContext);
+     languageFamily="shop";analysis.shop=buildShopAdvice(s,loc,analysis);
+     analysis.last_war_rules=ruleMetadataForAdvice(lastWarRuleContext());
+    // Reference labels are original source metadata, not localized advice.
+    // Preserve them under an explicit metadata key; no validator exemption.
+    languageFamily="seven_day_plan";analysis.seven_day_plan=buildSevenDayPlan(s,analysis);
+    languageFamily="cross_context";analysis.cross_context=buildCrossDomain(s,loc,analysis);
+    languageFamily="technology";analysis.technology_advice=buildTechnologyAdvice(s,{mainType:analysis.composition?.main_type||null,locale:loc});
+    languageFamily="hq";analysis.hq_progression_reference=buildHqProgressionIntel(s);
+    languageFamily="global_diagnostic";analysis.global_diagnostic=buildGlobalDiagnostic(s,analysis,loc,{messages:copyScope.messages});
+    languageFamily="knowledge";
     try{analysis.knowledge_guidance=buildKnowledgeGuidance(rawState,await loadKnowledge(),req.body?.squad_id)}
     catch{analysis.knowledge_guidance=buildKnowledgeGuidance(rawState,{},req.body?.squad_id)}
+    analysis.knowledge_guidance=presentKnowledgeGuidance(analysis.knowledge_guidance,copyScope.messages);
     analysis.engine=`warboost-ai-core-v${ENGINE_VERSION}`;
-    return res.status(200).json({ok:true,engine:analysis.engine,advice:analysis.summary,analysis});
+    analysis.locale=adviceLanguage(loc);
+    languageFamily="manifest";Object.assign(analysis,copyScope.messages.annotate(analysis));
+    const reply={ok:true,locale:analysis.locale,engine:analysis.engine,advice:analysis.summary,analysis};
+    if(!adviceResponseLanguageMatches(reply,loc,s)){
+      try{reportLanguageFailure(adviceLanguageDiagnostic(null,loc,"manifest_validation"));}catch{}
+      return res.status(503).json({ok:false,error:"advice_language_mismatch"});
+    }
+    return res.status(200).json(reply);
   }
   if(scope==="alliance"){
     const authorized=await resolveAuthorizedAllianceAdviceContext(betaUser?.id,allianceServices);
     if(!authorized.ok)return res.status(authorized.status).json({ok:false,error:authorized.error});
     const cloudAlliance=authorized.alliance;
+    copyScope.messages.allowDataNames(authorized.roster.flatMap(member=>[member?.nickname,member?.name]).filter(Boolean));
     const canonicalState={
       ...s,
       player:{...(s?.player||{}),role:authorized.authorization.effective_role},
       alliance:{...(s?.alliance||{}),id:cloudAlliance.id,tag:cloudAlliance.tag,name:cloudAlliance.name,server_id:cloudAlliance.server_id,members:authorized.roster}
     };
-    const advice=buildAllianceAdvice(canonicalState,loc);
+    const advice=buildAllianceAdvice(canonicalState,loc,{canonicalRoleVerified:true});
     return res.status(200).json({ok:true,engine:`warboost-alliance-ai-v${ENGINE_VERSION}`,access_basis:"canonical_cloud_alliance_membership",declared_role:authorized.authorization.effective_role,...advice});
   }
   if(scope==="vs")return res.status(200).json({ok:true,...buildVsAdvice(s,loc)});
   if(scope==="season")return res.status(200).json({ok:true,...buildSeasonAdvice(s,loc)});
   return res.status(400).json({error:"unknown_scope"});
+  },{names:(s?.squads||[]).flatMap(squad=>(squad?.heroes||[]).map(hero=>hero?.name).filter(Boolean))}).catch(error=>{
+    if(error?.code==="translation_unavailable"||error?.message==="untyped_message_text"||
+      error?.message==="invalid_message_composition"){
+      try{reportLanguageFailure(adviceLanguageDiagnostic(error,loc,languageFamily));}catch{}
+      return res.status(503).json({error:"advice_language_unverified",locale:loc,
+        message:adviceLanguageCopy(loc).failed});
+    }
+    throw error;
+  });
 }
 }
 

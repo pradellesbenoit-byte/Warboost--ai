@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {scopedDiagnosticState,buildKnowledgeGuidance} from "../lib/knowledge-guidance.js";
-import {buildPlayerAnalysis,buildSevenDayPlan} from "../api/advice.js";
+import {buildPlayerAnalysis,buildScopedPlayerAdviceState,buildSevenDayPlan} from "../api/advice.js";
+import {buildGlobalDiagnostic} from "../lib/player-global-diagnostic.js";
+import {renderGlobalDiagnostic} from "../lib/player-global-diagnostic-ui.js";
 
 let checks=0;
 function test(name,fn){fn();checks++;console.log("PASS",name)}
@@ -8,6 +10,7 @@ function test(name,fn){fn();checks++;console.log("PASS",name)}
 const now=Date.now();
 const recent=new Date(now-60*60*1000).toISOString();
 const stale=new Date(now-14*24*60*60*1000).toISOString();
+const confirmedZeroTech={branches:{heroes:{name:"Hero Tech",state:"percent",percent:0,updated_at:recent}}};
 const lineups=[
   ["Murphy","Kimberly","Williams","Marshall","Stetmann"],
   ["DVA","Lucius","Carlie","Morrison","Schuyler"],
@@ -49,9 +52,8 @@ function makeState({ids=[1],partialIds=[],staleIds=[],needsRescanIds=[],selected
   return state;
 }
 function analyze(state,id=state.diagnostic_squad_id||1,locale="fr-FR"){
-  const scoped=scopedDiagnosticState(state,id);
-  const resolved=JSON.parse(JSON.stringify(scoped.state));
-  return {scoped:scoped.state,analysis:buildPlayerAnalysis(resolved,locale)};
+  const scoped=buildScopedPlayerAdviceState(state,id,"fixture-owner");
+  return {scoped:scoped.state,analysis:buildPlayerAnalysis(JSON.parse(JSON.stringify(scoped.state)),locale,scoped.reviewContext)};
 }
 const scanRows=analysis=>analysis.priorities.filter(row=>row.kind==="scan");
 const targetText=analysis=>analysis.priorities.map(row=>`${row.title} ${row.target||""} ${row.reason} ${row.action}`).join(" ");
@@ -74,8 +76,78 @@ test("une escouade partielle reçoit une seule collecte ciblée et reste prudent
   assert.equal(analysis.composition.complete,false);
   assert.equal(scanRows(analysis).length,1);
   assert.equal(scanRows(analysis)[0].target,"Escouade 1");
+  assert.match(scanRows(analysis)[0].reason,/3\/5/);
+  assert.match(scanRows(analysis)[0].action,/uniquement les identités manquantes/i);
+  assert.equal(analysis.composition.heroes_detected,3);
   assert.doesNotMatch(targetText(analysis),/Escouade 2|Escouade 3|Escouade 4/);
   assert.equal(planFor(state,analysis).days.filter(row=>row.mode==="scan").length,1);
+});
+
+test("un scan récent confirmé de cinq héros ne demande pas un rescannage pour EX ou équipement inconnus",()=>{
+  const state=makeState({ids:[1]});
+  for(const hero of state.squads[0].heroes){delete hero.exclusive;delete hero.gear;}
+  const {analysis}=analyze(state,1);
+  assert.equal(analysis.composition.complete,true);
+  assert.equal(scanRows(analysis).length,0);
+  assert.match(analysis.squad_data_notice,/Détails non confirmés/);
+  assert.match(analysis.squad_data_notice,/Kimberly: puissance, arme exclusive \(EX\), équipement/);
+  assert.match(analysis.squad_data_notice,/Aucun rescannage complet n’est requis/);
+  assert.ok(analysis.priorities.every(row=>row.kind!=="scan"));
+  const report=buildGlobalDiagnostic({player_id:state.player_id,squads:state.squads},analysis,"fr-FR");
+  const html=renderGlobalDiagnostic(report,{locale:"fr-FR"});
+  assert.match(html,/Détails non confirmés/);
+  assert.match(html,/arme exclusive \(EX\), équipement/);
+});
+
+test("les données enregistrées du même joueur complètent les seuls héros confirmés",()=>{
+  const state=makeState({ids:[1]});state.player_id="game-player-A";
+  for(const hero of state.squads[0].heroes){delete hero.exclusive;delete hero.gear;}
+  const murphy=confirmed({exclusive:0,gear:"count=4;levels=40,40,40,40;rarity=gold"});
+  Object.assign(murphy,{hero_name:"Murphy",owner_id:"fixture-owner",player_id:"game-player-A"});
+  const foreign=confirmed({exclusive:29,gear:"count=4;levels=50,50,50,50;rarity=gold"});
+  Object.assign(foreign,{hero_name:"Kimberly",owner_id:"other-owner",player_id:"game-player-B"});
+  const unrelated=confirmed({exclusive:30});
+  Object.assign(unrelated,{hero_name:"DVA",owner_id:"fixture-owner",player_id:"game-player-A"});
+  state.hero_profiles=[murphy,foreign,unrelated];
+  state.exclusive_weapons=[
+    {hero_name:"Kimberly",level:0,source:"exclusive_weapon",updated_at:recent,
+      field_source:{level:"exclusive_weapon"},field_updated_at:{level:recent},owner_id:"fixture-owner",player_id:"game-player-A"},
+    {hero_name:"Williams",level:30,source:"exclusive_weapon",updated_at:recent,
+      field_source:{level:"exclusive_weapon"},field_updated_at:{level:recent},owner_id:"other-owner",player_id:"game-player-B"}
+  ];
+  const {scoped,analysis}=analyze(state,1);
+  assert.deepEqual(scoped.hero_profiles.map(row=>row.hero_name),["Murphy"]);
+  assert.deepEqual(scoped.exclusive_weapons.map(row=>row.hero_name),["Kimberly"]);
+  assert.equal(scoped.squads[0].heroes.find(row=>row.name==="Murphy").exclusive,0);
+  assert.equal(analysis.exclusive_comparison.heroes.find(row=>row.hero==="Kimberly").current,0);
+  assert.match(analysis.squad_detail_gaps.missing.find(row=>row.startsWith("Murphy:")),/^Murphy: puissance$/);
+  assert.match(analysis.squad_detail_gaps.missing.find(row=>row.startsWith("Kimberly:")),/^Kimberly: puissance, équipement$/);
+  assert.doesNotMatch(analysis.squad_data_notice,/DVA/);
+  assert.match(analysis.squad_detail_gaps.missing.find(row=>row.startsWith("Williams:")),/arme exclusive \(EX\)/);
+  const afterReload=analyze(JSON.parse(JSON.stringify(state)),1);
+  assert.equal(afterReload.analysis.exclusive_comparison.heroes.find(row=>row.hero==="Kimberly").current,0);
+  assert.match(afterReload.analysis.squad_detail_gaps.missing.find(row=>row.startsWith("Murphy:")),/^Murphy: puissance$/);
+});
+
+test("une confirmation récente neutralise un ancien indicateur needs_rescan, mais pas un conflit actif",()=>{
+  const legacy=makeState({ids:[1],needsRescanIds:[1]}),legacyOutput=analyze(legacy,1),legacyResult=legacyOutput.analysis;
+  assert.equal(legacy.squads[0].needs_rescan,true,"diagnostic must not rewrite the saved player state");
+  assert.equal(legacyOutput.scoped.squads[0].needs_rescan,false,"only the temporary advice projection ignores a stale flag");
+  assert.equal(scanRows(legacyResult).length,0);
+  assert.equal(legacyResult.composition.complete,true);
+  const conflicted=makeState({ids:[1],needsRescanIds:[1]});
+  conflicted.squads[0].composition_conflict={status:"needs_verification",heroes:[{hero:"Kimberly"}]};
+  const conflictResult=analyze(conflicted,1).analysis;
+  assert.equal(scanRows(conflictResult).length,1);
+  assert.match(scanRows(conflictResult)[0].title,/Vérifier la composition/);
+  assert.match(scanRows(conflictResult)[0].reason,/conflit actuel/i);
+});
+
+test("une composition confirmée ancienne reste signalée comme périmée",()=>{
+  const state=makeState({ids:[1],staleIds:[1]}),{analysis}=analyze(state,1);
+  assert.equal(scanRows(analysis).length,1);
+  assert.match(scanRows(analysis)[0].reason,/ancienne/);
+  assert.match(analysis.squad_data_notice,/ancienne/);
 });
 
 test("aucune donnée ne fabrique pas de héros ni de priorité",()=>{
@@ -98,7 +170,7 @@ test("les valeurs zéro restent des observations valides",()=>{
   assert.ok(zeroField("level").priorities.some(row=>row.kind==="level"&&row.current===0));
   assert.ok(zeroField("stars").priorities.some(row=>row.kind==="stars"&&row.current===0));
   assert.ok(zeroField("exclusive").priorities.some(row=>row.kind==="exclusive"&&row.current===0));
-  const tech=analyze(makeState({ids:[1],tech:{hero_tech_pct:0,updated_at:recent}}),1).analysis;
+  const tech=analyze(makeState({ids:[1],tech:confirmedZeroTech}),1).analysis;
   assert.ok(tech.priorities.some(row=>row.kind==="technology"&&row.current===0));
 });
 
@@ -113,7 +185,7 @@ test("les technologies nommées verrouillées ou max ne deviennent pas des pourc
 });
 
 test("une progression technologique explicitement confirmée à 0 reste exploitable",()=>{
-  const state=makeState({ids:[1],tech:{hero_tech_pct:0,updated_at:recent}});
+  const state=makeState({ids:[1],tech:confirmedZeroTech});
   const {analysis}=analyze(state,1);
   const technology=analysis.priorities.find(row=>row.kind==="technology");
   assert.ok(technology);
@@ -159,10 +231,17 @@ test("VS explicite ajuste le contexte sans importer les escouades secondaires",(
 
 test("les sorties françaises et anglaises gardent le schéma de Diagnostic PRO",()=>{
   for(const locale of ["fr-FR","en-GB"]){
-    const state=makeState({ids:[1]}),{analysis}=analyze(state,1,locale),plan=planFor(state,analysis);
+    const state=makeState({ids:[1]});
+    for(const hero of state.squads[0].heroes){delete hero.exclusive;delete hero.gear;}
+    const {analysis}=analyze(state,1,locale),plan=planFor(state,analysis);
     assert.equal(typeof analysis.summary,"string");
     assert.ok(Array.isArray(analysis.priorities));
     assert.ok(analysis.priorities.every(row=>["kind","title","reason","action","target","severity"].every(key=>key in row)));
+    assert.ok(analysis.squad_data_notice);
+    assert.equal(scanRows(analysis).length,0);
+    const report=buildGlobalDiagnostic({player_id:state.player_id,squads:state.squads},analysis,locale);
+    const html=renderGlobalDiagnostic(report,{locale});
+    assert.match(html,locale.startsWith("fr")?/Détails non confirmés/:/Unconfirmed details/);
     assert.ok(Array.isArray(plan.days));
     assert.equal(plan.days.length,7);
     assert.equal(analysis.focus_squad,1);

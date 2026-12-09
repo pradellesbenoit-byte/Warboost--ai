@@ -73,7 +73,7 @@ function browserContext(){
   const statusNodes={};
   const context=vm.createContext({state,statusNodes,cloudSession:{access_token:"synthetic-session",user:{id:owner}},
     normalizeServerId,normalizeAllianceTag,
-    betaAccessAllowed:()=>true,betaConsentAccepted:()=>true,authHeaders:h=>h,cloudRevision:revision,
+    betaAccessAllowed:()=>true,setSyncButtonFeedback:()=>{},renderSyncButtonFeedback:()=>{},syncButtonFailureKind:()=>"server",betaConsentAccepted:()=>true,authHeaders:h=>h,cloudRevision:revision,
     localStateRevision:0,lang:"fr",t:key=>key,parseRosterConfidence,safeRosterDiagnostic,
      recordRosterDiagnostic,rosterFailureKind,rosterSyncCopy,rosterReplyConfirmed,adoptRosterOnlyReply,rosterImportRequest,rosterStateFingerprint,
     canonicalRosterMemberKey:r=>r.name,

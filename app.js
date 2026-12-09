@@ -1,25 +1,34 @@
 import {LANGUAGES,resolveLanguage,localeFor,dirFor,translator} from "./i18n.js";
+import {adviceLanguage,adviceLanguageCopy,adviceResponseLanguageMatches,adviceTextLanguageMatches,hqPrerequisiteLabel} from "./lib/advice-language.js";
+import {adviceRequestFailure,adviceRequestFailureMessage} from "./lib/advice-request.js";
 import {createAnalysisIndicator,analysisFailureMessage,beginLoadingButton} from "./lib/analysis-indicator.js";
 import {loadingTargetIds,requestLoadingTargetIds} from "./lib/loading-targets.js";
-import {accountSyncErrorKind,accountSyncView,verifiedAccountStateReply,verifiedAccountWriteReply,createCloudOperations,transientCloudFailure,deviceCloudSaveMetadata,confirmedWriteReceipt,mergeDeviceCloudSaveMetadata,staleProfileRestore} from "./lib/account-sync-feedback.js";
+import {accountSyncErrorKind,accountSyncView,publicAccountSyncKind,verifiedAccountStateReply,verifiedAccountWriteReply,createCloudOperations,transientCloudFailure,deviceCloudSaveMetadata,confirmedWriteReceipt,mergeDeviceCloudSaveMetadata,staleProfileRestore} from "./lib/account-sync-feedback.js";
 import {squadReviewStatus,squadReviewHeader,squadReviewRowHtml,accountSquadReviewHtml} from "./lib/squad-review-status.js";
 import {createSquadComparison} from "./lib/squad-comparison.js";
 import {squadComparisonHtml} from "./lib/squad-comparison-view.js";
+import {projectSquads,compareSquadProjections} from "./lib/squad-comparison.js";
+import {applySquadReviewReceipt,isConfirmationDateOnlyReview} from "./lib/squad-review-resolution.js";
 import {createGearRepairPreview} from "./lib/gear-repair-preview.js";
 import {gearRepairPreviewHtml} from "./lib/gear-repair-preview-view.js";
 import {gearRepairPreviewCopy} from "./lib/gear-repair-preview-copy.js";
 import {createSaveDiagnostic,safeSaveDiagnostic,newSaveCorrelation,publicSaveError} from "./lib/cloud-save-diagnostic.js";
-import {mountAccountDeletion} from "./lib/account-deletion-ui.js";
+import {mountAccountDeletion,renderAccountDeletionCopy} from "./lib/account-deletion-ui.js";
+import {supportReviewCopy as supportCopy} from "./lib/support-review-copy.js";
 import {buildPlayerScanOptions,normalizePlayerScanType,scanSquadId} from "./lib/player-scan-types.js";
+import {createProfileAvatarCropper} from "./lib/profile-avatar-cropper.js";
+import {mergeProfileAvatar,normalizeProfileAvatarDataUrl,removeProfileAvatar,validateProfileAvatarSelection} from "./lib/profile-avatar.js";
 import {HERO_CATALOG,canonicalHeroName,canonicalExclusiveWeaponHeroName,isGenericHeroName,heroPresentation,heroDisplayName} from "./lib/heroes.js";
 import {createEndgameCoachReport,deriveEndgameCoachHomeState,hasEndgameCoachProAccess} from "./lib/endgame-coach.js?v=shop-observations-v2-5-32-hf8-6-34-r1";
+import {endgameCoachCopy,endgameCoachBranchName} from "./lib/endgame-coach-copy.js";
 import {classifyAllianceMember,summarizeAllianceActivity,normalizeAllianceRole} from "./lib/alliance-activity.js";
 import {canonicalShopStore} from "./lib/shop-catalog.js?v=shop-observations-v2-5-32-hf8-6-34-r2";
 import {resourceAcquisitionForPriority,formatAcquisitionCost} from "./lib/resource-acquisition.js?v=shop-observations-v2-5-32-hf8-6-34-r2";
 import {buildDiagnosticShop} from "./lib/diagnostic-shop.js?v=diagnostic-shop-r1";
 import {renderDiagnosticShop} from "./lib/diagnostic-shop-ui.js?v=diagnostic-disclosures-r1";
-import {createDiagnosticDisclosures} from "./lib/diagnostic-disclosures.js?v=diagnostic-disclosures-r1";
+import {createDiagnosticDisclosures,createUpgradePlanDisclosure} from "./lib/diagnostic-disclosures.js?v=diagnostic-disclosures-r1";
 const diagnosticDisclosures=createDiagnosticDisclosures({root:document});
+const playerUpgradeDisclosure=createUpgradePlanDisclosure({root:document});
 import {profileIdentity,applyIdentityProfile} from "./lib/identity-onboarding.js";
 import {createIdentityOnboardingController} from "./lib/identity-onboarding-controller.js";
 import {betaCodeVisible,betaActivationErrorKey,betaActivationSucceeded} from "./lib/beta-activation-ui.js";
@@ -32,6 +41,7 @@ import {applyRosterImportLifecycle,confirmRosterDeparture,restoreRosterReviewMem
 import {repairSeasonState,seasonLifecycle,seasonIsActive,activeSeasonProgress} from "./lib/season-lifecycle.js";
 import {createWarBoostSupabaseAuthClient} from "./lib/browser-auth.js";
 import {isNativeWarBoost,mobileSessionStorage,configureMobileAuth} from "./lib/mobile-runtime.js";
+import {commercialSurface,publicOfferCopy} from "./lib/public-offer.js";
 import {formatGearSummary} from "./lib/gear.js";
 import {ACTIVITY_EVENT_TYPES,PLAYER_ACTIVITY_EVENT_TYPES,activityEventId,mergeActivityEvents,confirmedActivityEvents,eventCountsByType,participationEventRecords,participationSummaryByType,parseParticipationImport} from "./lib/activity-events.js";
 import {AVAILABILITY_EVENT_TYPES,normalizeEventAvailability,mergeEventAvailabilities,mergeAvailabilityHistory,availabilityForMember,upsertEventAvailability} from "./lib/event-availability.js";
@@ -40,9 +50,10 @@ import {invalidatePendingAccountCacheState} from "./lib/pending-account-cache.js
 import {mergeSharedAllianceRoster,reconcileCanonicalAlliance,activeCanonicalRoster} from "./lib/shared-alliance-roster.js";
 import {playerParticipationInsight,allianceParticipationOverview,allianceParticipationByEvent} from "./lib/alliance-participation-insights.js";
 import {mergeVsState,scoreKnown,vsSituation,vsTrend,personalVsPosition,vsDecisionEngine,vsSnapshotFreshness} from "./lib/vs-live.js";
-import {buildDesertStormPlan,DESERT_STORM_RULESET} from "./lib/desert-storm-plan.js";
+import {buildDesertStormPlan,DESERT_STORM_RULESET,upgradeDesertStormPlanMissions} from "./lib/desert-storm-plan.js";
 import {buildEventStrategy} from "./lib/event-strategy.js";
 import {renderEventStrategy,eventStrategyOrders,toggleEventStrategyGroup} from "./lib/event-strategy-ui.js";
+import {publicUiCopy,publicUiGroup} from "./lib/public-ui-copy.js";
 import {applyCanonicalRenames} from "./lib/alliance-member-rename.js";
 import {showMemberRenameDialog} from "./lib/member-rename-ui.js";
 import {playerScanBatchLimit,analyzePlayerCaptureBatch} from "./lib/player-scan-batch.js";
@@ -52,11 +63,13 @@ import {renderGlobalDiagnostic} from "./lib/player-global-diagnostic-ui.js";
 import {renderDesertStormPlanInto} from "./lib/desert-storm-plan-ui.js?v=hf8630-desert-storm-plan-r2";
 import {desertStormMemberKeys,normalizeDesertStormSelections,normalizeDesertStormSubstituteSelections,toggleDesertStormSelection} from "./lib/desert-storm-selection.js";
 import {createIdleLifecycle} from "./lib/idle-lifecycle.js?v=warboost-startup-screen-r1";
+import {createIdleHomeController} from "./lib/idle-home.js";
+import {createOwnerStatisticsMenu} from "./lib/owner-statistics-menu.js";
 import {runAuthenticatedIdleResume} from "./lib/session-resume.js?v=hf8630-idle-resume-r1";
 import {createLoadingScreenController,revealExactLoadingArtwork} from "./lib/loading-screen.js?v=warboost-startup-screen-r2";
 import {createReturnViewController} from "./lib/return-view.js?v=warboost-startup-screen-r1";
 import {unlockDesertStormSearchInput} from "./lib/desert-storm-search.js";
-import {desertStormMissionLabel} from "./lib/desert-storm-labels.js";
+import {desertStormMissionLabel,desertStormFollowupLabel} from "./lib/desert-storm-labels.js";
 import {CANYON_STORM_RULESET,buildCanyonPlan,normalizeCanyonState,mergeCanyonState,clearCanyonPreparationSelection} from "./lib/canyon-storm-plan.js";
 import {normalizeAvailabilityRecord,mergeAvailabilityRecords,countAvailabilitySlots,recommendBestSlot,availabilityCapacityRoster} from "./lib/alliance-availability-planner.js";
 import {appendProgressionSnapshot,mergeProgressionSnapshots,progressionComparison,strongestSquadFromState} from "./lib/progression-history.js";
@@ -81,8 +94,14 @@ import {buildScanReviewGroups,serializeScanReviewGear} from "./lib/scan-review-p
 import {renderScanReviewMarkup} from "./lib/scan-review-markup.js";
 import {mergeTechnologyBranches,finalizeTechnologyReview} from "./lib/technology-scan.js";
 import {buildTechnologyAdvice} from "./lib/technology-advisor.js";
+import {technologyBranchDisplayName,localizeTechnologyAdviceText} from "./lib/technology-display.js";
 import {mergeFreshRecord,stampConfirmedRecord} from "./lib/field-freshness.js";
 import {playerAdviceInputSignature} from "./lib/player-advice-signature.js";
+import {
+  confirmedUpgradePlanComposition,hasCurrentUpgradePlanConflict,makePlayerUpgradePlan,
+  playerUpgradePlanContextSignature,playerUpgradePlanViewState,readPlayerUpgradePlan,
+  recordConfirmedUpgradeScan,snoozeUpgradeReminder,upgradeReminderForSquad,writePlayerUpgradePlan
+} from "./lib/player-upgrade-plan.js?v=upgrade-plan-r1";
 import {renderKnowledgeGuidance} from "./lib/knowledge-guidance-ui.js";
 import {knowledgeCopy} from "./lib/knowledge-copy.js";
 
@@ -129,6 +148,7 @@ const BACKUP_KEY="warboost_last_good_state", ACCOUNT_STATE_PREFIX="warboost_acco
 const BETA_CONSENT_KEY="warboost_beta_consent_2026_09_05_safe_launch_v2", BETA_CONSENT_VERSION="2026-09-05-safe-launch-v2", PENDING_JOIN_CODE_KEY="warboost_pending_join_code";
 const LEGACY_LANGUAGE_KEYS=["wb17_language","wb171_language","warboost_language"];
 const LEGACY_DATA_KEYS=["wb12_account","wb11_account","wb10_profile","wb10_alliance","wb10_simple","wb10_roster","wb19_imported_players"];
+let syncButtonFeedbackState=null;
 
 function uid(){return crypto.randomUUID?.()||`wb-${Date.now()}-${Math.random().toString(16).slice(2)}`}
 let volatileClientId="";
@@ -136,7 +156,7 @@ function clientId(){if(volatileClientId)return volatileClientId;try{let id=local
 function safeLocalSet(key,value){try{localStorage.setItem(key,value);return true}catch{return false}}
 function emptyHero(i){return {name:"",level:null,stars:null,power:null,exclusive:null,gear:null,awakening:null}}
 function emptySquad(i){return {id:i,name:`Squad ${i}`,power:null,last_confirmed_power:null,power_sync_status:"confirmed",updated_at:null,needs_rescan:false,composition_changed_at:null,composition_confirmed_at:null,composition_source:null,confirmed_composition:Array.from({length:5},()=>""),composition_conflict:null,heroes:Array.from({length:5},emptyHero)}}
-function initialState(){return {version:APP_VERSION,player_id:clientId(),updated_at:null,player:{name:"",server_id:"",hq_level:null,hq_level_source:null,hq_level_confirmed_at:null,power_m:null,coordinates:null,role:"R1",updated_at:null},player_context:{objective:"auto",account_age_days:null,server_profile:"auto",updated_at:null},activity_events:[],player_availability:[],availability_history:[],exclusive_weapons:[],hero_progression:[],hero_profiles:[],progression_snapshots:[],drone:{level:null,power_m:null,updated_at:null},shop:{store_type:"",currency:"",currency_balance:null,vip_level:null,vip_days_remaining:null,offers:[],snapshots:[],updated_at:null},squads:[1,2,3,4].map(emptySquad),alliance:{id:null,owner_player_id:null,server_id:"",tag:"",name:"",role:"R1",cloud_role_verified:false,management_verified:false,invite_code:"",members:[],roster_review:[],former_members:[],roster_removal_tombstones:[],event_availability:[],availability_history:[],roster_updated_at:null,roster_snapshot_complete_at:null,unlinked_accounts:[],identity_link_status:"unknown",desert_storm:{team:"A",battle_time:"",registered_keys:[],plan:null,availability_reset_at:null,updated_at:null},canyon:normalizeCanyonState({}),updated_at:null},vs:{week:null,day:null,theme:"",our_alliance:"",our_tag:"",our_server_id:"",opponent:"",opponent_tag:"",opponent_server_id:"",our_score:null,their_score:null,our_percent:null,their_percent:null,time_remaining_text:"",time_remaining_seconds:null,personal_name:"",personal_rank:null,personal_score:null,leaderboard:[],score_confirmed:false,snapshots:[],updated_at:null},season:{name:"",number:null,day:null,total_days:null,profession:"",progress_pct:null,resistance:null,focus:null,lifecycle:"unknown",lifecycle_source:null,ended_at:null,measured_hybrid_synergy:false,awakening_swap:null,updated_at:null},technology:{type_mastery_pct:null,hero_tech_pct:null,siege_to_seize_pct:null,defensive_fortification_pct:null,tactical_weapon_pct:null,updated_at:null},sync:{provider:"warboost-local",provider_kind:"local",access_status:"pending",capabilities:[],status:"local",last_sync:null,last_error:null,auto_ready:true,last_scan:null,official_last_sync:null,public_last_sync:null,sources:{official:false,public:false,scan:false,alliance:false}}}}
+function initialState(){return {version:APP_VERSION,player_id:clientId(),updated_at:null,player:{name:"",server_id:"",hq_level:null,hq_level_source:null,hq_level_confirmed_at:null,power_m:null,coordinates:null,role:"R1",profile_avatar_data_url:null,profile_avatar_updated_at:null,updated_at:null},player_context:{objective:"auto",account_age_days:null,server_profile:"auto",updated_at:null},activity_events:[],player_availability:[],availability_history:[],exclusive_weapons:[],hero_progression:[],hero_profiles:[],progression_snapshots:[],drone:{level:null,power_m:null,updated_at:null},shop:{store_type:"",currency:"",currency_balance:null,vip_level:null,vip_days_remaining:null,offers:[],snapshots:[],updated_at:null},squads:[1,2,3,4].map(emptySquad),alliance:{id:null,owner_player_id:null,server_id:"",tag:"",name:"",role:"R1",cloud_role_verified:false,management_verified:false,invite_code:"",members:[],roster_review:[],former_members:[],roster_removal_tombstones:[],event_availability:[],availability_history:[],roster_updated_at:null,roster_snapshot_complete_at:null,unlinked_accounts:[],identity_link_status:"unknown",desert_storm:{team:"A",battle_time:"",registered_keys:[],plan:null,availability_reset_at:null,updated_at:null},canyon:normalizeCanyonState({}),updated_at:null},vs:{week:null,day:null,theme:"",our_alliance:"",our_tag:"",our_server_id:"",opponent:"",opponent_tag:"",opponent_server_id:"",our_score:null,their_score:null,our_percent:null,their_percent:null,time_remaining_text:"",time_remaining_seconds:null,personal_name:"",personal_rank:null,personal_score:null,leaderboard:[],score_confirmed:false,snapshots:[],updated_at:null},season:{name:"",number:null,day:null,total_days:null,profession:"",progress_pct:null,resistance:null,focus:null,lifecycle:"unknown",lifecycle_source:null,ended_at:null,measured_hybrid_synergy:false,awakening_swap:null,updated_at:null},technology:{type_mastery_pct:null,hero_tech_pct:null,siege_to_seize_pct:null,defensive_fortification_pct:null,tactical_weapon_pct:null,updated_at:null},sync:{provider:"warboost-local",provider_kind:"local",access_status:"pending",capabilities:[],status:"local",last_sync:null,last_error:null,auto_ready:true,last_scan:null,official_last_sync:null,public_last_sync:null,sources:{official:false,public:false,scan:false,alliance:false}}}}
 function canonicalStoredHeroName(v){return canonicalHeroName(v)}
 function canonicalStoredExclusiveHeroName(row={}){return canonicalExclusiveWeaponHeroName(row?.hero_name,row?.weapon_name)}
 function mergeExclusiveWeapons(baseList,incomingList){
@@ -267,6 +287,7 @@ function mergeState(base,incoming){
   const playerFields=Object.keys({...base.player,...incoming.player}).filter(key=>!["field_updated_at","field_source","updated_at","source"].includes(key));
   out.player=mergeFreshRecord(base.player,incoming.player,playerFields,{baseFallbackAt:base.player?.updated_at,incomingFallbackAt:incoming.player?.updated_at||incoming.updated_at,baseSource:"player",incomingSource:"player"});
   out.player.power_m=canonicalPowerMillions(out.player.power_m);
+  Object.assign(out.player,mergeProfileAvatar(base.player,incoming.player));
   out.player_context={...(base.player_context||{}),...(incoming.player_context||{})};
   out.activity_events=mergeActivityEvents(base.activity_events,incoming.activity_events);
   out.player_availability=mergeEventAvailabilities(base.player_availability,incoming.player_availability);
@@ -386,6 +407,7 @@ function safestLoginSeed(userId,currentState){
     if(owner!==id)return safeClone(cached);
     const currentIsNewer=stateTimestamp(current)>=stateTimestamp(cached),chosen=currentIsNewer?current:safeClone(cached);
     chosen.player={...(chosen.player||{}),...mergePlayerHqFields(current.player,cached.player,{sameAccount:true})};
+    Object.assign(chosen.player,mergeProfileAvatar(current.player,cached.player));
     return chosen;
   }
   return cached?safeClone(cached):current;
@@ -479,7 +501,7 @@ let state=loadState(),serverNow=new Date(),pushTimer=null,cloudRetryTimer=null,c
 let currentPlayerAdviceAnalysis=null,currentAcquisitionViews=[],activeAcquisitionShopView=null;
 let playerAdviceGeneration=0,playerAdvicePendingSignature="",playerAdviceRenderedSignature="",playerAdviceHasRun=false;
 let foregroundClockInterval=null,foregroundServerTimeInterval=null,foregroundPausedAt=null,idleResumeInFlight=null,idleLifecycle=null;
-let loadingScreen=null,returnViewController=null,activeLoadingOperations=0,serviceWorkerReloadListenerInstalled=false;
+let loadingScreen=null,returnViewController=null,idleHome=null,ownerStatisticsMenu=null,activeLoadingOperations=0,serviceWorkerReloadListenerInstalled=false;
 let runtimeReconcileInFlightForce=false;
 let bootstrapDiagnostics={run_id:"",started_at:null,finished_at:null,status:"idle",stages:[]};
 function bootstrapNow(){return typeof performance!=="undefined"&&performance.now?performance.now():Date.now()}
@@ -607,6 +629,7 @@ let voiceGreetedSections=new Set(),availableVoices=[];
 const openRosterRoles=new Set();
 let pendingHeroSquadId=null,pendingHeroSuggestions=[],pendingHeroScanSlots=[],pendingHeroScannedAt=null,pendingHeroOwner="",pendingExclusiveScan=[],pendingExclusiveScannedAt=null,scanInputRevision=0,scanFileSelectionRevision=0,pendingExclusiveRequest=null;
 let pendingScanReview=null;
+let pendingProfileAvatar=null,profileAvatarCropper=null;
 let pendingScanRestoreInFlight=null,pendingScanRestoreOwner="";
 function pendingScanOwner(session=cloudSession){const userId=String(session?.user?.id||"").trim();return userId?`user:${userId}`:`device:${clientId()}`}
 function discardScanReviewDraft(){if(typeof analysisIndicator!=="undefined")analysisIndicator.cancel("scan");pendingScanReview=null;$("#scanReviewPanel")?.classList.add("hidden");$("#scanUnlinkedWeapons")?.classList.add("hidden");const rows=$("#scanReviewRows");if(rows)rows.replaceChildren();const ack=$("#scanSquadTargetConfirmed");if(ack)ack.checked=false}
@@ -631,7 +654,7 @@ async function restorePendingScans(){
     try{
       const techFiles=await loadPendingTechnologyFiles(owner);
       const techImages=[];
-      if(techFiles.length)for(const file of techFiles)techImages.push(await imageToDataUrlLimited(file,1_900_000));
+      if(techFiles.length)for(const file of techFiles)techImages.push(await imageToDataUrlLimited(file,Math.floor(MAX_FORMATION_BATCH_LENGTH/techFiles.length)));
       const pending=techFiles.length?null:await loadPendingSingleScan(owner);
       const files=await loadPendingRosterFiles(owner);
       if(owner!==pendingScanOwner()||scanInputRevision!==inputRevision||scanFileSelectionRevision!==fileRevision)return {ok:true,stale:true};
@@ -706,7 +729,7 @@ function saveConfirmedExclusiveScan(){
   const confirmed=collectExclusiveConfirmation(),status=$("#scanStatus"),previousState=state;
   if(!pendingExclusiveRequest||!scanRequestIsCurrent(pendingExclusiveRequest))return false;
   if(JSON.stringify(pendingExclusiveRequest.baseReview)!==JSON.stringify(createScanReviewDraft("exclusive",state))){
-    if(status){status.className="notice warn";status.textContent=lang.startsWith("fr")?"Les armes ont changé depuis le début du scan. Relance l’analyse.":"Weapons changed after scanning started. Analyze again."}return false;
+    if(status){status.className="notice warn";status.textContent=publicUiCopy(lang,"public.weaponsChanged")}return false;
   }
   if(!confirmed.some(w=>w.hero_name||w.weapon_name||w.level!==undefined)){if(status){status.className="notice warn";status.textContent=t("scan_exclusive_required")}return false}
   const now=new Date().toISOString(),observed=confirmed.map(row=>stampConfirmedRecord(row,{at:now,source:"confirmed_scan"}));
@@ -740,12 +763,14 @@ async function saveHeroConfirmation(){
   st.className="notice";st.textContent=t("hero_saving");
   try{
     state=next;
+    if(state.squads?.[id-1])state.squads[id-1].last_confirmed_scan_at=now;
     recordProgressionSnapshot(`scan_squad${id}`,now);
     if(!saveState())throw new Error("local_squad_save_failed");
   }catch{
     if(btn){btn.disabled=false;btn.textContent=t("hero_save")}
     st.className="notice warn";st.textContent=t("hero_save_failed");return;
   }
+  recordConfirmedUpgradeScan(localStorage,String(cloudSession?.user?.id||""),id,now);
   showConfirmedScanStatus(st,"hero_confirm_saved");
   closeHeroConfirmation(false);
   invalidatePlayerAdvice({autoRefresh:true});
@@ -788,6 +813,28 @@ async function saveInlineHeroNames(squadId,container,button=null){
 
 if(!localStorage.getItem(LANG_KEY)){for(const key of LEGACY_LANGUAGE_KEYS){const v=localStorage.getItem(key);if(v){localStorage.setItem(LANG_KEY,v);break}}}
 let languageChoice=localStorage.getItem(LANG_KEY)||"auto",lang=resolveLanguage(languageChoice),locale=localeFor(lang),t=translator(lang);
+profileAvatarCropper=createProfileAvatarCropper({root:document,text:key=>t(key),
+  onSelectionStart:()=>{pendingProfileAvatar=null},
+  onUse:selection=>{
+    const draft=pendingScanReview,userId=String(cloudSession?.user?.id||"");
+    let requestIsCurrent=false;
+    try{requestIsCurrent=Boolean(draft?.request&&scanRequestIsCurrent(draft.request))}catch{}
+    const result=validateProfileAvatarSelection({selection,draft,userId,stateOwnerId:state?.player_id,requestIsCurrent});
+    if(!result.ok){pendingProfileAvatar=null;return result}
+    pendingProfileAvatar=result.pending;
+    return {ok:true};
+  }});
+const clearPendingProfileAvatarDraft=()=>{pendingProfileAvatar=null;profileAvatarCropper?.clear()};
+$("#scanFile")?.addEventListener("change",clearPendingProfileAvatarDraft,true);
+$("#scanType")?.addEventListener("change",clearPendingProfileAvatarDraft,true);
+$("#clearScanCaptureBtn")?.addEventListener("click",clearPendingProfileAvatarDraft,true);
+$("#discardScanReviewBtn")?.addEventListener("click",clearPendingProfileAvatarDraft,true);
+function clearActiveProfileAvatarFromMemory(){
+  clearPendingProfileAvatarDraft();
+  if(state?.player&&Object.hasOwn(state.player,"profile_avatar_data_url"))state.player.profile_avatar_data_url=null;
+  $("#playerAvatarRemovalStatus")?.classList.add("hidden");
+  maskHomePrivateMeta();
+}
 function firstLoadingTarget(ids){return ids.map(id=>$("#"+id)).find(node=>node&&!node.hidden&&!node.classList?.contains("hidden")&&!node.closest?.(".drawer:not(.open), .hidden, [hidden]"))||null}
 function analysisInlineTarget(kind){
   if(kind==="scan:roster"&&$("#allianceDrawer")?.classList.contains("open"))return firstLoadingTarget(["rosterScanStatus"]);
@@ -806,7 +853,7 @@ function betaPrivateDataVisible(){return runtimeAccessState().privateVisible}
 function safeLaunchBetaMode(){return proState?.entitlement?.source==="beta"||proState?.beta!==false}
 function safeLaunchBetaProIncluded(){return Boolean(safeLaunchBetaMode()&&cloudSession?.user&&betaAccessAllowed()&&betaConsentAccepted())}
 function proFeatureAllowed(){return safeLaunchBetaProIncluded()||Boolean(!safeLaunchBetaMode()&&proState?.active)}
-function betaAccessMessage(){const access=runtimeAccessState();if(!access.logged)return t("beta_signin_required");if(!betaState.enforced)return t("beta_allowlist_setup");if(access.phase==="syncing")return t("syncing");if(betaState.restore_error&&access.consented&&!cloudProfileVerified&&!access.privateVisible)return `${t("beta_restore_failed")}${lastBootstrapFailure()?.stage?` · ${lastBootstrapFailure().stage}`:""}`;if(betaState.beta_access_status==="revoked")return t("beta_access_revoked");if(betaState.beta_access_status==="expired")return t("beta_access_expired");if(betaState.beta_access_status==="owner-mismatch")return t("beta_invitation_other_account");if(betaCodeVisible(betaState,{logged:true,betaGranted:proState?.beta===true}))return t("beta_code_required");if(access.phase==="access-denied"){if(betaState.access_status==="revoked")return t("beta_access_revoked");if(betaState.access_status==="expired")return t("beta_access_expired");return t("beta_code_required")}if(access.phase==="consent-required")return t("beta_consent_required");if(access.phase==="ready")return accountSyncMessage();return t("syncing")}
+function betaAccessMessage(){const access=runtimeAccessState();if(!access.logged)return t("beta_signin_required");if(!betaState.enforced)return t("beta_allowlist_setup");if(access.phase==="syncing")return t("syncing");if(betaState.restore_error&&access.consented&&!cloudProfileVerified&&!access.privateVisible)return `${t("beta_restore_failed")}${accountTechnicalToolsAllowed()&&lastBootstrapFailure()?.stage?` · ${lastBootstrapFailure().stage}`:""}`;if(betaState.beta_access_status==="revoked")return t("beta_access_revoked");if(betaState.beta_access_status==="expired")return t("beta_access_expired");if(betaState.beta_access_status==="owner-mismatch")return t("beta_invitation_other_account");if(betaCodeVisible(betaState,{logged:true,betaGranted:proState?.beta===true}))return t("beta_code_required");if(access.phase==="access-denied"){if(betaState.access_status==="revoked")return t("beta_access_revoked");if(betaState.access_status==="expired")return t("beta_access_expired");return t("beta_code_required")}if(access.phase==="consent-required")return t("beta_consent_required");if(access.phase==="ready")return accountTechnicalToolsAllowed()?accountSyncMessage():t("account_public_ready");return t("syncing")}
 let accountSyncCheckBusy=false;
 const accountSyncOperations=createCloudOperations();
 let accountSaveBusy=false,cloudRetryFailures=0;
@@ -838,7 +885,42 @@ function currentAccountSyncView(){
     dirty:sameOwner&&cloudDirty,online:navigator.onLine,revision:sameOwner?cloudRevision:null,
     hasSquadConflict:sameOwner&&state.squads?.some(squad=>squad?.composition_conflict?.reason==="squad_freshness_ambiguous")});
 }
+function accountTechnicalToolsAllowed(){
+  // No server-verified permission for account diagnostics is exposed to this
+  // public app. Ticket-admin privileges, gameplay ranks and client flags are
+  // not such a grant. Fail closed for everyone; keep backend/support tooling.
+  return false;
+}
+function publicAccountSaveKind(){
+  const owner=String(cloudSession?.user?.id||""),sameOwner=Boolean(owner&&String(state.player_id||"")===owner),
+    expiry=Number(cloudSession?.expires_at),
+    sessionValid=Boolean(cloudSession?.access_token&&Number.isFinite(expiry)&&expiry*1000>Date.now());
+  const operation=sameOwner?accountSyncOperations.snapshot(sessionApplyKey(cloudSession)).save:null;
+  return publicAccountSyncKind({view:currentAccountSyncView(),sameOwner,sessionValid,
+    ready:runtimeAccessState().phase==="ready"&&betaConsentAccepted()&&betaAccessAllowed(),
+    failed:Boolean(sameOwner&&(state.sync?.last_error||state.sync?.last_save_attempt&&state.sync.last_save_attempt.kind!=="verified")||betaState.restore_error),
+    busy:accountSaveBusy||cloudDirty,currentWrite:confirmedWriteReceipt(operation),revision:cloudRevision});
+}
+function renderPublicAccountSaveStatus(){
+  const anchor=$("#betaAccessStatus");if(!anchor)return;
+  let panel=$("#accountPublicSaveStatus");
+  if(!panel){
+    panel=document.createElement("div");panel.id="accountPublicSaveStatus";
+    panel.setAttribute("role","status");panel.setAttribute("aria-live","polite");
+    const text=document.createElement("p");text.id="accountPublicSaveText";
+    const help=document.createElement("p");help.id="accountPublicSaveHelp";
+    const link=document.createElement("a");link.id="accountPublicSupportLink";link.href="#supportDrawer";
+    link.addEventListener("click",event=>{event.preventDefault();$("#supportBtn")?.click();});
+    panel.append(text,help,link);anchor.insertAdjacentElement("afterend",panel);
+  }
+  const kind=publicAccountSaveKind();
+  panel.className=`notice${kind==="confirmed"?"":" warn"}`;
+  $("#accountPublicSaveText").textContent=t("account_public_"+kind);
+  $("#accountPublicSaveHelp").textContent=kind==="confirmed"?"":t("account_public_"+kind+"_help");
+  $("#accountPublicSupportLink").textContent=t("account_public_support");
+}
 function accountSyncMessage(){
+  if(!accountTechnicalToolsAllowed())return t("account_public_"+publicAccountSaveKind());
   const view=currentAccountSyncView();
   const date=view.lastKnown?new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"short"}).format(new Date(view.lastKnown)):null;
   const keys={pending:"account_sync_pending",unknown:"account_sync_unknown",verified:"account_sync_verified",
@@ -858,6 +940,7 @@ function accountSyncMessage(){
   return confirmedText+" · "+localText+failedAttempt+" · "+checkText+(date?" · "+t("account_sync_history",{date}):"");
 }
 function renderAccountSaveDiagnostic(){
+  if(!accountTechnicalToolsAllowed()){$("#accountSaveDiagnostic")?.remove();return;}
   const anchor=$("#accountSyncCheckBtn")||$("#betaAccessStatus");
   if(!anchor)return;
   let panel=$("#accountSaveDiagnostic");
@@ -876,12 +959,14 @@ function renderAccountSaveDiagnostic(){
   panel.querySelector("pre").textContent=visible?JSON.stringify(diagnostic,null,2):"";
 }
 let squadCompareLoading=null;
+let squadReviewPending=false,squadReviewMessage="";
 let gearRepairLoading=null;
 const squadReadContext=()=>({session:cloudSession?.user?sessionApplyKey(cloudSession):"",
   owner:String(cloudSession?.user?.id||""),revision:cloudRevision,local:state,
   allowed:Boolean(cloudSession?.access_token&&String(state.player_id||"")===String(cloudSession?.user?.id||"")&&
-    runtimeAccessState().phase==="ready"&&betaConsentAccepted()&&betaAccessAllowed())});
+    accountTechnicalToolsAllowed()&&runtimeAccessState().phase==="ready"&&betaConsentAccepted()&&betaAccessAllowed())});
 async function readOwnSquadsForPreview(){
+  if(!squadReadContext().allowed)throw new Error("account_diagnostics_unavailable");
   const response=await fetchSessionCritical("/api/state?action=squad_compare",
     {method:"GET",cache:"no-store",redirect:"error",headers:authHeaders()},12000);
   return {response,json:await response.json().catch(()=>({}))};
@@ -905,6 +990,7 @@ const squadComparison=createSquadComparison({
   onChange:()=>renderSquadComparisonControls()
 });
 function renderGearRepairControls(){
+  if(!accountTechnicalToolsAllowed()){$("#squadGearRepairControls")?.remove();return;}
   const container=$("#squadCompareControls"),view=gearRepairPreview.view();
   if(gearRepairLoading&&(!container||gearRepairLoading.button!==$("#squadGearRepairBtn")||view.kind!=="busy")){
     gearRepairLoading.finish();gearRepairLoading=null;
@@ -944,8 +1030,136 @@ function renderGearRepairControls(){
   // Keep keyboard focus after checkbox repaint; only safe numeric IDs are generated.
   if(focusKey&&/^[1-4]:[1-5]$/.test(focusId))result.querySelector(`[data-gear-repair-${focusKey}="${focusId}"]`)?.focus();
 }
+
+function squadReviewEscape(value){return esc(String(value??""));}
+// Ephemeral, owner/session-scoped UI only. Never persisted in the player profile.
+let squadReviewUi={scope:null,view:null,acks:{},operations:{}};
+function syncSquadReviewUi(view){
+  const ctx=squadReadContext(),scope=JSON.stringify([ctx.owner,ctx.session]);
+  if(scope!==squadReviewUi.scope){
+    squadReviewUi={scope,view:null,acks:{},operations:{}};
+    squadReviewMessage="";
+  }
+  if(view.kind==="result"&&view!==squadReviewUi.view){
+    squadReviewUi.view=view;squadReviewUi.acks={};
+  }
+  return squadReviewUi;
+}
+function squadReviewFeedback(id){
+  const op=squadReviewUi.operations[id];
+  return `<p id="squadReviewStatus${id}" data-squad-review-status="${id}" role="status" aria-live="polite" aria-atomic="true">${squadReviewEscape(op?.message||"")}</p>`;
+}
+function squadReviewLabel(field){
+  if(field.category==="power"&&field.slot===null)return supportCopy(lang,"total");
+  const cat=supportCopy(lang,field.category==="weapons"?"weapon":"power");
+  return supportCopy(lang,"heroField",{field:cat,slot:field.slot});
+}
+function squadReviewCurrentValue(row,field){
+  const source=field.category==="weapons"?row?.categories?.weapons?.[field.slot-1]:
+    field.slot===null?row?.categories?.power?.total:row?.categories?.power?.heroes?.[field.slot-1];
+  if(source?.kind!=="value")return supportCopy(lang,"unavailable");
+  return typeof source.value==="object"?JSON.stringify(source.value).slice(0,160):String(source.value);
+}
+function squadReviewTotalPower(row){
+  const total=row?.categories?.power?.total;
+  if(total?.kind!=="value"||!Number.isFinite(Number(total.value)))return supportCopy(lang,"unavailable");
+  return `${new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(Number(total.value))} M`;
+}
+function squadReviewComposition(row,french){
+  return (row?.categories?.composition||[]).map((value,index)=>
+    `${supportCopy(lang,"hero")} ${index+1}: ${value?.kind==="value"?squadReviewEscape(value.value):"—"}`).join(" · ");
+}
+function squadDateReviewEvidence(local,cloud){
+  return `<p>${esc(t("squad_review_date_local"))}: <time>${esc(local.at)}</time> · ${esc(t("squad_review_source_"+local.source))}<br>
+    ${esc(t("squad_review_date_cloud"))}: <time>${esc(cloud.at)}</time> · ${esc(t("squad_review_source_"+cloud.source))}</p>`;
+}
+function squadDateReviewHistoryHtml(){
+  return (state.squads||[]).map(s=>{
+    const records=s?.composition_conflict?.identity_history;
+    if(!Array.isArray(records))return "";
+    const history=records.filter(r=>r?.reason==="confirmation_date_review"&&r.squad_id===s.id&&
+      Number.isFinite(Date.parse(r.local?.at||""))&&Number.isFinite(Date.parse(r.cloud?.at||"")));
+    return history.length?`<details><summary>${esc(t("squad_review_date_history",{id:s.id}))}</summary>${
+      history.map(r=>squadDateReviewEvidence(r.local,r.cloud)+`<p>${esc(t("squad_review_date_recorded"))}: ${esc(r.reviewed_at)}</p>`).join("")}</details>`:"";
+  }).join("");
+}
+function squadConflictResolutionHtml(view){
+  const french=lang.startsWith("fr"),parts=[];
+  const eligible=row=>{
+    if(!row)return false;
+    const dateOnly=isConfirmationDateOnlyReview(row);
+    return row.id>=1&&row.id<=3&&row.marker&&(dateOnly||row.counts?.different===0)&&row.counts?.unknown===0&&
+      !(row.issues||[]).some(i=>i.reason!=="field_confirmation_missing")&&
+      !(row.fields||[]).some(f=>f.state==="same"&&f.confirmed!==true&&
+        !(["power","weapons"].includes(f.category)&&Number.isInteger(f.slot))&&
+        !(dateOnly&&f.category==="power"&&f.slot===null));
+  };
+  for(const id of [1,2,3,4]){
+    const op=squadReviewUi.operations[id];
+    let sectionView=view,row=view.kind==="result"?view.rows?.find(row=>row.id===id):null;
+    // Keep the exact squad section and its feedback even while comparison reloads
+    // or its marker disappears. A snapshot never grants permission to submit.
+    const fallback=!eligible(row)||view.kind!=="result";
+    if(fallback){sectionView=op?.view;row=sectionView?.rows?.find(row=>row.id===id);}
+    if(!row||!sectionView?.cloudRevision||!sectionView.cloudProjection?.rows||!sectionView.localProjection?.rows){
+      // A stale session/projection may no longer expose its old data. Still show
+      // the safe retry instruction at the clicked squad, never silently return.
+      if(op?.message)parts.push(`<section class="notice" data-squad-review-section="${id}" aria-busy="${op.busy===true}">
+        <strong>${esc(t("squad"))} ${id}</strong>${squadReviewFeedback(id)}</section>`);
+      continue;
+    }
+    const dateOnly=isConfirmationDateOnlyReview(row);
+    if(!eligible(row))continue;
+    const fields=(row.fields||[]).filter(f=>f.state==="same"&&f.confirmed!==true);
+    const local=sectionView.localProjection.rows[row.id-1],cloud=sectionView.cloudProjection.rows[row.id-1];
+    const checked=squadReviewUi.acks[row.id]===true;
+    const disabled=squadReviewPending||fallback||Boolean(op&&op.view===view&&!op.busy);
+    const ackAttrs=`${checked?"checked":""} ${disabled?"disabled":""}`;
+    const submitAttrs=`${disabled||!checked?"disabled":""} aria-describedby="squadReviewStatus${row.id}"`;
+    const feedback=(fallback?`<p>${esc(t("squad_review_snapshot"))}</p>`:"")+squadReviewFeedback(row.id);
+    const localHeroes=squadReviewComposition(local,french),cloudHeroes=squadReviewComposition(cloud,french);
+    const list=fields.map(f=>`<li>${squadReviewEscape(squadReviewLabel(f))}: ${french?"local":"local"} <strong>${squadReviewEscape(squadReviewCurrentValue(local,f))}</strong> · ${french?"cloud":"cloud"} <strong>${squadReviewEscape(squadReviewCurrentValue(cloud,f))}</strong>
+      — ${french?"valeurs identiques; preuve actuelle non confirmée":"values match; current field proof is unconfirmed"}</li>`).join("");
+    if(dateOnly){
+      parts.push(`<section class="notice" data-squad-review-section="${row.id}" aria-busy="${op?.busy===true}">
+        <strong>${esc(t("squad_review_date_title"))} — ${esc(t("squad"))} ${row.id}</strong>
+        ${squadDateReviewEvidence({at:local.categories.confirmation.at,source:local.categories.confirmation.source},
+          {at:cloud.categories.confirmation.at,source:cloud.categories.confirmation.source})}
+        <p>${esc(t("squad_review_date_explanation"))}</p>
+        <p>${esc(supportCopy(lang,"localComposition"))}: ${localHeroes}<br>${esc(supportCopy(lang,"cloudComposition"))}: ${cloudHeroes}</p>
+        <p>${esc(t("squad_review_date_missing"))}</p><ul>${list||`<li>${esc(t("squad_review_date_no_missing"))}</li>`}</ul>
+        <label><input type="checkbox" data-squad-review-ack="${row.id}" ${ackAttrs}> ${esc(t("squad_review_date_ack"))}</label>
+        <button type="button" class="btn" data-squad-review-submit="${row.id}" ${submitAttrs}>${esc(t(op?.busy?"squad_review_busy":"squad_review_date_confirm"))}</button>
+        ${feedback}
+      </section>`);
+      continue;
+    }
+    parts.push(`<section class="notice" data-squad-review-section="${row.id}" aria-busy="${op?.busy===true}">
+      <strong>${esc(supportCopy(lang,"oldConflict"))} — ${esc(supportCopy(lang,"squad"))} ${row.id}</strong>
+      <p>${esc(supportCopy(lang,"compared"))} ${squadReviewEscape(new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"medium"}).format(new Date(sectionView.at)))} · ${esc(supportCopy(lang,"revision"))} ${squadReviewEscape(new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"medium"}).format(new Date(sectionView.cloudRevision)))}.</p>
+      <p>${esc(supportCopy(lang,"localTotal"))}: ${squadReviewEscape(squadReviewTotalPower(local))} · ${esc(supportCopy(lang,"cloud"))}: ${squadReviewEscape(squadReviewTotalPower(cloud))}</p>
+      <p>${esc(supportCopy(lang,"localComposition"))}: ${localHeroes}<br>${esc(supportCopy(lang,"cloudComposition"))}: ${cloudHeroes}</p>
+      <p>${esc(supportCopy(lang,"noDifference"))}</p>
+      <ul>${list||`<li>${esc(supportCopy(lang,"noProof"))}</li>`}</ul>
+      <label><input type="checkbox" data-squad-review-ack="${row.id}" ${ackAttrs}>
+        ${esc(supportCopy(lang,"acknowledge"))}</label>
+      <button type="button" class="btn" data-squad-review-submit="${row.id}" ${submitAttrs}>
+        ${op?.busy?esc(t("squad_review_busy")):esc(supportCopy(lang,"confirm"))}</button>
+      ${feedback}
+    </section>`);
+  }
+  return parts.length?`<div class="squadReviewResolution">${parts.join("")}</div>`:"";
+}
 function renderSquadComparisonControls(){
+  if(!accountTechnicalToolsAllowed()){
+    $("#squadCompareControls")?.remove();$("#squadCompareResult")?.remove();
+    if(squadCompareLoading){squadCompareLoading.finish();squadCompareLoading=null;}
+    if(gearRepairLoading){gearRepairLoading.finish();gearRepairLoading=null;}
+    $("#squadGearRepairControls")?.remove();
+    return;
+  }
   const container=$("#squadCompareControls"),view=squadComparison.view();
+  syncSquadReviewUi(view);
   if(squadCompareLoading&&(!container||squadCompareLoading.button!==$("#squadCompareBtn")||view.kind!=="busy")){
     squadCompareLoading.finish();squadCompareLoading=null;
   }
@@ -956,30 +1170,47 @@ function renderSquadComparisonControls(){
     button.addEventListener("click",()=>{gearRepairPreview.close();return squadComparison.run();});
     const result=document.createElement("div");result.id="squadCompareResult";
     result.setAttribute("role","status");result.setAttribute("aria-live","polite");
+    result.addEventListener("change",event=>{
+      const cb=event.target.closest("[data-squad-review-ack]");
+      if(!cb)return;
+      squadReviewUi.acks[Number(cb.dataset.squadReviewAck)]=cb.checked;
+      const pane=cb.closest("[data-squad-review-section]");
+      const submit=pane?.querySelector("[data-squad-review-submit]");
+      if(submit)submit.disabled=!cb.checked||squadReviewPending;
+    });
+    result.addEventListener("click",event=>{
+      const btn=event.target.closest("[data-squad-review-submit]");
+      if(!btn||btn.disabled)return;
+      const id=Number(btn.dataset.squadReviewSubmit),pane=btn.closest("[data-squad-review-section]");
+      if(!pane?.querySelector("[data-squad-review-ack]")?.checked)return;
+      submitSquadConflictResolution(id);
+    });
     container.append(button,result);
   }
-  button.disabled=view.kind==="busy";
+  button.disabled=view.kind==="busy"||squadReviewPending;
   if(view.kind==="busy"&&!squadCompareLoading){
     squadCompareLoading={button,finish:beginLoadingButton(analysisIndicator,button,{
       kind:"sync:compare",label:()=>t("squad_compare_busy"),idleLabel:()=>t("squad_compare_button")})};
   }else if(view.kind!=="busy")button.textContent=t("squad_compare_button");
   $("#squadCompareResult").innerHTML=squadComparisonHtml(view,t,value=>
-    new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"medium"}).format(new Date(value)));
+    new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"medium"}).format(new Date(value)))+
+    squadConflictResolutionHtml(view);
   renderGearRepairControls();
 }
 function renderAccountSquadReviewDiagnostic(){
+  if(!accountTechnicalToolsAllowed()){$("#accountSquadReviewDiagnostic")?.remove();renderSquadComparisonControls();return;}
   const anchor=$("#betaAccessStatus"),existing=$("#accountSquadReviewDiagnostic");
   const owner=String(cloudSession?.user?.id||"");
   const visible=Boolean(anchor&&owner&&String(state.player_id||"")===owner&&runtimeAccessState().phase==="ready");
   if(!visible){existing?.remove();renderSquadComparisonControls();return;}
   const panel=existing||document.createElement("details");
   panel.id="accountSquadReviewDiagnostic";panel.className="notice squadReviewDiagnostic";
-  panel.innerHTML=accountSquadReviewHtml(squadReviewStatus(state),t)+'<div id="squadCompareControls"></div>';
+  panel.innerHTML=accountSquadReviewHtml(squadReviewStatus(state),t)+squadDateReviewHistoryHtml()+'<div id="squadCompareControls"></div>';
   if(!existing)anchor.insertAdjacentElement("afterend",panel);
   renderSquadComparisonControls();
 }
 async function checkAccountCloudStatus(){
-  if(accountSyncCheckBusy||!cloudSession?.access_token||!betaConsentAccepted()||!betaAccessAllowed())return;
+  if(!accountTechnicalToolsAllowed()||accountSyncCheckBusy||!cloudSession?.access_token||!betaConsentAccepted()||!betaAccessAllowed())return;
   const requestKey=sessionApplyKey(cloudSession);
   const operation=accountSyncOperations.begin(requestKey,"check");
   accountSyncCheckBusy=true;
@@ -999,6 +1230,82 @@ async function checkAccountCloudStatus(){
   }catch(error){
     recordAccountSyncResult({kind:accountSyncErrorKind({code:error?.code||error?.name,online:navigator.onLine})},requestKey,operation);
   }finally{accountSyncCheckBusy=false;finish();renderBeta();}
+}
+async function submitSquadConflictResolution(id){
+  const view=squadComparison.view(),ctx=squadReadContext();
+  if(squadReviewPending)return; // An in-flight request is never sent twice.
+  const ui=syncSquadReviewUi(view);
+  if(!Number.isInteger(id)||id<1||id>4)return;
+  const op={view:ui.view,busy:false,message:""};
+  ui.operations[id]=op;
+  const message=text=>{
+    if(ui===squadReviewUi){op.message=text;squadReviewMessage=text;}
+  };
+  if(!ctx.allowed||!ctx.session||!ctx.owner||String(ctx.owner)!==String(state.player_id)){
+    message(t("squad_review_error_auth"));renderSquadComparisonControls();return;
+  }
+  const row=view.rows?.find(row=>row.id===id),localSquad=state.squads?.[id-1];
+  if(view.kind!=="result"||!row||!row.marker||!localSquad||!view.cloudRevision){
+    message(t("squad_review_error_comparison"));renderSquadComparisonControls();return;
+  }
+  const dateOnly=isConfirmationDateOnlyReview(row),reviewMode=dateOnly?"confirmation_date":"strict";
+  const reviewed=dateOnly?[]:(row.fields||[]).filter(f=>f.state==="same"&&f.confirmed!==true)
+    .map(f=>({category:f.category,slot:f.slot}));
+  const guard=JSON.stringify({owner:ctx.owner,squad:localSquad,revision:ctx.revision,session:ctx.session});
+  squadReviewPending=true;op.busy=true;message(t("squad_review_busy"));renderSquadComparisonControls();
+  try{
+    const response=await fetchSessionCritical("/api/state?action=squad_review_resolve",{
+      method:"POST",cache:"no-store",redirect:"error",headers:authHeaders({"content-type":"application/json"}),
+      body:JSON.stringify({squad_id:id,expected_revision:view.cloudRevision,local_squad:localSquad,
+        reviewed_fields:reviewed,
+        ...(dateOnly?{review_mode:"confirmation_date"}:{}),
+        acknowledgement:dateOnly?"I_REVIEWED_CONFIRMATION_DATE_ONLY":"I_REVIEWED_MY_SQUAD_FIELDS"})},14000);
+    const json=await response.json().catch(()=>({}));
+    if(!response.ok)throw Object.assign(new Error("review_refused"),{status:response.status,code:json?.error});
+    const confirmedSquad=applySquadReviewReceipt({json,localSquad,squadId:id,
+      revision:view.cloudRevision,reviewedFields:reviewed,reviewMode,
+      compare:(local,cloud,squadId)=>compareSquadProjections(projectSquads([local]),
+        projectSquads([cloud]),{available:true})[squadId-1]});
+    const live=squadReadContext();
+    syncSquadReviewUi(squadComparison.view());
+    if(!live.allowed||JSON.stringify({owner:live.owner,squad:state.squads?.[id-1],revision:live.revision,session:live.session})!==guard){
+      message(t("squad_review_error_local_changed"));return;
+    }
+    const nextState={...state,squads:state.squads.map((s,index)=>index===id-1?confirmedSquad:s)};
+    const otherConflicts=nextState.squads.some(s=>s?.composition_conflict?.reason==="squad_freshness_ambiguous");
+    nextState.sync={...state.sync,last_error:otherConflicts?"squad_freshness_ambiguous":null,
+      status:otherConflicts||cloudDirty?"waiting":"ok",pending_cloud_save:Boolean(otherConflicts||cloudDirty)};
+    // No in-memory replacement or success message if durable local storage fails.
+    if(!safeLocalSet(STORE_KEY,JSON.stringify(nextState)))
+      throw Object.assign(new Error("review_local_storage"),{code:"review_local_storage"});
+    state=nextState;
+    cloudRevision=json.updated_at;
+    rememberLastGoodState(state,"squad-review-confirmed");
+    rememberAccountState(live.owner,state);
+    message(t(dateOnly?"squad_review_date_success":json.write_confirmed===true?"squad_review_success_write":"squad_review_success_local",{id}));
+    render();
+    // A failed follow-up read must not hide the already verified receipt.
+    try{
+      await squadComparison.run();
+      if(squadComparison.view().kind==="error")message(op.message+" "+t("squad_review_refresh_failed"));
+    }catch{message(op.message+" "+t("squad_review_refresh_failed"));}
+  }catch(error){message(squadReviewFailureText(error));}
+  finally{op.busy=false;squadReviewPending=false;renderSquadComparisonControls();}
+}
+function squadReviewFailureText(error){
+  const code=String(error?.code||""),status=Number(error?.status);
+  const key=code==="review_local_storage"?"storage":
+    status===401?"auth":status===428?"consent":status===429?"rate_limit":status===403?"forbidden":
+    ["review_revision_changed","profile_write_conflict","profile_revision_required"].includes(code)?"revision":
+    code==="review_identity_evidence_pending"?"identity":
+    code==="review_obsolete_name_alerts_unproven"?"old_alerts":
+    code==="review_name_alerts_already_archived"?"alerts_archived":
+    code==="review_field_unresolved"?"field_pending":
+    code==="review_date_only_required"?"date_only":
+    status===409?"comparison":status===400?"request":
+    code==="review_write_not_confirmed"?"unconfirmed":
+    /timeout|abort/i.test(code+" "+error?.name)?"timeout":"unavailable";
+  return t("squad_review_error_"+key);
 }
 function requireBetaAccess(){if(identityOnboardingController?.isRequired()){identityOnboardingController.sync();return false}if(betaAccessAllowed())return true;openDrawer("account");setTimeout(()=>$("#betaAccessSection")?.scrollIntoView({behavior:"smooth",block:"center"}),120);return false}
 function requireBetaConsent(){if(betaConsentAccepted())return true;openDrawer("account");setTimeout(()=>$("#betaAccessSection")?.scrollIntoView({behavior:"smooth",block:"center"}),120);const el=$("#betaAccessStatus");if(el){el.className="notice warn";el.textContent=t("beta_consent_required")}return false}
@@ -1180,7 +1487,39 @@ function updateScanCaptureMode(){
     ?t("scan_formation_help"):t("scan_same_type_help")}
   updateScanSquadTarget();updateTechnologyScanPreview();
 }
-function applyLanguage(){lang=resolveLanguage(languageChoice);locale=localeFor(lang);t=translator(lang);document.documentElement.lang=lang;document.documentElement.dir=dirFor(lang);$$('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});$$('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));$$('[data-i18n-alt]').forEach(el=>el.setAttribute('alt',t(el.dataset.i18nAlt)));$$('[data-i18n-placeholder]').forEach(el=>{const text=t(el.dataset.i18nPlaceholder);el.setAttribute('placeholder',text);if(el.isContentEditable)el.setAttribute('data-placeholder',text)});const sel=$("#languageSelect");if(sel){sel.innerHTML=LANGUAGES.map(([v,label])=>`<option value="${v}">${label}</option>`).join("");sel.value=languageChoice}renderScanTypeOptions();renderClock();render();renderAuth();renderBeta();renderPro();renderVoiceSettings();renderSupportAccess();renderSupportTickets();$("#proPriorityPanel")?.classList.add("hidden");$("#playerSyncInfo")?.classList.remove("hidden")}
+function applyLanguage(){
+  const previous=lang;lang=resolveLanguage(languageChoice);locale=localeFor(lang);t=translator(lang);
+  if(previous!==lang){
+    invalidatePlayerAdvice({autoRefresh:false});
+    for(const id of ["#playerAdviceBtn","#shopAdviceBtn"]){
+      const button=$(id);if(button)delete button.dataset.playerAdviceIdleText;
+    }
+  }
+  document.documentElement.lang=lang;document.documentElement.dir=dirFor(lang);
+  renderAccountDeletionCopy(document,lang);
+  $$('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});
+  $$('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));
+  $$('[data-i18n-alt]').forEach(el=>el.setAttribute('alt',t(el.dataset.i18nAlt)));
+  $$('[data-i18n-placeholder]').forEach(el=>{
+    const text=t(el.dataset.i18nPlaceholder);el.setAttribute('placeholder',text);
+    if(el.isContentEditable)el.setAttribute('data-placeholder',text);
+  });
+  const sel=$("#languageSelect");
+  if(sel){
+    sel.innerHTML=LANGUAGES.map(([v,label])=>`<option value="${v}">${label}</option>`).join("");
+    sel.value=languageChoice;
+  }
+  renderScanTypeOptions();renderClock();render();renderAuth();renderBeta();renderPro();
+  renderVoiceSettings();renderSupportAccess();renderSupportTickets();
+  $("#proPriorityPanel")?.classList.add("hidden");
+  const note=$("#playerSyncInfo");
+  if(note&&previous!==lang){
+    // The obsolete response is ignored; never leave its old-language pending
+    // text visible or start a second request. Regeneration stays voluntary.
+    note.className="notice";note.textContent=adviceLanguageCopy(lang).refresh;
+  }
+  note?.classList.remove("hidden");
+}
 function saveState(options={}){const renderUi=options?.renderUi!==false,signedInUserId=String(cloudSession?.user?.id||""),ownerId=String(state?.player_id||"");if(signedInUserId&&ownerId&&ownerId!==signedInUserId){if(hasMeaningfulCore(state))rememberAccountState(ownerId,state);const own=readAccountState(signedInUserId);state=hasMeaningfulCore(own)?hydrateCloudState(own,initialState(),signedInUserId):initialState();state.player_id=signedInUserId;state.sync={...state.sync,status:"waiting",last_error:"account_owner_mismatch",pending_cloud_save:false};if(renderUi)render();return false}if(signedInUserId&&!ownerId)state.player_id=signedInUserId;state=repairLegacySquadIdentity(state).state;state=backfillConfirmedHeroPowers(state).state;state.updated_at=new Date().toISOString();state.version=APP_VERSION;localStateRevision++;const localOk=safeLocalSet(STORE_KEY,JSON.stringify(state));if(!localOk)state.sync={...state.sync,status:"waiting",last_error:"local_storage_unavailable",pending_cloud_save:true};rememberLastGoodState(state,"save");if(signedInUserId&&String(state.player_id||"")===signedInUserId)rememberAccountState(signedInUserId,state);if(renderUi)render();if(options.cloudSave!==false&&!suppressPush&&hasMeaningfulCore(state))scheduleServerSave(localOk?350:0);return localOk}
 function scheduleServerSave(delay=350){cloudDirty=true;clearTimeout(pushTimer);pushTimer=setTimeout(()=>pushServerState(),Math.max(0,Number(delay)||0))}
 function scheduleCloudRetry(delay=8000){
@@ -1323,8 +1662,13 @@ async function applySessionCore(session){
   const previousUserId=String(cloudSession?.user?.id||"");
   const previousPendingOwner=pendingScanOwner(cloudSession);
   const preSessionState=safeClone(state);
+  const nextUserId=String(session?.user?.id||"");
+  if(previousUserId!==nextUserId){
+    if(previousUserId&&String(preSessionState?.player_id||"")===previousUserId&&normalizeProfileAvatarDataUrl(preSessionState?.player?.profile_avatar_data_url))
+      rememberAccountState(previousUserId,preSessionState);
+    clearActiveProfileAvatarFromMemory();
+  }
   cloudSession=session||null;
-  const nextUserId=String(cloudSession?.user?.id||"");
   if(previousUserId!==nextUserId){cloudProfileVerified=false;canonicalRosterReady=false;cloudRevision=null;betaState={...betaState,alliance_beta_allowed:false,beta_code_eligible:false,beta_access_status:"checking"};if($("#betaAccessCode"))$("#betaAccessCode").value="";$("#betaCodeStatus")?.classList.add("hidden");if($("#betaCodeActivateBtn"))$("#betaCodeActivateBtn").disabled=false}
   const nextPendingOwner=pendingScanOwner(cloudSession);
 
@@ -1401,6 +1745,7 @@ async function applySessionCore(session){
       clearTimeout(cloudPullRetryTimer);cloudPullRetryTimer=null;
       proState={active:false,status:"free",configured:false,plan:null,beta:true,payments_enabled:false,commercial_preview:true,subscription:null};
       betaState={release:true,enforced:false,configured:false,allowed:false,access_status:"sign-in-required",consent_version:BETA_CONSENT_VERSION,payments_enabled:false,pro_included:true};
+       clearActiveProfileAvatarFromMemory();
       clearSignedOutAuthUi();
       try{resetPendingScanUi()}catch{}
       void restorePendingScans();
@@ -1450,6 +1795,18 @@ function unmountAuthControls(){
   root.classList.add("hidden");
 }
 function renderAuth(){
+  if(!ownerStatisticsMenu&&$("#authLoggedIn")){
+    const host=document.createElement("div");host.id="ownerStatisticsMenu";$("#authLoggedIn").append(host);
+    ownerStatisticsMenu=createOwnerStatisticsMenu({host,getSession:()=>cloudSession,getLocale:()=>lang});
+    // Never restore an old grant from a retained PWA/BFCache document.
+    window.addEventListener("pagehide",()=>ownerStatisticsMenu.reset());
+    document.addEventListener("visibilitychange",()=>{
+      if(document.visibilityState==="hidden")ownerStatisticsMenu.reset();
+      else void ownerStatisticsMenu.update();
+    });
+    window.addEventListener("pageshow",()=>{void ownerStatisticsMenu.update()});
+  }
+  void ownerStatisticsMenu?.update();
   const logged=Boolean(cloudSession?.user);
   const accountOpen=Boolean($("#accountDrawer")?.classList.contains("open"));
   if(logged||!accountOpen)unmountAuthControls();
@@ -1472,7 +1829,8 @@ function renderBeta(){
   if(status&&runtimeAccessState().phase==="ready"&&currentAccountSyncView().kind!=="verified")status.classList.add("warn");
   if(retry){retry.classList.toggle("hidden",!restoreFailed);retry.disabled=cloudHydrationPending}
   let check=$("#accountSyncCheckBtn");
-  if(!check&&status?.insertAdjacentElement){
+  if(!accountTechnicalToolsAllowed()){check?.remove();check=null;}
+  if(accountTechnicalToolsAllowed()&&!check&&status?.insertAdjacentElement){
     check=document.createElement("button");check.id="accountSyncCheckBtn";check.type="button";
     check.className="smallBtn hidden";check.setAttribute("data-i18n","account_sync_retry");
     check.addEventListener("click",checkAccountCloudStatus);status.insertAdjacentElement("afterend",check);
@@ -1485,6 +1843,7 @@ function renderBeta(){
   }
   renderAccountSaveDiagnostic();
   renderAccountSquadReviewDiagnostic();
+  renderPublicAccountSaveStatus();
   if(codeBox)codeBox.classList.toggle("hidden",!canUseCode);
   if(row)row.classList.toggle("hidden",!cloudSession?.user||!betaAccessAllowed());
   if(checkbox)checkbox.checked=betaConsentAccepted();
@@ -1863,14 +2222,23 @@ async function performIdleResume(reason="idle-return"){
   if(idleResumeInFlight)return idleResumeInFlight;
   const task=(async()=>{
     loadingScreen?.show("resume","cloud");
+    // Do not reset scan/form state. Unsafe temporary work defers navigation and
+    // profile repaint; authentication still uses the existing verified path.
+    if(!idleHome?.hasDraft())idleHome?.home();
     try{
       const result=await runAuthenticatedIdleResume({
         auth:cloud?.auth,currentSession:cloudSession,
-        setSession:session=>{cloudSession=session;renderAuth()},
-        applySession,reconcile:reconcileAuthenticatedRuntime
+        setSession:session=>{cloudSession=session;if(!idleHome?.hasDraft())renderAuth()},
+        applySession:async session=>{idleHome?.home();return applySession(session)},
+        reconcile:async(...args)=>idleHome?.hasDraft()
+          ?{ok:false,deferred:true}:reconcileAuthenticatedRuntime(...args)
       });
-      startForegroundRefreshes({refreshTime:!result?.skipped&&!result?.reauthRequired});
+      if(result?.deferred){
+        idleHome?.showDeferred();await loadingScreen?.hide();
+        return result;
+      }
       if(result?.reauthRequired){
+        idleHome?.home();
         loadingScreen?.setStage("expired");loadingScreen?.setRetryVisible(true);
         return result;
       }
@@ -1878,10 +2246,10 @@ async function performIdleResume(reason="idle-return"){
         loadingScreen?.setStage("offline");loadingScreen?.setRetryVisible(true);
         return result;
       }
+      startForegroundRefreshes({refreshTime:!result?.skipped});
       await loadingScreen?.hide();
       return result;
     }catch(error){
-      startForegroundRefreshes();
       loadingScreen?.setStage("offline");loadingScreen?.setRetryVisible(true);
       return {ok:false,error:error?.name||"idle_resume_failed"};
     }
@@ -1928,11 +2296,6 @@ function renderAllianceAccess(){
     }
   }
 }
-function renderVsAccess(){
-  const notice=$("#vsAccessNotice"),known=scoreKnown(state?.vs||{}),fresh=vsSnapshotFreshness(state?.vs||{},{now:serverNow});if(!notice)return;
-  notice.classList.toggle("hidden",known&&fresh.current);notice.className=`notice${known&&!fresh.current?" warn":""}${known&&fresh.current?" hidden":""}`;
-  notice.textContent=known&&!fresh.current?t("vs_status_stale"):t("vs_start_notice");
-}
 function renderSeasonAccess(){
   const notice=$("#seasonAccessNotice"),life=seasonLifecycle(state?.season||{});if(!notice)return;
   const confirmed=life==="active"||life==="ended"||life==="interseason";
@@ -1946,12 +2309,13 @@ function openQuickScan(type){if(!requireBetaAccess()||!requireBetaConsent())retu
 
 function qg35Text(key,params={}){
   const translated={...params};
-  for(const [name,value] of Object.entries(translated))if(name.endsWith("_key")&&typeof value==="string")translated[name]=t(value);
-  return esc(t(key,translated));
+  if(params.branch_name)translated.branch_name=endgameCoachBranchName(params.branch_key,params.branch_name,lang);
+  for(const [name,value] of Object.entries(translated))if(name!=="branch_key"&&name.endsWith("_key")&&typeof value==="string")translated[name]=t(value);
+  return esc(endgameCoachCopy(lang,key,translated)??t(key,translated));
 }
 function qg35Value(value){
   if(value===null||value===undefined||value==="")return qg35Text("qg35_unknown_value");
-  if(typeof value==="number")return esc(new Intl.NumberFormat(lang==="fr"?"fr-FR":"en-US",{maximumFractionDigits:2}).format(value));
+  if(typeof value==="number")return esc(new Intl.NumberFormat(localeFor(lang),{maximumFractionDigits:2}).format(value));
   return esc(String(value));
 }
 function qg35Facts(facts){
@@ -1998,7 +2362,8 @@ function qg35ScanType(actionKey){
     qg35_action_review_composition:"squad1",
     qg35_action_scan_drone:"drone",
     qg35_action_scan_exclusive:"exclusive",
-    qg35_action_scan_gear:"squad1"
+    qg35_action_scan_gear:"squad1",
+    qg35_action_scan_technology:"technology"
   })[actionKey]||null;
 }
 function renderEndgameCoachDrawer(){
@@ -2006,7 +2371,6 @@ function renderEndgameCoachDrawer(){
   if(!betaPrivateDataVisible()){content.innerHTML=`<div class="notice">${esc(betaAccessMessage())}</div>`;return}
   const report=createEndgameCoachReport(state);
   if(!report.eligibility.eligible){content.innerHTML=`<div class="notice">${qg35Text("qg35_not_eligible")}</div>`;return}
-  const confidenceLabel=t(`qg35_confidence_${report.confidence.band}`);
   const priorities=report.top_priorities.map((item,index)=>{
     return `<article class="qg35Priority">
       <div class="qg35PriorityHead"><span>${qg35Text(`qg35_priority_${index+1}`)}</span><span>${qg35Text(item.system_key,item.params)}</span></div>
@@ -2021,12 +2385,15 @@ function renderEndgameCoachDrawer(){
       <p>${qg35Text(report.next_capture.action_key)}</p>
       <button class="secondaryBtn" type="button" data-qg35-scan-type="${esc(report.next_capture.scan_type)}">${qg35Text("qg35_scan_now")}</button>
     </section>`:"";
-  const missing=report.missing_data.length
-    ?`<ul class="qg35MissingList">${report.missing_data.map(item=>`<li>${qg35Text(item.message_key)}</li>`).join("")}</ul>`
+  const renderMissing=items=>`<ul class="qg35MissingList">${items.map(item=>`<li>${qg35Text(item.message_key)}${item.hero_names?.length?` — ${esc(item.hero_names.join(", "))}`:""}</li>`).join("")}</ul>`;
+  const missing=report.scan_missing?.length
+    ?renderMissing(report.scan_missing)
     :`<p>${qg35Text("qg35_no_missing_data")}</p>`;
+  const optional=report.optional_missing?.length?`${qg35Text("qg35_optional_title")}${renderMissing(report.optional_missing)}`:"";
   const summary=`<section class="qg35Intro"><strong>${qg35Text("qg35_summary_title")}</strong>
     <p>${qg35Text("qg35_summary_intro")}</p>
-    <div class="qg35Confidence">${qg35Text("qg35_confidence_label")}: <b>${esc(confidenceLabel)}</b> · ${qg35Text("qg35_confidence_detail",{score:report.confidence.score})}</div>
+    <p>${qg35Text("qg35_local_notice")}</p>
+    <div class="qg35Confidence">${qg35Text("qg35_scan_coverage",{score:report.confidence.score,known:report.confidence.known_fields,total:report.confidence.expected_fields})}</div>
   </section>${priorities?`<div class="qg35Priorities">${priorities}</div>`:`<p class="notice">${qg35Text("qg35_no_safe_action")}</p>`}${nextCapture}`;
   const bottleneck=report.bottleneck?qg35DetailSection("qg35_section_bottleneck",
     `<p><b>${qg35Text(report.bottleneck.system_key,report.bottleneck.params)}</b></p><p>${qg35Text(report.bottleneck.diagnosis_key,report.bottleneck.params)}</p>
@@ -2057,11 +2424,13 @@ function renderEndgameCoachDrawer(){
   const technology=`<p>${qg35Text("qg35_squad_main_type",{type_key:report.technology_route.main_type_label_key})}</p>
     <p>${report.technology_route.mastery_pct===null?qg35Text("qg35_mastery_unknown"):qg35Text(report.technology_route.mastery_type_confirmed?"qg35_mastery_known":"qg35_mastery_untyped",{value:report.technology_route.mastery_pct})}</p>
     ${report.technology_route.next_research
-      ?`<p>${qg35Text("qg35_next_technology")}: <b>${esc(report.technology_route.next_research.name)}</b> · ${qg35Text("qg35_source_label")}: ${esc(report.technology_route.next_research.source)}</p>`
+      ?`<p>${qg35Text("qg35_next_technology")}: <b>${esc(technologyBranchDisplayName(null,report.technology_route.next_research.name,lang))}</b> · ${qg35Text("qg35_source_label")}: ${esc(report.technology_route.next_research.source)}</p>`
       :`<p>${qg35Text("qg35_next_tech_unknown")}</p>`}
-    ${report.technology_route.known_fields.length?`<ul class="qg35FactList">${report.technology_route.known_fields.map(item=>`<li>${qg35Text(`qg35_tech_${item.key}`)}: ${qg35Value(item.value)}%</li>`).join("")}</ul>`:`<p class="qg35NoData">${qg35Text("qg35_missing_technology")}</p>`}`;
+    ${(report.technology_route.branches||[]).length?`<ul class="qg35FactList">${report.technology_route.branches.map(item=>`<li>${esc(endgameCoachBranchName(item.key,item.name,lang))}: ${item.state==="percent"?`${qg35Value(item.percent)}%`:esc(t(`scan_technology_state_${item.state}`))}</li>`).join("")}</ul>`:""}
+    ${report.technology_route.known_fields.length?`<ul class="qg35FactList">${report.technology_route.known_fields.map(item=>`<li>${qg35Text(`qg35_tech_${item.key}`)}: ${qg35Value(item.value)}%</li>`).join("")}</ul>`:report.squad1.technology==="unknown"?`<p class="qg35NoData">${qg35Text("qg35_missing_technology")}</p>`:""}`;
   const heroWeaponDetail=`${heroRows}<p>${qg35Text(report.heroes_weapons.status_key)}</p>`;
   const droneDetail=`<p>${qg35Text("qg35_drone_level_label")}: ${qg35Value(report.drone.level)} · ${qg35Text("qg35_drone_power_label")}: ${report.drone.power_m===null?qg35Text("qg35_unknown_value"):esc(fmtPower(report.drone.power_m))}</p>
+    ${report.drone.boost_combat_level!==null?`<p>${esc(t("scan_review_group_boostCombat"))}: ${qg35Value(report.drone.boost_combat_level)}</p>`:""}
     <div><b>${qg35Text("qg35_drone_components")}</b>${qg35Facts(report.drone.components)}</div>
     ${renderQG35ResourceAcquisition("drone_components","qg35_drone_components")}
     <div><b>${qg35Text("qg35_drone_chips")}</b>${qg35Facts(report.drone.chips)}</div>
@@ -2089,24 +2458,62 @@ function renderEndgameCoachDrawer(){
     ${qg35DetailSection("qg35_section_bonuses",bonusDetail)}
     ${qg35DetailSection("qg35_section_anti_waste",antiWaste)}
     ${qg35DetailSection("qg35_section_before_after",beforeAfter)}
-    ${qg35DetailSection("qg35_missing_title",missing)}
+    ${qg35DetailSection("qg35_missing_title",missing+optional)}
   </div>`;
   const advancedPanel=qg35AdvancedAccess()?advanced:`<section class="qg35LockedPanel">
     <strong>${qg35Text("qg35_pro_locked_title")}</strong><p>${qg35Text("qg35_pro_locked_text")}</p>
     <button class="primaryAction qg35ProButton" type="button" data-qg35-pro>${qg35Text("qg35_pro_details_button")}</button>
   </section>`;
-  content.innerHTML=summary+advancedPanel;
+  const hqRef=report.hq_progression;
+  const hqCaption=publicUiGroup(lang,"caption");
+  const hqPanel=hqRef&&hqRef.status==="at_reference_max"
+    ?`<section class="qg35Intro"><strong>${esc(hqCaption.heading)}</strong><p>${esc(hqCaption.limit)} · ${esc(hqCaption.cap)}: <b>${qg35Value(hqRef.current_hero_cap)}</b></p><p>${esc(hqCaption.notlive)}</p><p>${esc(hqCaption.source)}: ${hqRef.reference_sources.map(url=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(new URL(url).hostname)}</a>`).join(" · ")}</p></section>`
+    :"";
+  content.innerHTML=summary+hqPanel+advancedPanel;
 }
 
 // HF8.6.22: each visible surface has its own render boundary. No optional module may
 // leave another surface stale simply because one formatting/render step throws.
-function renderHomePlayerMeta(p){const el=$("#playerMeta");if(el)el.textContent=p?.name?(p?.hq_level?`${t("hq")} ${p.hq_level}`:t("connected")):t("to_connect")}
-function renderHomeAllianceMeta(p,a){const el=$("#allianceMeta");if(el)el.textContent=a?.tag?`${a.tag} · ${normalizedRole(p?.role)}`:"—"}
-function renderHomeVsMeta(v){const el=$("#vsMeta");if(!el)return;const sit=vsSituation(v||{}),fresh=vsSnapshotFreshness(v||{},{now:serverNow});el.textContent=scoreKnown(v||{})&&fresh.current&&sit.our_share!==null?`${Math.round(sit.our_share)}%${Number(v?.personal_rank)>0?` · #${Number(v.personal_rank)}`:""}`:scoreKnown(v||{})&&!fresh.current?t("vs_status_stale"):`${t("week")} ${currentVsWeek()}`}
+function clearHomePlayerAvatar(){
+  const image=$("#playerHomeAvatar"),fallback=$("#playerHomeAvatarFallback"),remove=$("#playerAvatarRemoveBtn");
+  if(image){image.removeAttribute("src");image.classList.add("hidden")}
+  if(fallback)fallback.classList.remove("hidden");
+  if(remove)remove.classList.add("hidden");
+  $("#playerAvatarSyncStatus")?.classList.add("hidden");
+}
+function renderProfileAvatarSyncStatus(){
+  const status=$("#playerAvatarSyncStatus"),userId=String(cloudSession?.user?.id||"");
+  const ownsAvatar=Boolean(userId&&String(state?.player_id||"")===userId&&normalizeProfileAvatarDataUrl(state?.player?.profile_avatar_data_url));
+  if(!status)return;
+  if(!ownsAvatar||!betaPrivateDataVisible()){status.classList.add("hidden");status.textContent="";return}
+  const synced=state?.sync?.status==="ok"&&!state?.sync?.pending_cloud_save&&!cloudDirty;
+  status.className=`notice${synced?"":" warn"}`;
+  status.textContent=t(synced?"profile_avatar_cloud_synced":"profile_avatar_cloud_pending");
+  status.classList.remove("hidden");
+}
+function renderHomePlayerMeta(p){
+  const el=$("#playerMeta"),name=$("#playerHomeName");
+  if(el)el.textContent=p?.name?(p?.hq_level?`${t("hq")} ${p.hq_level}`:t("connected")):t("to_connect");
+  if(name)name.textContent=String(p?.name||"");
+  const image=$("#playerHomeAvatar"),fallback=$("#playerHomeAvatarFallback"),remove=$("#playerAvatarRemoveBtn");
+  const owner=String(cloudSession?.user?.id||""),data=owner&&String(state?.player_id||"")===owner
+    ?normalizeProfileAvatarDataUrl(p?.profile_avatar_data_url):null;
+  if(image&&data){image.onerror=()=>{if(image.getAttribute("src")===data)clearHomePlayerAvatar()};image.src=data;image.classList.remove("hidden");fallback?.classList.add("hidden")}
+  else clearHomePlayerAvatar();
+  if(remove)remove.classList.toggle("hidden",!data);
+  renderProfileAvatarSyncStatus();
+}
+function renderHomeAllianceMeta(p,a){
+  const el=$("#allianceMeta"),name=$("#allianceHomeName"),icon=$("#allianceHomeIcon");
+  const displayName=String(a?.name||"").trim()||String(a?.tag||"").trim();
+  if(name)name.textContent=displayName||"🛡️";
+  if(icon){icon.title=displayName;icon.setAttribute("aria-label",displayName||t("alliance_needs_confirmation"))}
+  if(el)el.textContent=displayName?normalizedRole(p?.role):t("alliance_needs_confirmation");
+}
 function renderPlayerCoreSummary(p,d){if($("#pName"))$("#pName").textContent=canonicalPlayerDisplayName()||p?.name||"—";if($("#pHq"))$("#pHq").textContent=p?.hq_level?`${t("hq")} ${p.hq_level}`:t("to_fill");if($("#pPower"))$("#pPower").textContent=Number(p.power_m)>0?fmtPower(p.power_m):t("to_fill");if($("#pDrone"))$("#pDrone").textContent=d?.level?`${t("level")}${d.level}${d.power_m?` · ${fmtPower(d.power_m)}`:""}`:Number(d?.power_m)>0?fmtPower(d.power_m):t("to_fill")}
 function renderAllianceCoreSummary(p,a){if($("#aTag"))$("#aTag").textContent=a?.tag||"—";if($("#aCount"))$("#aCount").textContent=String(a?.members?.length||0);if($("#aRole"))$("#aRole").textContent=a?.role||"R1";const access=allianceCommandAccess(),cloudAlliance=Boolean(a.id||a.invite_code),canShareAllianceInvite=access.allowed&&(!cloudAlliance||access.cloudAvailable);if($("#inviteCode"))$("#inviteCode").textContent=canShareAllianceInvite?(a?.invite_code||"—"):"—";const inviteNote=$("#inviteNote");if(inviteNote)inviteNote.textContent=t("invite_note_scoped",{server:p?.server_id||"—",alliance:a?.tag||"—"});const shareInvite=$("#shareInviteBtn");if(shareInvite)shareInvite.disabled=!canShareAllianceInvite;if($("#rosterFresh"))$("#rosterFresh").textContent=a?.updated_at?updatedLabel(a.updated_at):t("sync_needed")}
 function renderSeasonCoreSummary(s){const seasonLife=seasonLifecycle(s||{}),seasonActive=seasonIsActive(s||{}),pct=activeSeasonProgress(s||{}),baseSeasonName=s?.name||(s?.number?`S${s.number}`:"—"),seasonHistorical=(seasonLife==="ended"||seasonLife==="interseason");renderSeasonAccess();if($("#seasonMeta"))$("#seasonMeta").textContent=seasonLife==="interseason"?t("season_interseason"):seasonLife==="ended"?t("season_ended_short"):baseSeasonName;const seasonDesc=$("#seasonDesc");if(seasonDesc)seasonDesc.textContent=seasonLife==="interseason"?`${t("season_ended_short")} · ${t("season_interseason")}`:seasonLife==="ended"?t("season_ended_short"):t("season_desc");if($("#sName"))$("#sName").textContent=seasonHistorical?`${baseSeasonName} · ${t("season_ended_short")}`:baseSeasonName;if($("#sDay"))$("#sDay").textContent=seasonActive?(s?.day||"—"):"—";if($("#sProfession"))$("#sProfession").textContent=s?.profession||"—";const professionLabel=$("#seasonProfessionLabel"),seasonSectionTitle=$("#seasonSectionTitle");if(professionLabel)professionLabel.textContent=seasonHistorical?t("season_last_profession_short"):t("profession");if(seasonSectionTitle)seasonSectionTitle.textContent=seasonHistorical?t("season_state"):t("season_progress");const bar=$("#seasonProgressBar"),label=$("#seasonProgressLabel"),progressWrap=bar?.closest(".progress");if(progressWrap)progressWrap.classList.toggle("hidden",!seasonActive||pct===null);if(bar)bar.style.width=`${pct??0}%`;if(label)label.textContent=seasonLife==="interseason"?t("season_interseason"):seasonLife==="ended"?t("season_ended_short"):pct===null?t("season_unknown"):`${pct}%`;const lifeSelect=$("#seasonLifecycleSelect");if(lifeSelect)lifeSelect.value=seasonLife;const lifeStatus=seasonLife==="interseason"?t("season_interseason_note",{name:baseSeasonName,profession:s?.profession||"—"}):seasonLife==="ended"?t("season_ended_note",{name:baseSeasonName,profession:s?.profession||"—"}):seasonLife==="unknown"?t("season_unknown_note"):s?.updated_at?`${t("last_update",{ago:fmtAgo(s.updated_at)})} · ${s?.resistance??"—"}`:t("season_wait");if($("#seasonStatus"))$("#seasonStatus").textContent=lifeStatus}
-function maskHomePrivateMeta(){if($("#playerMeta"))$("#playerMeta").textContent=t("to_connect");if($("#allianceMeta"))$("#allianceMeta").textContent="—";if($("#vsMeta"))$("#vsMeta").textContent="—";if($("#seasonMeta"))$("#seasonMeta").textContent="—"}
+function maskHomePrivateMeta(){if($("#playerMeta"))$("#playerMeta").textContent=t("to_connect");if($("#playerHomeName"))$("#playerHomeName").textContent="";clearHomePlayerAvatar();if($("#allianceHomeName"))$("#allianceHomeName").textContent="🛡️";const allianceIcon=$("#allianceHomeIcon");if(allianceIcon){allianceIcon.title="";allianceIcon.setAttribute("aria-label",t("alliance_needs_confirmation"))}if($("#allianceMeta"))$("#allianceMeta").textContent="—";if($("#seasonMeta"))$("#seasonMeta").textContent="—"}
 function maskPlayerPrivateSummary(){if($("#pName"))$("#pName").textContent="—";if($("#pHq"))$("#pHq").textContent="—";if($("#pPower"))$("#pPower").textContent="—";if($("#pDrone"))$("#pDrone").textContent="—";const squadList=$("#squadList");if(squadList)squadList.innerHTML="";$("#playerOnboarding")?.classList.add("hidden")}
 function maskAlliancePrivateSummary(){if($("#aTag"))$("#aTag").textContent="—";if($("#aCount"))$("#aCount").textContent="0";if($("#aRole"))$("#aRole").textContent="—";if($("#inviteCode"))$("#inviteCode").textContent="—";if($("#shareInviteBtn"))$("#shareInviteBtn").disabled=true}
 function render(){
@@ -2133,10 +2540,6 @@ function render(){
     const activity=$("#activitySummary");if(activity)activity.innerHTML=`<div><b>🟢 0</b><small>${esc(t("activity_active_confirmed"))}</small></div><div><b>⚪ 0</b><small>${esc(t("activity_insufficient_data"))}</small></div><div><b>🔴 0</b><small>${esc(t("activity_inactive_confirmed"))}</small></div>`;
     if($("#activityNote"))$("#activityNote").textContent=betaAccessMessage();
      if($("#activityEventGrid"))$("#activityEventGrid").innerHTML="";if($("#playerActivityStatus"))$("#playerActivityStatus").textContent=betaAccessMessage();if($("#playerActivityPill"))$("#playerActivityPill").textContent="—";$("#playerAvailabilitySection")?.classList.add("hidden");$("#eventAvailabilityManagerSection")?.classList.add("hidden");if($("#allianceIdentitySummary"))$("#allianceIdentitySummary").textContent=betaAccessMessage();if($("#allianceParticipationTable"))$("#allianceParticipationTable").innerHTML="";if($("#unlinkedWarBoostAccounts"))$("#unlinkedWarBoostAccounts").innerHTML="";$("#unlinkedWarBoostDetails")?.classList.add("hidden");
-    $("#vsWeekTitle").textContent=t("vs_week",{week:currentVsWeek()});
-    $("#vsDayPill").textContent=currentVsDay()===0?t("vs_prep_day"):t("day_n",{day:currentVsDay()});
-    $("#vsUs").textContent="—";$("#vsThem").textContent=t("unknown_opponent");$("#vsUsScore").textContent="—";$("#vsThemScore").textContent="—";
-    renderVsTimeline();
     $("#sName").textContent="—";$("#sDay").textContent="—";$("#sProfession").textContent="—";
     if($("#seasonProfessionLabel"))$("#seasonProfessionLabel").textContent=t("profession");
     if($("#seasonSectionTitle"))$("#seasonSectionTitle").textContent=t("season_state");
@@ -2146,6 +2549,7 @@ function render(){
     if($("#seasonStatus"))$("#seasonStatus").textContent=betaAccessMessage();
     safeRenderStep("MASK_QG35_COACH",hideEndgameCoach);
     $("#proPriorityPanel")?.classList.add("hidden");
+     safeRenderStep("PLAYER_UPGRADE_PLAN",()=>renderPlayerUpgradePlan({privateVisible:false}));
     if($("#allianceImmediate")){ $("#allianceImmediate").classList.add("hidden"); $("#allianceImmediate").innerHTML=""; }
     if($("#alliancePlanB")){ $("#alliancePlanB").classList.add("hidden"); $("#alliancePlanB").innerHTML=""; }
     if($("#warPlanText"))$("#warPlanText").textContent=t("war_plan_empty");
@@ -2157,23 +2561,21 @@ function render(){
 
   safeRenderStep("HOME_PLAYER",()=>renderHomePlayerMeta(p));
   safeRenderStep("HOME_ALLIANCE",()=>renderHomeAllianceMeta(p,a));
-  safeRenderStep("HOME_VS",()=>renderHomeVsMeta(v));
   safeRenderStep("PLAYER_SUMMARY",()=>renderPlayerCoreSummary(p,d));
   safeRenderStep("QG35_COACH_HOME",renderEndgameCoachHome);
   // HF8.6.22 keeps Account independent and isolates every remaining surface.
   safeRenderStep("ACCOUNT_FIELDS",renderAccountFields);
   safeRenderStep("PLAYER_ONBOARDING",renderPlayerOnboarding);
+   safeRenderStep("PLAYER_UPGRADE_PLAN",()=>renderPlayerUpgradePlan());
   safeRenderStep("SQUADS",renderSquads);
   safeRenderStep("PLAYER_PROGRESSION",renderPlayerProgression);
   safeRenderStep("EXCLUSIVE_WEAPONS",renderExclusiveWeapons);
   safeRenderStep("PLAYER_ACTIVITY",renderPlayerActivity);
   safeRenderStep("PLAYER_AVAILABILITY",renderPlayerAvailability);
   safeRenderStep("ALLIANCE_ACCESS",renderAllianceAccess);
-  safeRenderStep("VS_ACCESS",renderVsAccess);
   safeRenderStep("SEASON_ACCESS",renderSeasonAccess);
    safeRenderStep("ALLIANCE_SUMMARY",()=>renderAllianceCoreSummary(p,a));
    safeRenderStep("ALLIANCE_MEMBERS",renderMembers);safeRenderStep("ALLIANCE_AVAILABILITY",renderAllianceAvailability);safeRenderStep("ALLIANCE_EVENT_WORKSPACE",renderAllianceEventWorkspace);safeRenderStep("DESERT_STORM",renderDesertStormPlanner);safeRenderStep("CANYON",renderCanyonPlanner);
-  safeRenderStep("VS_LIVE",renderVsLive);safeRenderStep("VS_TIMELINE",renderVsTimeline);
 
   safeRenderStep("SEASON_SUMMARY",()=>renderSeasonCoreSummary(s));
   safeRenderStep("ADVICE",renderAdvice);safeRenderStep("PROVIDER",renderProvider);queueCriticalUiRepaint();
@@ -2227,7 +2629,7 @@ function renderSquads(){
     const pending=sq.composition_conflict?.scan_pending;
     if(Array.isArray(pending)&&pending.length){
       const notice=document.createElement("p");notice.className="notice warn";
-      notice.textContent=`${lang.startsWith("fr")?"À confirmer":"To confirm"} : ${uniqueSquadPending(pending).map(item=>squadPendingDescription(item,lang)).join(" ; ")}`;
+      notice.textContent=`${publicUiCopy(lang,"public.toConfirm")} : ${uniqueSquadPending(pending).map(item=>squadPendingDescription(item,lang)).join(" ; ")}`;
       shell.querySelector(".squadBody")?.prepend(notice);
     }
     const swapBtn=shell.querySelector(".squadSwapBtn");
@@ -2279,9 +2681,9 @@ function renderExclusiveWeapons(){
   }).join("");
 }
 
-function aiUiText(){const k=String(lang||"en").toLowerCase();if(k.startsWith("fr"))return {impact:"Impact",roi:"Efficacité ressources",sources:"Sources IA",meta:"Méta",why:"Pourquoi",details:"Voir les détails",evaluated:"options comparées",avoid:"À ne pas améliorer / acheter maintenant",heroes:"héros détectés",freshness:"Fraîcheur"};if(k.startsWith("es"))return {impact:"Impacto",roi:"Eficiencia de recursos",sources:"Fuentes IA",meta:"Meta",why:"Por qué",details:"Ver detalles",evaluated:"opciones comparadas",avoid:"No mejorar / comprar ahora",heroes:"héroes detectados"};if(k.startsWith("de"))return {impact:"Wirkung",roi:"Ressourceneffizienz",sources:"KI-Quellen",meta:"Meta",why:"Warum",details:"Details anzeigen",evaluated:"Optionen verglichen",avoid:"Jetzt nicht verbessern / kaufen",heroes:"erkannte Helden"};if(k.startsWith("ja"))return {impact:"効果",roi:"資源効率",sources:"AIソース",meta:"メタ",why:"理由",details:"詳細を見る",evaluated:"件を比較",avoid:"今は強化・購入しない",heroes:"検出英雄"};if(k.startsWith("zh"))return {impact:"影响",roi:"资源效率",sources:"AI来源",meta:"Meta",why:"原因",details:"查看详情",evaluated:"个方案已比较",avoid:"暂时不要升级/购买",heroes:"已识别英雄"};if(k.startsWith("ar"))return {impact:"الأثر",roi:"كفاءة الموارد",sources:"مصادر الذكاء",meta:"الميتا",why:"السبب",details:"عرض التفاصيل",evaluated:"خياراً تمت مقارنتها",avoid:"لا تطور / تشترِ الآن",heroes:"أبطال تم اكتشافهم"};return {impact:"Impact",roi:"Resource efficiency",sources:"AI sources",meta:"Meta",why:"Why",details:"View details",evaluated:"options compared",avoid:"Do not upgrade / buy now",heroes:"heroes detected",freshness:"Freshness"}}
+function aiUiText(){return publicUiGroup(lang,"ai")}
 function proHeroAttr(x){return canonicalStoredHeroName(x?.hero||x?.presentation?.hero||"")}
-function proHeroVisual(hero,top=false){const hit=heroPresentation(hero);if(!hit)return "";return `<span class="priorityHeroSlot"><img class="wbHeroAvatar${top?" wbTopHero":""}" src="${esc(hit.src)}" alt="${esc(hit.name)} — WarBoost demo visual" loading="lazy"></span>`}
+function proHeroVisual(hero,top=false){const hit=heroPresentation(hero);if(!hit)return "";return `<span class="priorityHeroSlot"><img class="wbHeroAvatar${top?" wbTopHero":""}" src="${esc(hit.src)}" alt="${esc(hit.name)} — WarBoost" loading="lazy"></span>`}
 function proProgressLabel(x){return String(x?.progress_label||x?.presentation?.progress_label||((x?.current_label&&x?.next_target)?`${x.current_label} → ${x.next_target}`:"")||"").trim()}
 function adaptiveCertaintyLabel(v){return t(v==="certain"?"certainty_certain":v==="probable"?"certainty_probable":"certainty_speculative")}
 function adaptiveConditionLabel(v){return t(v==="now"?"condition_now":v==="hold_vs"?"condition_hold_vs":v==="payback"?"condition_payback":v==="refresh"?"condition_refresh":"condition_neutral")}
@@ -2378,21 +2780,230 @@ function renderTechnologyAdvicePanel(advice){
   const panel=$("#proTechnologyAdvice");if(!panel)return;
   if(!advice){panel.classList.add("hidden");panel.replaceChildren();return}
   const objective=String(advice.context?.objective||"auto"),objectiveLabel=adaptiveObjectiveLabel(objective);
-  const branchCard=(branch,rank)=>`<article class="techAdviceCard"><div class="techAdviceHead"><b>${esc(branch.name)}</b><span>${rank?`${esc(t("technology_advice_priority"))} ${rank} · ${esc(branch.percent)}%`:`${esc(branch.percent)}%`}</span></div><p>${esc(t(branch.reason_key||"technology_advice_reason_general",{goal:objectiveLabel}))}</p></article>`;
+  const branchCard=(branch,rank)=>`<article class="techAdviceCard"><div class="techAdviceHead"><b>${esc(technologyBranchDisplayName(branch.key,branch.name,lang))}</b><span>${rank?`${esc(t("technology_advice_priority"))} ${rank} · ${esc(branch.percent)}%`:`${esc(branch.percent)}%`}</span></div><p>${esc(localizeTechnologyAdviceText(t(branch.reason_key||"technology_advice_reason_general",{goal:objectiveLabel}),lang))}</p></article>`;
   const primary=advice.main?branchCard(advice.main,1):"";
   const next=(advice.next||[]).map((branch,index)=>branchCard(branch,index+2)).join("");
-  const locked=(advice.locked||[]).length?`<div class="techAdviceLocked"><h4>${esc(t("technology_advice_locked"))}</h4><ul>${advice.locked.map(branch=>`<li><b>${esc(branch.name)}</b> — ${esc(branch.prerequisite?t("technology_advice_locked_requirement",{requirement:branch.prerequisite}):t("technology_advice_locked_unknown"))}</li>`).join("")}</ul></div>`:"";
+  const locked=(advice.locked||[]).length?`<div class="techAdviceLocked"><h4>${esc(t("technology_advice_locked"))}</h4><ul>${advice.locked.map(branch=>`<li><b>${esc(technologyBranchDisplayName(branch.key,branch.name,lang))}</b> — ${esc(localizeTechnologyAdviceText(branch.prerequisite?t("technology_advice_locked_requirement",{requirement:branch.prerequisite}):t("technology_advice_locked_unknown"),lang))}</li>`).join("")}</ul></div>`:"";
   const notice=advice.status==="separate_path"?t(advice.path_key||"technology_advice_t11_route"):
     advice.status==="no_data"?t("technology_advice_no_data"):advice.status==="no_action"?t("technology_advice_no_action"):"";
   const preserve=advice.preserve_key?`<p class="techAdviceNotice">${esc(t(advice.preserve_key))}</p>`:"";
   const typeUnknown=["pvp","pve","power","vs","season"].includes(objective)&&!advice.context?.main_type
     ?`<p class="techAdviceNotice">${esc(t("technology_advice_main_type_unknown"))}</p>`:"";
   const sources=(advice.sources||[]).map(source=>`<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a>`).join(" · ");
-  panel.innerHTML=`<div class="techAdviceTitle"><h3>${esc(t("technology_advice_title"))}</h3><span class="pill">${esc(objectiveLabel)}</span></div><p class="techAdviceIntro">${esc(t("technology_advice_intro"))}</p>${notice?`<p class="techAdviceNotice">${esc(notice)}</p>`:""}${primary?`<h4>${esc(t("technology_advice_priority"))}</h4>${primary}`:""}${next?`<h4>${esc(t("technology_advice_next"))}</h4><div class="techAdviceGrid">${next}</div>`:""}${preserve}${typeUnknown}${locked}<p class="techAdviceDisclaimer">${esc(t("technology_advice_rank_note"))}</p><div class="techAdviceSources"><b>${esc(t("technology_advice_source"))}</b><br>${sources}</div>`;
+  const s7=advice.season7_guidance;
+  const s7Tech=s7?.status==="active_confirmed"
+    ?(["fr","en"].includes(s7.copy_locale)?s7.domains?.find(row=>row.id==="combat_plans")?.guidance:t("technology_advice_rank_note"))
+    :s7?.refresh_required?t("season_unknown_note"):"";
+  const s7Notice=s7Tech?`<p class="techAdviceNotice">${esc(s7Tech)}</p>`:"";
+  const tactical=advice.tactical_weapon_guidance;
+  const tacticalWeapon=tactical?`<section class="techAdviceNotice tacticalWeaponGuidance">
+    <b>${esc(t("tactical_weapon_guidance_title"))}</b>
+    <p>${esc(t(tactical.stage_key,{total:tactical.total??"",gap:tactical.gap_to_180??"",level:tactical.tech_center_level??""}))}</p>
+    <p>${esc(t(tactical.total===null?"tactical_weapon_guidance_total_unknown":"tactical_weapon_guidance_total",{total:tactical.total??"",count:tactical.confirmed_specialization_count}))}</p>
+    <p>${esc(t(tactical.tech_center_level_known?"tactical_weapon_guidance_center_known":"tactical_weapon_guidance_center_unknown",{level:tactical.tech_center_level??""}))}</p>
+    <p>${esc(t("tactical_weapon_guidance_caution"))}</p>
+    <details><summary>${esc(t("tactical_weapon_guidance_sources",{date:tactical.checked_on}))}</summary>
+      <div class="techAdviceSources">${(tactical.sources||[]).map(source=>`<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a>${source.kind==="community_anecdote"?` <small>${esc(t("tactical_weapon_guidance_anecdote"))}</small>`:""}`).join("<br>")}</div>
+    </details>
+  </section>`:"";
+  panel.innerHTML=`<div class="techAdviceTitle"><h3>${esc(t("technology_advice_title"))}</h3><span class="pill">${esc(objectiveLabel)}</span></div><p class="techAdviceIntro">${esc(t("technology_advice_intro"))}</p>${notice?`<p class="techAdviceNotice">${esc(notice)}</p>`:""}${primary?`<h4>${esc(t("technology_advice_priority"))}</h4>${primary}`:""}${next?`<h4>${esc(t("technology_advice_next"))}</h4><div class="techAdviceGrid">${next}</div>`:""}${preserve}${typeUnknown}${locked}${s7Notice}${tacticalWeapon}<p class="techAdviceDisclaimer">${esc(t("technology_advice_rank_note"))}</p><div class="techAdviceSources"><b>${esc(t("technology_advice_source"))}</b><br>${sources}</div>`;
   panel.classList.remove("hidden");
 }
 
+function renderSeason7Guidance(guidance){
+  if(!guidance||guidance.status==="not_s7")return "";
+  const fr=String(lang||"").toLowerCase().startsWith("fr");
+  const localizedKnowledge=knowledgeCopy(lang);
+  const title=guidance.season_number===7
+    ?`${t("season")} 7 · ${localizedKnowledge.sources}`
+    :`${localizedKnowledge.data} · ${localizedKnowledge.sources}`;
+  const confirmed=localizedKnowledge.official;
+  const estimated=localizedKnowledge.hypothesis;
+  const unknown=localizedKnowledge.missing;
+  const statusText=domain=>domain.reference_status==="confirmed_official_reference"?confirmed:
+    domain.reference_status==="community_estimate"?estimated:unknown;
+  const domains=(guidance.domains||[]).map(domain=>{
+    const playerStatus=domain.status==="account_value_recorded"
+      ?(fr?"INCONNU · valeur enregistrée, non vérifiée en jeu":String(lang||"").toLowerCase().startsWith("en")?"UNKNOWN · saved value, not verified in game":unknown)
+      :domain.status==="leader_context_confirmed"
+        ?(fr?"R4/R5 confirmé · calendrier à vérifier":String(lang||"").toLowerCase().startsWith("en")?"R4/R5 context · verify the schedule":unknown)
+        :domain.status==="fresh_observed_shop"
+          ?(fr?"Offre observée · valider le besoin":String(lang||"").toLowerCase().startsWith("en")?"Offer observed · confirm account need":unknown)
+          :unknown;
+    const domainLabel=t(`season7_domain_${domain.id}`);
+    const sourceRows=(domain.source_ids||[]).map(id=>(guidance.sources||[]).find(source=>source.id===id)).filter(Boolean);
+    const links=sourceRows.map(source=>`<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a>`).join(" · ");
+    const guidanceText=adviceLanguage(guidance.copy_locale)===adviceLanguage(lang)
+      ?domain.guidance:localizedKnowledge.condition;
+    return `<li><strong>${esc(domainLabel)}</strong> · ${esc(statusText(domain))} · ${esc(playerStatus)}<p>${esc(guidanceText)}</p>${links?`<small>${links}</small>`:""}</li>`;
+  }).join("");
+  const sourceList=(guidance.sources||[]).filter(source=>source.kind==="official")
+    .map(source=>`<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a>`).join(" · ");
+  const english=String(lang||"").toLowerCase().startsWith("en");
+  const summaryText=adviceLanguage(guidance.copy_locale)===adviceLanguage(lang)
+    ?guidance.summary:localizedKnowledge.condition;
+  const policyText=fr?"Les références officielles décrivent les systèmes; les tables communautaires restent estimatives et les données du compte ne valent pas vérification en jeu.":
+    english?guidance.evidence_policy:localizedKnowledge.condition;
+  return `<details class="season7Knowledge"><summary>${esc(title)}</summary><p>${esc(summaryText||"")}</p>${domains?`<ul>${domains}</ul>`:""}${sourceList?`<p>${esc(localizedKnowledge.sources)}: ${sourceList}</p>`:""}<p class="muted">${esc(policyText)}</p></details>`;
+}
+
+function renderHqProgressionReference(reference){
+  const panel=$("#proHqProgressionReference");if(!panel)return;
+  if(!adviceLanguage(lang)){
+    panel.classList.remove("hidden");panel.innerHTML=`<p>${esc(adviceLanguageCopy(lang).unavailable)}</p>`;return;
+  }
+  if(!reference){panel.classList.add("hidden");panel.replaceChildren();return}
+  const copy=publicUiGroup(lang,"hq");
+  const fmt=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value))?new Intl.NumberFormat(localeFor(lang),{maximumFractionDigits:0}).format(Number(value)):"—";
+  const links=(Array.isArray(reference.reference_sources)?reference.reference_sources:[])
+    .filter(url=>typeof url==="string"&&/^https:\/\/[^/\s]+/i.test(url))
+    .map(url=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(new URL(url).hostname)}</a>`).join(" · ");
+  let body="";
+  if(!reference.hq_confirmed)body=`<p>${esc(copy.confirm)}</p>`;
+  else if(reference.status==="beyond_reference")body=`<p>${esc(copy.beyond)}</p>`;
+  else if(reference.status==="before_oil_era")body=`<p>${esc(copy.unknown)}</p>`;
+  else{
+    body=`<p>${esc(copy.cap)} : <b>${fmt(reference.current_hero_cap)}</b></p>`;
+    if(reference.next_hq!==null&&reference.next_hq!==undefined){
+      body+=`<p>${esc(copy.next)} ${esc(String(reference.next_hq))} · ${esc(copy.nextCap)} : <b>${fmt(reference.next_hero_cap)}</b></p>`;
+      const costs=reference.next_hq_costs;
+      if(costs)body+=`<p>${esc(copy.costs)} — ${esc(copy.food)} ${fmt(costs.food)} · ${esc(copy.iron)} ${fmt(costs.iron)} · ${esc(copy.coin)} ${fmt(costs.coin)} · ${esc(copy.oil)} ${fmt(costs.oil)}</p>`;
+      if(reference.next_hq_buildings?.length)body+=`<p><b>${esc(copy.buildings)} :</b> ${reference.next_hq_buildings.map(value=>esc(hqPrerequisiteLabel(value,lang))).join(" · ")}</p>`;
+      body+=`<p>${esc(copy.scope)} ${esc(copy.community)}</p>`;
+    }else if(reference.status==="at_reference_max")body+=`<p>${esc(copy.max)}</p>`;
+  }
+  const oil=reference.oil_era||{};
+  const oilText=oil.state==="percent"&&Number.isFinite(Number(oil.percent))
+    ?`${copy.research} : ${fmt(oil.percent)}%`
+    :oil.state==="locked"?`${copy.locked}${oil.prerequisite?` : ${oil.prerequisite}`:""}`
+    :copy.researchUnknown;
+  const season=reference.season7?.status==="announced_not_server_verified"
+    ?`<p>${esc(copy.s7)} : ${esc((reference.season7.heroes||[]).join(", "))}</p>`:"";
+  panel.innerHTML=`<strong>${esc(copy.title)}</strong>${body}<p>${esc(oilText)}</p>${season}${links?`<p>${esc(aiUiText().sources)} (${esc(reference.reference_reviewed_on||"")}): ${links}</p>`:""}`;
+  panel.classList.remove("hidden");
+}
+
+function upgradePlanConflictDetails(squad,id){
+  const conflict=squad?.composition_conflict&&typeof squad.composition_conflict==="object"?squad.composition_conflict:{};
+  const details=[];
+  for(const row of Array.isArray(conflict.heroes)?conflict.heroes:[]){
+    if(typeof row==="string"){details.push(row);continue}
+    const slot=Number(row?.slot),expected=String(row?.expected||row?.current||row?.confirmed||"").trim(),
+      observed=String(row?.observed||row?.suggested||row?.hero_name||row?.hero||"").trim();
+    if(expected||observed)details.push(`${slot>0?`${t("hero")} ${slot}: `:""}${expected&&observed&&expected!==observed?`${expected} ↔ ${observed}`:expected||observed}`);
+  }
+  for(const row of Array.isArray(conflict.scan_pending)?conflict.scan_pending:[]){
+    if(row?.field==="name")details.push(squadPendingDescription(row,lang));
+  }
+  const composition=Array.isArray(squad?.confirmed_composition)?squad.confirmed_composition:[];
+  const observedRows=Array.isArray(squad?.heroes)?squad.heroes:[];
+  for(let index=0;index<Math.min(5,composition.length,observedRows.length);index++){
+    const expected=String(composition[index]||"").trim(),observed=String(observedRows[index]?.name||observedRows[index]?.hero_name||"").trim();
+    if(expected&&observed&&expected.toLowerCase()!==observed.toLowerCase())
+      details.push(`${t("hero")} ${index+1}: ${expected} ↔ ${observed}`);
+  }
+  const duplicates=composition.map(value=>String(value||"").trim()).filter(Boolean)
+    .filter((value,index,list)=>list.findIndex(other=>other.toLowerCase()===value.toLowerCase())!==index);
+  if(duplicates.length)details.push(`${t("upgrade_plan_duplicate_heroes")}: ${[...new Set(duplicates)].join(", ")}`);
+  const confirmedAt=Date.parse(squad?.composition_confirmed_at||""),changedAt=Date.parse(squad?.composition_changed_at||"");
+  if(Number.isFinite(changedAt)&&(!Number.isFinite(confirmedAt)||changedAt>confirmedAt))
+    details.push(t("upgrade_plan_composition_changed"));
+  return [...new Set(details.filter(Boolean))].slice(0,4).join(" · ")||t("upgrade_plan_conflict_details_unknown",{squad:id});
+}
+function upgradePlanCardHtml(item,index,blocksPurchases,squadLabel=""){
+  // Compact card: title, verified level → next tier, one action, a short
+  // justification made of whole sentences, then optional details.
+  const hero=["exclusive","stars","gear","level","awakening"].includes(item.kind)&&String(item.domain).startsWith("hero:")?item.hero:"";
+  const showHero=hero&&!String(item.title||"").includes(hero);
+  const level=[item.current_label?t("upgrade_plan_verified",{current:item.current_label}):"",item.next_target?`${t("upgrade_plan_next")}${String(lang||"").startsWith("fr")?" : ":": "}${item.next_target}`:""].filter(Boolean).join(" · ");
+  const status=String(item.data_freshness_status||"");
+  const scanDate=item.source_updated_at?new Date(item.source_updated_at).toLocaleDateString(locale||lang):"";
+  const freshness=status==="unknown"||!item.source_updated_at&&item.blocks_paid?t("upgrade_plan_item_unknown",{squad:squadLabel})
+    :status==="stale"||item.blocks_paid?t("upgrade_plan_item_stale",{date:scanDate||"—",squad:squadLabel}):"";
+  const summary=item.why_summary||item.why||"",details=item.why_details||"";
+  return `<article class="upgradePlanCard"><div class="upgradePlanCardHead"><span class="priorityRank">${index+1}</span><b>${esc(item.title)}</b></div>${level?`<small class="upgradePlanLevel">${esc(level)}</small>`:""}<p><strong>${esc(item.action)}</strong></p>${summary?`<p class="upgradePlanWhy">${esc(summary)}</p>`:""}${freshness?`<small class="upgradePlanFreshness" role="note">${esc(freshness)}</small>`:""}${item.impact?`<small>${esc(item.impact)}</small>`:""}${showHero?`<small>${esc(t("upgrade_plan_hero",{hero}))}</small>`:""}${details?`<details class="upgradePlanDetails"><summary>${esc(t("upgrade_plan_details"))}</summary><p>${esc(details)}</p></details>`:""}</article>`;
+}
+function upgradePlanShoppingHtml(view){
+  const rows=view.improvements.map((item,index)=>{
+    // Reuse the acquisition engine for old v2 snapshots too. These are discovery
+    // references only: never render catalog prices, stock, paid packs or buy-now.
+    const guide=resourceAcquisitionForPriority(item,{priorities:[]},state);
+    const options=(guide?.options||[]).filter(option=>option.type==="internal");
+    const storeKeys={"Boutique · Campagne":"campaign","Boutique · Alliance":"alliance","Boutique · Honneur":"honor","Boutique · VIP":"vip"};
+    const stores=[...new Set(options.map(option=>storeKeys[option.store]).filter(Boolean))];
+    const resource=guide?.resourceFamily?t(`upgrade_plan_resource_${guide.resourceFamily}`):"";
+    const note=guide?.noteKey?t(guide.noteKey):"";
+    return `<article class="upgradePlanCard"><b>${esc(`${index+1}. ${item.hero||item.title}`)}</b>${resource?`<p><strong>${esc(resource)}</strong></p>`:""}${note?`<p>${esc(note)}</p>`:""}<p>${esc(stores.length?t("upgrade_plan_look_in",{stores:stores.map(store=>t(`upgrade_plan_store_${store}`)).join(", ")}):t("upgrade_plan_where_unknown"))}</p><small>${esc(t("upgrade_plan_purchase_purpose",{action:item.next_target||item.action}))}</small></article>`;
+  }).join("");
+  return `<section class="upgradePlanShopping" aria-label="${esc(t("upgrade_plan_buy_title"))}"><h4>${esc(t("upgrade_plan_buy_title"))}</h4><p>${esc(t("upgrade_plan_free_first"))}</p><b>${esc(t("upgrade_plan_game_currency"))}</b><div class="upgradePlanCards">${rows}</div><p class="upgradePlanCaveat">${esc(t(view.blocks_purchases?"upgrade_plan_discovery_blocked":"upgrade_plan_discovery_only"))}</p><p>${esc(t("upgrade_plan_honor_tradeoff"))}</p><p>${esc(t("upgrade_plan_paid_optional"))}</p></section>`;
+}
+function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
+  const languageCopy=adviceLanguageCopy(lang),supported=Boolean(adviceLanguage(lang));
+  playerUpgradeDisclosure.refresh({open:supported?t("upgrade_plan_open"):languageCopy.open,close:supported?t("upgrade_plan_close"):languageCopy.close});
+  const section=$("#playerUpgradePlan"),content=$("#playerUpgradePlanContent"),status=$("#playerUpgradePlanStatus"),
+    reminderBox=$("#playerUpgradeReminder"),select=$("#playerUpgradeSquadSelect");
+  if(!section||!content)return;
+  const id=Number(state?.diagnostic_squad_id)||1;
+  if(select&&document.activeElement!==select&&select.value!==String(id))select.value=String(id);
+  const owner=String(cloudSession?.user?.id||"");
+  if(!privateVisible||!proFeatureAllowed()||!owner||owner!==String(state?.player_id||"")){
+    section.classList.add("hidden");content.replaceChildren();
+    reminderBox?.classList.add("hidden");
+    if(status)status.textContent="—";
+    return;
+  }
+  section.classList.remove("hidden");
+  section.querySelector('[data-i18n="upgrade_plan_local_note"]')?.classList.toggle("hidden",!supported);
+  if(!supported){
+    $("#proPriorityPanel")?.classList.add("hidden");reminderBox?.classList.add("hidden");
+    if($("#playerUpgradePlanTitle"))$("#playerUpgradePlanTitle").textContent=languageCopy.title;
+    if(status)status.textContent="—";
+    content.innerHTML=`<div class="notice" role="status"><p>${esc(languageCopy.unavailable)}</p></div>`;
+    return;
+  }
+  const squad=Array.isArray(state?.squads)?state.squads.find(row=>Number(row?.id)===id)||state.squads[id-1]:null;
+  const plan=readPlayerUpgradePlan(localStorage,owner,id);
+  const signature=playerUpgradePlanContextSignature(state,id);
+  const view=plan?playerUpgradePlanViewState(plan,{ownerId:owner,squadId:id,state,signature,locale:lang}):null;
+  const composition=confirmedUpgradePlanComposition(state,id);
+  const conflict=hasCurrentUpgradePlanConflict(state,id);
+  const currentConflict=conflict?`<div class="notice warn upgradePlanConflict" role="alert"><b>${esc(t("upgrade_plan_conflict",{squad:`${t("squad")} ${id}`}))}</b><p>${esc(upgradePlanConflictDetails(squad,id))}</p><button type="button" class="secondaryBtn" data-upgrade-reminder-scan="${id}">${esc(t("upgrade_plan_scan_now"))}</button></div>`:"";
+  const reminder=upgradeReminderForSquad(localStorage,owner,id,state);
+  if(reminderBox){
+    reminderBox.classList.toggle("hidden",!reminder.visible);
+    reminderBox.innerHTML=reminder.visible
+      ?`<p>${esc(t("upgrade_plan_reminder",{squad:`${t("squad")} ${id}`,days:reminder.age_days,date:new Date(reminder.last_scan_at).toLocaleDateString(locale||lang)}))}</p><div class="buttonRow"><button type="button" class="secondaryBtn" data-upgrade-reminder-scan="${id}">${esc(t("upgrade_plan_scan_now"))}</button><button type="button" class="textAction" data-upgrade-reminder-snooze="${id}">${esc(t("upgrade_plan_later"))}</button></div>`
+      :"";
+  }
+  if(view?.visible){
+    if(view.language_mismatch){
+      if(status)status.textContent=t("upgrade_plan_saved_history");
+      content.innerHTML=`${currentConflict}<div class="notice warn" role="status"><p>${esc(languageCopy.mismatch)}</p><p>${esc(t("upgrade_plan_no_purchase"))}</p><button type="button" class="secondaryBtn" data-upgrade-plan-regenerate ${playerAdvicePendingSignature?"disabled":""}>${esc(languageCopy.refresh)}</button></div>`;
+      return;
+    }
+    if(status)status.textContent=t(view.historical?"upgrade_plan_saved_history":"upgrade_plan_saved_current");
+    const savedDate=new Date(view.saved_at).toLocaleString(locale||lang);
+    const cards=view.improvements.map((item,index)=>upgradePlanCardHtml(item,index,view.blocks_purchases,view.squad_name)).join("");
+    const branch=view.technology?.branch;
+    const squadTypeLabel=["aircraft","tank","missile"].includes(view.technology?.squad_type)?t(`unit_type_${view.technology.squad_type}`):"";
+    const technology=branch
+      ?`<div class="upgradePlanTechnology"><b>${esc(t("upgrade_plan_technology"))}</b><p>${esc(technologyBranchDisplayName(branch.key,branch.name,lang))}${branch.percent!==null?` · ${esc(String(branch.percent))}%`:branch.state==="max"?` · ${esc(t("upgrade_plan_tech_max"))}`:""}${branch.prerequisite?` · ${esc(branch.prerequisite)}`:""}</p>${squadTypeLabel?`<small>${esc(t("upgrade_plan_squad_type",{type:squadTypeLabel}))}</small>`:""}</div>`
+      :`<div class="upgradePlanTechnology"><b>${esc(t("upgrade_plan_technology"))}</b><p>${esc(t("upgrade_plan_technology_unknown"))}</p></div>`;
+    const historical=view.historical?`<p class="notice warn upgradePlanCaveat">${esc(view.composition_changed?t("upgrade_plan_composition_changed"):view.active_conflict?t("upgrade_plan_conflict",{squad:`${t("squad")} ${id}`}):view.stale_composition?t("upgrade_plan_composition_stale"):view.stale_improvement||view.stale_technology?t("upgrade_plan_data_stale"):t("upgrade_plan_recalculate"))} ${esc(t("upgrade_plan_no_purchase"))}</p>`:"";
+    content.innerHTML=`<p class="upgradePlanMeta">${esc(t("upgrade_plan_saved_at",{squad:view.squad_name,date:savedDate}))}</p>${currentConflict}${historical}<p>${esc(t("upgrade_plan_rank_reason"))}</p><div class="upgradePlanCards">${cards}</div>${upgradePlanShoppingHtml(view)}${technology}`;
+  }else{
+    if(status)status.textContent=conflict?t("upgrade_plan_needs_review"):composition?t("upgrade_plan_no_saved"):"—";
+    const detected=(Array.isArray(squad?.heroes)?squad.heroes:[]).filter(hero=>String(hero?.name||"").trim()).length;
+    content.innerHTML=`${currentConflict}${composition?`<p class="notice">${esc(t("upgrade_plan_no_saved"))}</p>`:conflict?"":`<div class="notice upgradePlanFirstScan"><b>${esc(t("upgrade_plan_first_scan",{squad:`${t("squad")} ${id}`}))}</b><p>${esc(t("upgrade_plan_detected",{count:Math.min(5,detected)}))}</p><button type="button" class="secondaryBtn" data-upgrade-reminder-scan="${id}">${esc(t("upgrade_plan_scan_now"))}</button></div>`}`;
+  }
+}
+
 function renderProPriority(analysis){
+  if(!adviceLanguage(lang)||analysis?.locale&&adviceLanguage(analysis.locale)!==adviceLanguage(lang)||
+    !adviceResponseLanguageMatches({locale:analysis?.locale,analysis},lang,state)){
+    $("#proPriorityPanel")?.classList.add("hidden");
+    renderPlayerUpgradePlan();return;
+  }
   const native=aiUsesNativeCopy(),ui=aiUiText(),panel=$("#proPriorityPanel"),summary=$("#proPrioritySummary"),contextBox=$("#proAdaptiveContext"),list=$("#proPriorityList"),compare=$("#proSquadCompare"),exCompare=$("#proExclusiveCompare"),metaSources=$("#proMetaSources"),confidence=$("#proConfidence"),note=$("#playerSyncInfo"),shopConfidence=$("#shopConfidence"),shopCatalogPill=$("#shopCatalogPill"),avoid=$("#proAvoidList");
   if(!panel||!analysis)return;
   if(currentPlayerAdviceAnalysis!==analysis)activeAcquisitionShopView=null;
@@ -2400,7 +3011,7 @@ function renderProPriority(analysis){
   if(analysis.knowledge_guidance){
   let knowledgePanel=$("#knowledgeAdvicePanel");
   if(!knowledgePanel){knowledgePanel=document.createElement("section");knowledgePanel.id="knowledgeAdvicePanel";(panel.querySelector("#proDiagnosticDisclosure .proDisclosureContent")||panel).append(knowledgePanel)}
-  knowledgePanel.innerHTML=renderKnowledgeGuidance(analysis.knowledge_guidance,{locale:lang,squadLabel:id=>`${t("squad")} ${id}`,allowSquad4:proFeatureAllowed()});
+  knowledgePanel.innerHTML=renderKnowledgeGuidance(analysis.knowledge_guidance,{locale:lang,squadLabel:id=>`${t("squad")} ${id}`,allowSquad4:proFeatureAllowed()})+renderSeason7Guidance(analysis.season7_guidance);
   knowledgePanel.querySelector("[data-diagnostic-squad]")?.addEventListener("change",event=>{
     const id=Number(event.target.value);if(!requirePro()||!Number.isInteger(id)||id<1||id>4){event.target.value=String(analysis.knowledge_guidance?.squad_id||1);return}
     const previous=state.diagnostic_squad_id;
@@ -2431,10 +3042,11 @@ function renderProPriority(analysis){
     diagnosticShop.classList.toggle("hidden",!diagnosticShop.innerHTML);
   }
   diagnosticDisclosures.restore(panel);
-  renderTechnologyAdvicePanel(analysis.global_diagnostic?null:analysis.technology_advice||buildTechnologyAdvice(state,{mainType:analysis.composition?.main_type||null}));
+  renderTechnologyAdvicePanel(analysis.global_diagnostic?null:analysis.technology_advice||buildTechnologyAdvice(state,{mainType:analysis.composition?.main_type||null,locale:lang}));
+  renderHqProgressionReference(analysis.hq_progression_reference);
   if(note)note.classList.add("hidden");panel.classList.remove("hidden");
   if(analysis.global_diagnostic){
-    if(summary)summary.textContent=lang.startsWith("fr")?"Tes priorités, à partir de tes données confirmées.":"Your priorities, based on your confirmed data.";
+    if(summary)summary.textContent=publicUiCopy(lang,"public.prioritiesIntro");
     if(list)list.innerHTML=renderGlobalDiagnostic(analysis.global_diagnostic,{locale:lang});
     for(const element of [contextBox,compare,exCompare,metaSources,confidence,avoid,$("#player7DayPlan"),$("#proShopList"),shopConfidence,shopCatalogPill])if(element){element.innerHTML="";element.classList.add("hidden")}
     for(const element of [$("#proExclusiveCompareDetails"),$("#proMetaSourcesDetails"),$("#proShopDetails")])if(element){element.open=false;element.classList.add("hidden");element.style.display="none"}
@@ -2781,7 +3393,7 @@ async function recalculateAllianceEventPlan(eventType){
   const actor=cloudSession?.user?.id,scope=state.alliance?.id;
   const button=$("#allianceEventDetail")?.querySelector("[data-alliance-event-plan]");
   eventResearchPending.add(eventType);
-  if(button){button.disabled=true;button.textContent=lang==="fr"?"Recalcul en cours…":"Recalculating…"}
+  if(button){button.disabled=true;button.textContent=publicUiCopy(lang,"public.recalculating")}
   const finishLoading=analysisIndicator.begin("event-research",{targets:button});
   let research={status:"unavailable",event_type:eventType,error:"research_request_failed"};
   try{
@@ -2795,7 +3407,7 @@ async function recalculateAllianceEventPlan(eventType){
   finally{
     finishLoading();
     eventResearchPending.delete(eventType);
-    if(button){button.disabled=false;button.textContent=lang==="fr"?"Recalculer le plan":"Recalculate plan"}
+    if(button){button.disabled=false;button.textContent=publicUiCopy(lang,"public.recalculate")}
   }
   // Never apply a delayed response to another account/alliance.
   if(actor!==cloudSession?.user?.id||scope!==state.alliance?.id||!hasDeclaredAllianceCommandRole())return;
@@ -2816,7 +3428,7 @@ function renderAllianceEventWorkspace(){
    const def=allianceEventDefinition(allianceEventActive),groups=groupsByType.get(def.type),openRoster=Boolean(def.openRoster);
    const strategy=allianceEventCurrentStrategy(def.type,groups);
    const denominator=openRoster?groups.totalMembers:def.limit;
-   detail.classList.remove("hidden");detail.setAttribute("aria-hidden","false");detail.innerHTML=`<div class="allianceEventDetailHead"><div><h3>${esc(def.label)}</h3><p>${esc(t("alliance_event_participants"))} ${strategy.participants.length}/${denominator}${openRoster?"":` · ${esc(t("alliance_event_substitutes"))} ${strategy.substitutes.length}/${def.subLimit}`}</p></div><button type="button" class="primaryAction" data-alliance-event-plan>${lang==="fr"?"Recalculer le plan":"Recalculate plan"}</button></div><div id="allianceEventPlan">${allianceEventPlanSummary(def.type,groups,strategy)}</div>`;
+   detail.classList.remove("hidden");detail.setAttribute("aria-hidden","false");detail.innerHTML=`<div class="allianceEventDetailHead"><div><h3>${esc(def.label)}</h3><p>${esc(t("alliance_event_participants"))} ${strategy.participants.length}/${denominator}${openRoster?"":` · ${esc(t("alliance_event_substitutes"))} ${strategy.substitutes.length}/${def.subLimit}`}</p></div><button type="button" class="primaryAction" data-alliance-event-plan>${esc(publicUiCopy(lang,"public.recalculate"))}</button></div><div id="allianceEventPlan">${allianceEventPlanSummary(def.type,groups,strategy)}</div>`;
 }
 function normalizeAndPersistPendingAccounts(members){
   const alliance=state.alliance||{},raw=Array.isArray(alliance.unlinked_accounts)?alliance.unlinked_accounts:[],normalized=normalizeUnlinkedAccounts(raw,members,{serverId:alliance.server_id||state.player?.server_id,allianceTag:alliance.tag,currentPlayerId:state.player_id,currentPlayerName:state.player?.name,currentPlayerAliases:pendingIdentityAliasesFor(state.player_id),identityLinkStatus:alliance.identity_link_status});
@@ -3128,14 +3740,19 @@ function ensureDesertStormState(){
   return a.desert_storm;
 }
 function desertStormFeatureAccess(){if(!canonicalRosterReady)return false;if(proState.beta!==false)return requireBetaAccess()&&requireBetaConsent();return requirePro()}
-function dsLabel(key){return t(`ds_${key}`)}
+function dsLabel(key,params){return t(`ds_${key}`,params)}
 function dsMissionLabel(code,options={}){return desertStormMissionLabel(code,{...options,translate:dsLabel})}
+function dsFollowupLabel(followup,options={}){return desertStormFollowupLabel(followup,{...options,translate:dsLabel})}
+function dsUncoveredText(plan){
+  const codes=[...new Set(Object.values(plan?.uncovered_objectives||{}).flat().filter(code=>typeof code==="string"))];
+  return codes.length?t("ds_uncovered",{targets:codes.map(code=>dsMissionLabel(code)).join(", ")}):"";
+}
 function desertStormWarningText(w){if(!w)return "";const k=`ds_warning_${w.code}`;return t(k,{count:w.count??0})}
 function desertStormCopyText(plan){
   if(!plan)return "";const head=[t("ds_copy_title"),`${t("ds_team")} ${plan.team}${plan.battle_time?` · ${plan.battle_time}`:""}`];
-   const groups=(plan.groups||[]).map((g,groupIndex)=>{const names=(g.members||[]).map(x=>x.name).filter(Boolean).join(" / "),missionContext={groupIndex};return `G${g.id} ${names}\n${t("ds_opening")}: ${dsMissionLabel(g.mission?.opening,missionContext)} → ${t("ds_center")}: ${dsMissionLabel(g.mission?.center,missionContext)} → ${t("ds_late")}: ${dsMissionLabel(g.mission?.late,missionContext)}`});
+   const groups=(plan.groups||[]).map((g,groupIndex)=>{const names=(g.members||[]).map(x=>x.name).filter(Boolean).join(" / "),missionContext={groupIndex};const line=phase=>{const followup=dsFollowupLabel(g.mission?.followups?.[phase],missionContext);return `${t(`ds_${phase}`)}: ${dsMissionLabel(g.mission?.[phase],missionContext)}${followup?` — ${followup}`:""}`};return `G${g.id} ${names}\n${["opening","center","late"].map(line).join("\n")}`});
   const subs=(plan.substitutes||[]).map(x=>x.name).filter(Boolean);const rules=[t("ds_order_objectives"),t("ds_order_center"),t("ds_order_help")];
-  return [...head,...groups,subs.length?`${t("ds_substitutes")}: ${subs.join(" / ")}`:null,...rules].filter(Boolean).join("\n");
+  return [...head,...groups,dsUncoveredText(plan)||null,subs.length?`${t("ds_substitutes")}: ${subs.join(" / ")}`:null,...rules].filter(Boolean).join("\n");
 }
 function desertStormCurrentSelectionSignature(ds=ensureDesertStormState(),selection=null){
   const selected=selection||desertStormPlanSelection(activeAllianceRosterMembers());
@@ -3219,7 +3836,9 @@ function renderDesertStormPlan(planOverride=null,{scrollIntoView=Boolean(planOve
   if(!plan&&!planOverride&&cached?.signature===signature&&cached.plan){
     plan=cached.plan;ds.plan=plan;ds.updated_at=new Date().toISOString();state.alliance.updated_at=ds.updated_at;saveState({renderUi:false});
   }
-  const rendered=renderDesertStormPlanInto(box,copyBtn,plan,{translate:t,escapeHtml:esc,missionLabel:dsMissionLabel,warningText:desertStormWarningText,copyText:desertStormCopyText,rulesetDate:DESERT_STORM_RULESET.observed_at,scrollIntoView});
+  // Older saved plans used compound objectives; show them with one primary per phase.
+  if(plan)plan=upgradeDesertStormPlanMissions(plan);
+  const rendered=renderDesertStormPlanInto(box,copyBtn,plan,{translate:t,escapeHtml:esc,missionLabel:dsMissionLabel,followupLabel:dsFollowupLabel,uncoveredText:dsUncoveredText,warningText:desertStormWarningText,copyText:desertStormCopyText,rulesetDate:DESERT_STORM_RULESET.observed_at,scrollIntoView});
   if(rendered.ok){
     const starters=new Set((plan.starters||[]).flatMap(desertStormMemberKeys)),subs=new Set((plan.substitutes||[]).flatMap(desertStormMemberKeys));
     const members=activeAllianceRosterMembers().filter(m=>desertStormMemberKeys(m).some(k=>starters.has(k)||subs.has(k)));
@@ -3318,14 +3937,14 @@ function clearCanyonSelection(){
     canyonSelectionMessage("Aucune sélection à effacer");
     return false;
   }
-  const prompt=lang.startsWith("fr")?"Effacer la sélection Tempête du Canyon ?":"Clear the current Canyon Storm selection?";
+  const prompt=publicUiCopy(lang,"public.clearCanyon");
   if(!window.confirm(prompt))return false;
   const now=new Date().toISOString(),members=currentActiveRosterMembers(state.alliance.members,state.alliance.roster_review,state.alliance.former_members);
   state.alliance.canyon=clearCanyonPreparationSelection(canyon,members,now);
   state.alliance.updated_at=now;
   saveState();
   renderCanyonPlanner();
-  canyonSelectionMessage(lang.startsWith("fr")?"Sélection Tempête du Canyon effacée.":"Canyon Storm selection cleared.");
+  canyonSelectionMessage(publicUiCopy(lang,"public.canyonCleared"));
   return true;
 }
 function canyonFactionLabel(value){return ({instigators:"Instaurateurs",scouts:"Éclaireurs",unknown:"Inconnue"})[value]||"Inconnue"}
@@ -3429,7 +4048,7 @@ function renderAllianceStructured(j){
   if(planB){planB.classList.toggle("hidden",!fallback.length);planB.innerHTML=fallback.length?`<b>🛡️ ${esc(t("plan_b"))}</b>${fallback.map(x=>{const icon=x.kind==="refresh"?"🟠":x.kind==="defensive"?"🛡️":"✅",label=x.kind==="refresh"?t("refresh"):x.kind==="defensive"?t("alliance_group_defense"):t("ready");return `<div class="warPlanAction"><strong>${icon} ${esc(label)} · ${esc(String(x.count??0))}</strong></div>`}).join("")}`:""}
 }
 function renderEventAdviceText(scope,j){
-  const box=$(scope==="vs"?"#vsPlanText":"#seasonAdviceText");if(!box)return;
+  const box=$("#seasonAdviceText");if(!box||scope!=="season")return;
   box.innerHTML=`<div style="white-space:pre-wrap">${esc(structuredAdviceText(scope,j))}</div>${renderEventStrategy(j?.event_strategy,{locale:lang,escapeHtml:esc})}`;
 }
 function structuredAdviceText(scope,j){
@@ -3532,6 +4151,7 @@ function renderAdvice(){
  function renderAccountFields(){const p=state.player,ctx=state.player_context||{},reveal=betaPrivateDataVisible(),canonical=canonicalSelfRosterMember(),displayName=canonical?.name||p.name||"";if(!$("#fName"))return;const ids=["fName","fServer","fHq","fAlliance","fRole","fObjective","fAccountAge","fServerProfile"];if(!reveal){$("#fName").value="";$("#fServer").value="";$("#fHq").value="";$("#fAlliance").value="";$("#fRole").value="";if($("#fObjective"))$("#fObjective").value="auto";if($("#fAccountAge"))$("#fAccountAge").value="";if($("#fServerProfile"))$("#fServerProfile").value="auto"}else{$("#fName").value=displayName;$("#fServer").value=p.server_id||"";$("#fHq").value=p.hq_level||"";$("#fAlliance").value=state.alliance.tag||"";$("#fRole").value=p.role||"R1";if($("#fObjective"))$("#fObjective").value=ctx.objective||"auto";if($("#fAccountAge"))$("#fAccountAge").value=ctx.account_age_days??"";if($("#fServerProfile"))$("#fServerProfile").value=ctx.server_profile||"auto"}ids.forEach(id=>{const el=$("#"+id);if(el)el.disabled=!reveal});if($("#fName"))$("#fName").readOnly=Boolean(reveal&&canonical);if($("#saveProfileBtn"))$("#saveProfileBtn").disabled=!reveal;renderVoiceSettings()}
 function renderProvider(){
   const sync=state?.sync||{},sources=sync.sources||{},pill=$("#providerPill"),box=$("#providerStatus"),access=runtimeAccessState(),reveal=access.privateVisible;
+  renderSyncButtonFeedback();
   if(pill){pill.textContent=t("safe_external_disabled");pill.className="pill"}
   const publicState=$("#publicSourceState"),scanState=$("#scanSourceState"),allianceState=$("#allianceCloudState");
   if(publicState)publicState.textContent=t("safe_external_disabled");
@@ -3547,22 +4167,22 @@ function renderProvider(){
   box.textContent=squadConflict?t("hero_confirm_needed"):(sync.pending_cloud_save?t("offline_keep"):(sync.status==="ok"||sync.last_sync?t("safe_sync_done"):t("safe_sync_note")));
 }
 function openDrawer(name){
+  const d=$("#"+name+"Drawer");if(!d)return;
   // Re-render immediately before a user opens any data drawer. Because render() now has complete
   // per-surface boundaries, a failure in one module cannot stop this drawer from refreshing.
-  if(["account","player","alliance","vs","season","qg35Coach"].includes(String(name||"")))safeRenderStep(`DRAWER_REFRESH_${String(name||"").toUpperCase()}`,render);
+  if(["account","player","alliance","season","qg35Coach"].includes(String(name||"")))safeRenderStep(`DRAWER_REFRESH_${String(name||"").toUpperCase()}`,render);
   closeDrawers({preserveReturn:true});
-  $("#backdrop").classList.add("open");const d=$("#"+name+"Drawer");if(d){d.classList.add("open");d.setAttribute("aria-hidden","false")}
+  $("#backdrop").classList.add("open");d.classList.add("open");d.setAttribute("aria-hidden","false");
   analysisIndicator.refresh();
   returnViewController?.remember(name);
   if(name==="account"){safeRenderStep("ACCOUNT_OPEN_FIELDS",renderAccountFields);safeRenderStep("ACCOUNT_OPEN_AUTH",renderAuth);safeRenderStep("ACCOUNT_OPEN_BETA",renderBeta);safeRenderStep("ACCOUNT_OPEN_PRO",renderPro)}
   if(betaPrivateDataVisible()&&name==="player")safeRenderStep("PLAYER_OPEN_CORE",()=>renderPlayerCoreSummary(state.player,state.drone||{}));
   if(betaPrivateDataVisible()&&name==="alliance"){safeRenderStep("ALLIANCE_OPEN_CORE",()=>renderAllianceCoreSummary(state.player,state.alliance));safeRenderStep("ALLIANCE_OPEN_MEMBERS",renderMembers);safeRenderStep("ALLIANCE_OPEN_ACCESS",renderAllianceAccess);safeRenderStep("ALLIANCE_OPEN_DESERT_STORM",renderDesertStormPlanner);safeRenderStep("ALLIANCE_OPEN_CANYON",renderCanyonPlanner);bindAllianceAccordions();resetAllianceAccordions()}
-  if(betaPrivateDataVisible()&&name==="vs")safeRenderStep("VS_OPEN_CORE",renderVsLive);
   if(betaPrivateDataVisible()&&name==="season"){safeRenderStep("SEASON_OPEN_ACCESS",renderSeasonAccess);safeRenderStep("SEASON_OPEN_CORE",()=>renderSeasonCoreSummary(state.season));}
   if(betaPrivateDataVisible()&&name==="qg35Coach")safeRenderStep("QG35_COACH_OPEN",renderEndgameCoachDrawer);
   if(name==="player"||name==="alliance")setTimeout(()=>speakGreeting(name),80)
 }
-function closeDrawers({preserveReturn=false}={}){unmountAuthControls();closeAlliancePlayerProfile();closeAllianceEventDetail();$("#backdrop").classList.remove("open");$$('.drawer').forEach(d=>{d.classList.remove("open");d.setAttribute("aria-hidden","true")});analysisIndicator.refresh();if(!preserveReturn)returnViewController?.remember(null)}
+function closeDrawers({preserveReturn=false}={}){ownerStatisticsMenu?.closePanel();unmountAuthControls();closeAlliancePlayerProfile();closeAllianceEventDetail();$("#backdrop").classList.remove("open");$$('.drawer').forEach(d=>{d.classList.remove("open");d.setAttribute("aria-hidden","true")});analysisIndicator.refresh();idleHome?.acknowledgeClosed();if(!preserveReturn)returnViewController?.remember(null)}
 
 $$('[data-open]').forEach(b=>b.addEventListener("click",()=>{if(!requireBetaAccess()||!requireBetaConsent())return;openDrawer(b.dataset.open)}));$("#homeProBtn")?.addEventListener("click",()=>{openDrawer("account");setTimeout(()=>$("#proSection")?.scrollIntoView({behavior:"smooth",block:"start"}),140)});$$('[data-close]').forEach(b=>b.addEventListener("click",closeDrawers));$("#backdrop").addEventListener("click",closeDrawers);$("#accountBtn").addEventListener("click",()=>openDrawer("account"));$("#adviceAction").addEventListener("click",()=>{if(state.player.name&&(!requireBetaAccess()||!requireBetaConsent()))return;if(playerNeedsOnboarding()&&betaPrivateDataVisible()){const next=playerOnboardingStatus().next_type||"profile";return openQuickScan(next)}openDrawer(state.player.name?"player":"account")});$("#languageSelect").addEventListener("change",e=>{languageChoice=e.target.value;safeLocalSet(LANG_KEY,languageChoice);applyLanguage()});
 $("#qg35CoachCard")?.addEventListener("click",event=>{const card=event.currentTarget;if(card?.disabled||!betaPrivateDataVisible())return;if(!requireBetaAccess()||!requireBetaConsent())return;openDrawer("qg35Coach")});
@@ -3588,25 +4208,83 @@ $("#saveProfileBtn").addEventListener("click",async()=>{
   try{const saved=await pushServerState({userRequested:true});if(!saved?.ok){show(t("profile_saved_pending"),true);return}const joined=await joinPendingAlliance();if(joined)await pushServerState();show(t("profile_saved_cloud"),false);setTimeout(closeDrawers,650)}catch{show(t("profile_saved_pending"),true)}finally{if(btn){btn.disabled=false;btn.textContent=t("save")}}
 });
 
+function syncButtonFeedbackMessage(kind){
+  if(kind==="success")return t("account_sync_verified");
+  if(kind==="syncing")return t("syncing");
+  if(kind==="pending")return `${t("account_sync_pending")} ${t("account_sync_unconfirmed")}`;
+  if(kind==="roster_pending"){
+    const copy=rosterSyncCopy(lang);
+    return [copy.pending,copy.refresh].filter(Boolean).join(" ");
+  }
+  if(kind==="conflict")return t("account_sync_conflict");
+  if(kind==="auth")return t("beta_signin_required");
+  if(kind==="consent")return t("beta_consent_required");
+  if(kind==="forbidden")return t("account_sync_forbidden");
+  if(kind==="account_mismatch")return publicUiCopy(lang,"public.accountMismatch");
+  if(kind==="network")return t("account_sync_network");
+  if(kind==="timeout")return t("account_sync_timeout");
+  if(kind==="server")return t("account_sync_server");
+  return t("account_sync_unconfirmed");
+}
+function renderSyncButtonFeedback(){
+  const currentOwner=String(cloudSession?.user?.id||"");
+  let feedback=syncButtonFeedbackState;
+  if(feedback?.ownerId&&feedback.ownerId!==currentOwner)feedback={kind:"account_mismatch",ownerId:currentOwner};
+  const message=feedback?syncButtonFeedbackMessage(feedback.kind):"";
+  for(const id of ["syncPlayerFeedback","syncAllFeedback"]){
+    const box=$("#"+id);if(!box)continue;
+    box.className=`notice syncButtonFeedback${feedback&&feedback.kind!=="success"&&feedback.kind!=="syncing"?" warn":""}${feedback?"":" hidden"}`;
+    box.textContent=message;
+  }
+}
+function setSyncButtonFeedback(kind){
+  syncButtonFeedbackState={kind,ownerId:String(cloudSession?.user?.id||"")};
+  renderSyncButtonFeedback();
+}
+function syncButtonFailureKind({status=null,code="",error=null}={}){
+  const value=String(code||error?.code||error?.message||"").toLowerCase();
+  if(["profile_owner_mismatch","account_owner_mismatch","account_changed","profile_owner"].some(part=>value.includes(part)))return "account_mismatch";
+  if(status===409||["profile_write_conflict","squad_freshness_ambiguous","alliance_write_conflict","roster_context_changed"].some(part=>value.includes(part)))return "conflict";
+  if(status===401||["auth_required","auth_invalid","auth_expired","roster_cloud_required"].some(part=>value.includes(part)))return "auth";
+  if(status===428||value.includes("consent"))return "consent";
+  if(status===403||["beta_invite_required","roster_beta_required","access_denied"].some(part=>value.includes(part)))return "forbidden";
+  if(error?.name==="TimeoutError"||error?.name==="AbortError"||value.includes("timeout"))return "timeout";
+  if(error?.name==="TypeError"||navigator.onLine===false||value.includes("network"))return "network";
+  if(Number(status)>=500)return "server";
+  return "unconfirmed";
+}
+function syncReplyConfirmsCloudWrite(response,body,owner,baseRevision){
+  const updatedAt=Date.parse(body?.updated_at),baseAt=Date.parse(baseRevision||"");
+  return Boolean(response?.ok===true&&body?.ok===true&&owner&&
+    String(body?.state?.player_id||"")===String(owner)&&Number.isFinite(updatedAt)&&
+    (!Number.isFinite(baseAt)||updatedAt>baseAt));
+}
 async function syncAll(){
-  if(!requireBetaAccess()||!requireBetaConsent())return;
-  if(rosterImportInFlight)return;
+  if(!cloudSession?.access_token||!cloudSession?.user?.id){
+    setSyncButtonFeedback("auth");requireBetaAccess();return;
+  }
+  if(!requireBetaAccess()){setSyncButtonFeedback("forbidden");return}
+  if(!requireBetaConsent()){setSyncButtonFeedback("consent");return}
+  if(rosterImportInFlight){setSyncButtonFeedback("roster_pending");return}
   const rosterPending=state.alliance?.roster_sync_status==="pending";
   const requestOwner=String(cloudSession?.user?.id||"");
   const btns=[$("#syncAllBtn"),$("#syncPlayerBtn")].filter(Boolean);
   btns.forEach(b=>{b.disabled=true;b.textContent=t("syncing")});
+  setSyncButtonFeedback("syncing");
   const finishLoading=analysisIndicator.begin("sync",{targets:btns});
   try{
     if(!rosterPending&&!hasMeaningfulCore(state)&&cloudSession?.access_token){
       const recovered=await reconcileAuthenticatedRuntime("manual-sync",{force:true});
       if(!recovered?.ok||!hasMeaningfulCore(state)){
+        setSyncButtonFeedback("pending");
         const note=$("#playerSyncInfo");
         if(note){note.className="notice warn";note.classList.remove("hidden");note.textContent=t("offline_keep")}
         scheduleCloudPullRetry();return;
       }
     }
     const userId=requestOwner,syncRevision=localStateRevision;
-    if(!userId||String(state.player_id||"")!==userId)return;
+    if(!userId){setSyncButtonFeedback("auth");return}
+    if(String(state.player_id||"")!==userId){setSyncButtonFeedback("account_mismatch");return}
     if(rosterPending){
       const rosterAtRequest=rosterStateFingerprint(state);
       const reply=await persistRosterCandidate(state);
@@ -3615,10 +4293,12 @@ async function syncAll(){
       saveState({cloudSave:false});render();
       $("#playerSyncInfo").textContent=state.alliance.roster_sync_status==="pending"?
         rosterSyncCopy(lang).pending:t("safe_sync_done");
+      setSyncButtonFeedback(rosterReplyConfirmed(reply)&&state.alliance.roster_sync_status!=="pending"&&!rosterChangedDuringSync?"success":"roster_pending");
       return; // A roster retry never submits or marks the personal profile as saved.
     }
+    const baseRevision=cloudRevision;
     const {response:r,json:j}=await fetchJsonBounded("/api/sync",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify({operation:"player_sync",state,locale:lang,base_updated_at:cloudRevision,base_roster_updated_at:state.alliance?.roster_updated_at||null})},20000);
-    if(String(cloudSession?.user?.id||"")!==userId)return;
+    if(String(cloudSession?.user?.id||"")!==userId){setSyncButtonFeedback("account_mismatch");return}
     if(j?.state?.player_id&&String(j.state.player_id)!==userId)throw new Error("profile_owner_mismatch");
     if(rosterPending&&(!r.ok||!rosterReplyConfirmed(j)))throw Object.assign(new Error("roster_sync_failed"),
       safeRosterDiagnostic({code:!r.ok?j?.error:"roster_sync_unconfirmed"},r,j));
@@ -3632,6 +4312,7 @@ async function syncAll(){
       const pending=changedDuringSync||squadResult.localNewer.length>0||squadResult.conflicts.length>0;
       state.sync={...state.sync,status:pending?"waiting":"ok",provider:j.provider||state.sync.provider||"warboost-local",provider_kind:j.provider_kind||state.sync.provider_kind||"local",capabilities:j.capabilities||state.sync.capabilities||[],last_sync:j.synced_at||new Date().toISOString(),last_error:squadResult.conflicts.length?"squad_freshness_ambiguous":null,pending_cloud_save:Boolean(pending),sources:{...state.sync.sources,...j.sources}};
       saveState();$("#playerSyncInfo").textContent=t(pending?"offline_keep":"safe_sync_done");
+      setSyncButtonFeedback(pending?"pending":syncReplyConfirmsCloudWrite(r,j,userId,baseRevision)?"success":"pending");
     }else if(r.status===409&&(j?.error==="profile_write_conflict"||j?.error==="squad_freshness_ambiguous")){
       const remote=j?.state?hydrateCloudState(j.state,initialState(),userId):null;
       if(remote){
@@ -3640,10 +4321,14 @@ async function syncAll(){
         state=adoptCanonicalPendingAccounts(state,remote,{available:false});
       }
       cloudRevision=j?.updated_at||null;state.sync.last_error=j.error;state.sync.status="waiting";state.sync.pending_cloud_save=true;saveState();scheduleCloudRetry(250);
+      setSyncButtonFeedback("conflict");
     }else{
       state.sync.last_error=j.message||j.error||t("hybrid_no_public");state.sync.status="waiting";saveState();
+      setSyncButtonFeedback(syncButtonFailureKind({status:r?.status,code:j?.error}));
     }
    }catch(error){
+     const errorKind=syncButtonFailureKind({status:error?.http_status,code:error?.code,error});
+     setSyncButtonFeedback(errorKind);
      if(requestOwner&&requestOwner===String(cloudSession?.user?.id||"")&&String(state?.player_id||"")===requestOwner){
        if(rosterPending){
          const diagnostic=recordRosterDiagnostic(safeRosterDiagnostic(error)),copy=rosterSyncCopy(lang);
@@ -3651,14 +4336,17 @@ async function syncAll(){
          state.sync.last_error=diagnostic.code;state.sync.status="waiting";
          const saved=saveState({cloudSave:false}),note=$("#playerSyncInfo");
          if(note){note.className="notice warn";note.classList.remove("hidden");note.textContent=[saved?copy.pending:copy.storage,state.alliance.roster_sync_error,copy.partial,copy.refresh].join(" ");renderRosterSyncDiagnostic(note)}
+         setSyncButtonFeedback(syncButtonFailureKind({status:diagnostic.http_status,code:diagnostic.code,error}));
+         if(state.alliance.roster_sync_status==="pending"&&errorKind==="unconfirmed")setSyncButtonFeedback("roster_pending");
        }else{state.sync.last_error=t("offline_keep");state.sync.status="offline";saveState()}
      }
   }finally{
     finishLoading();btns.forEach((b,i)=>{b.disabled=false;b.textContent=i===0?t("public_refresh"):t("public_button")});
+    renderSyncButtonFeedback();
   }
 }
 $("#syncAllBtn").addEventListener("click",syncAll);$("#syncPlayerBtn").addEventListener("click",syncAll);
-$("#openScanBtn").addEventListener("click",()=>openQuickScan("profile"));$("#scanPlayerBtn").addEventListener("click",()=>openQuickScan(playerOnboardingStatus().next_type||"profile"));$("#playerOnboardingScanBtn")?.addEventListener("click",e=>openQuickScan(e.currentTarget?.dataset?.nextScan||playerOnboardingStatus().next_type||"profile"));$("#quickProfileScanBtn")?.addEventListener("click",()=>openQuickScan("profile"));$("#quickSquadScanBtn")?.addEventListener("click",()=>{const strongest=strongestSquadFromState(state);openQuickScan(`squad${strongest.id||1}`)});$("#quickDroneScanBtn")?.addEventListener("click",()=>openQuickScan("drone"));$("#scanShopBtn")?.addEventListener("click",()=>openQuickScan("shop"));$("#scanVsBtn")?.addEventListener("click",()=>openQuickScan("vs"));$("#vsStartScanBtn")?.addEventListener("click",()=>openQuickScan("vs"));$("#scanSeasonBtn")?.addEventListener("click",()=>openQuickScan("season"));
+$("#openScanBtn").addEventListener("click",()=>openQuickScan("profile"));$("#scanPlayerBtn").addEventListener("click",()=>openQuickScan(playerOnboardingStatus().next_type||"profile"));$("#playerOnboardingScanBtn")?.addEventListener("click",e=>openQuickScan(e.currentTarget?.dataset?.nextScan||playerOnboardingStatus().next_type||"profile"));$("#quickProfileScanBtn")?.addEventListener("click",()=>openQuickScan("profile"));$("#quickSquadScanBtn")?.addEventListener("click",()=>{const strongest=strongestSquadFromState(state);openQuickScan(`squad${strongest.id||1}`)});$("#quickDroneScanBtn")?.addEventListener("click",()=>openQuickScan("drone"));$("#scanShopBtn")?.addEventListener("click",()=>openQuickScan("shop"));$("#scanSeasonBtn")?.addEventListener("click",()=>openQuickScan("season"));
 
 function beginActiveLoadingOperation(kind="scan"){
   activeLoadingOperations++;idleLifecycle?.setBusy(true);
@@ -3667,13 +4355,16 @@ function beginActiveLoadingOperation(kind="scan"){
   return ()=>{
     if(finished)return;
     finished=true;finishIndicator();activeLoadingOperations=Math.max(0,activeLoadingOperations-1);
-    idleLifecycle?.noteActivity({type:"operation-complete"});
     idleLifecycle?.setBusy(activeLoadingOperations>0);
   };
 }
 async function fetchWarBoostScan(payload){
   const finishOperation=beginActiveLoadingOperation(payload?.scan_type==="alliance_roster"?"scan:roster":"scan");
-  try{return await fetchJsonBounded("/api/scan",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)},90000)}
+  try{
+    // One id per request lets the server refuse a replayed duplicate on any instance.
+    const body=JSON.stringify({...payload,request_id:payload?.request_id||globalThis.crypto?.randomUUID?.()||undefined});
+    if(body.length>4_000_000)throw Object.assign(new Error(t("roster_scan_error_too_large")),{code:"SCAN_REQUEST_TOO_LARGE"});
+    return await fetchJsonBounded("/api/scan",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body},90000)}
   catch(error){
     if(error?.code==="request_timeout")throw Object.assign(new Error(t("scan_timeout")),
       {code:"SCAN_REQUEST_TIMEOUT",timeout_ms:90000});
@@ -3734,22 +4425,21 @@ function renderUnlinkedWeaponReview(draft){
   const panel=$("#scanUnlinkedWeapons"),proofs=Array.isArray(draft.unlinkedWeapons)?draft.unlinkedWeapons:[];
   if(!panel)return;
   if(!proofs.length){panel.innerHTML="";panel.classList.add("hidden");return}
-  const fr=lang.startsWith("fr");
-  panel.innerHTML=`<div class="sectionTitle"><h3>${fr?"Armes détectées à associer":"Weapons detected — needs association"}</h3></div>`+
+  panel.innerHTML=`<div class="sectionTitle"><h3>${esc(publicUiCopy(lang,"public.weaponsLink"))}</h3></div>`+
     proofs.map((proof,index)=>{
       const label=[proof?.hero_name,proof?.weapon_name].filter(Boolean).join(" — "),level=proof?.level;
-      const allowed=scanWeaponAssociationOptions(draft,proof),slots=`<option value="">${esc(fr?"Choisir un emplacement":"Choose a slot")}</option>`+allowed.map(slot=>`<option value="${slot.index}">${esc(fr?`Emplacement ${slot.index+1}${slot.name?` · ${slot.name}`:" · Inconnu"}`:`Slot ${slot.index+1}${slot.name?` · ${slot.name}`:" · Unknown"}`)}</option>`).join("");
+      const allowed=scanWeaponAssociationOptions(draft,proof),slots=`<option value="">${esc(publicUiCopy(lang,"public.chooseSlot"))}</option>`+allowed.map(slot=>`<option value="${slot.index}">${esc(publicUiCopy(lang,"public.slot",{index:slot.index+1,hero:slot.name||publicUiCopy(lang,"public.unknown")}))}</option>`).join("");
       const assigned=new Set(Array.from({length:5},(_,i)=>scanFormationSlotIdentity(draft,i)).filter(Boolean));
       const rawProofHero=String(proof?.hero_name||"").trim(),proofHero=rawProofHero&&!isGenericHeroName(rawProofHero)?canonicalStoredHeroName(rawProofHero):"";
       const linked=new Set((draft.data||draft.patch)?.exclusive_weapons?.map(row=>canonicalStoredHeroName(row?.hero_name||"")).filter(Boolean)||[]);
       const heroOptions=HERO_CATALOG.filter(name=>!linked.has(canonicalStoredHeroName(name))&&(!assigned.has(canonicalStoredHeroName(name))||canonicalStoredHeroName(name)===proofHero))
         .map(name=>`<option value="${esc(name)}">${esc(heroDisplayName(name))}</option>`).join("");
-      const noSlots=!allowed.length?`<p class="privacyText">${esc(fr?"Aucun emplacement inconnu ou correspondant n’est disponible.":"No unknown or matching formation slot is available.")}</p>`:"";
-      return `<article class="scanReviewGroup" data-unlinked-weapon="${index}"><h4 class="scanReviewGroupTitle">${fr?"Arme détectée à associer":"Weapon detected — needs association"}</h4>
-        <p>${esc(label|| (fr?"Nom non visible":"Name not visible"))}${level!==undefined&&level!==null?` · ${esc(fr?"Niveau":"Level")} ${esc(level)}`:""}</p>
-        ${noSlots}<div class="settingsForm"><label>${fr?"Emplacement de formation":"Formation slot"}<select data-weapon-slot="${index}">${slots}</select></label>
-        <label>${fr?"Confirmer le héros de cet emplacement":"Confirm this slot’s hero"}<select data-weapon-hero="${index}"><option value="">${esc(fr?"Choisir un héros":"Choose a hero")}</option>${heroOptions}</select></label></div>
-        <button type="button" class="secondaryBtn" data-associate-weapon="${index}"${noSlots?" disabled":""}>${fr?"Associer et confirmer le héros":"Associate and confirm hero"}</button></article>`;
+      const noSlots=!allowed.length?`<p class="privacyText">${esc(publicUiCopy(lang,"public.noSlots"))}</p>`:"";
+      return `<article class="scanReviewGroup" data-unlinked-weapon="${index}"><h4 class="scanReviewGroupTitle">${esc(publicUiCopy(lang,"public.weaponLink"))}</h4>
+        <p>${esc(label||publicUiCopy(lang,"public.noName"))}${level!==undefined&&level!==null?` · ${esc(publicUiCopy(lang,"public.level"))} ${esc(level)}`:""}</p>
+        ${noSlots}<div class="settingsForm"><label>${esc(publicUiCopy(lang,"public.formationSlot"))}<select data-weapon-slot="${index}">${slots}</select></label>
+        <label>${esc(publicUiCopy(lang,"public.confirmSlotHero"))}<select data-weapon-hero="${index}"><option value="">${esc(publicUiCopy(lang,"public.chooseHero"))}</option>${heroOptions}</select></label></div>
+        <button type="button" class="secondaryBtn" data-associate-weapon="${index}"${noSlots?" disabled":""}>${esc(publicUiCopy(lang,"public.associateHero"))}</button></article>`;
     }).join("");
   panel.classList.remove("hidden");
 }
@@ -3765,9 +4455,7 @@ function associatePendingSquadWeapon(button){
   const rawProofHero=String(proof.hero_name||"").trim(),heroKey=canonicalStoredHeroName(hero),proofHero=rawProofHero&&!isGenericHeroName(rawProofHero)?canonicalStoredHeroName(rawProofHero):"",existing=scanFormationSlotIdentity(draft,slotIndex);
   if(existing&&existing!==heroKey||proofHero&&proofHero!==heroKey){setScanReviewError("scan_review_apply_failed");return false}
   for(let slot=0;slot<5;slot++)if(slot!==slotIndex&&scanFormationSlotIdentity(draft,slot)===heroKey){setScanReviewError("scan_review_apply_failed");return false}
-  const fr=lang.startsWith("fr"),message=fr
-    ?`Confirmer ${heroDisplayName(hero)} comme héros de l’emplacement ${slotIndex+1} et associer cette arme ?`
-    :`Confirm ${heroDisplayName(hero)} as the hero in slot ${slotIndex+1} and associate this weapon?`;
+  const message=publicUiCopy(lang,"public.associateConfirm",{hero:heroDisplayName(hero),index:slotIndex+1});
   if(!window.confirm(message))return false;
   const form=scanReviewFormEdits(draft);
   if(form.error){setScanReviewError(form.error,form.path);return false}
@@ -3799,6 +4487,12 @@ function renderScanReview(draft){
   draft.displayRows=markup.rows;
   rows.innerHTML=markup.html;
   renderUnlinkedWeaponReview(draft);
+  if(draft.type==="profile"&&scanImageData&&draft.owner===pendingScanOwner()){
+    if(!profileAvatarCropper?.isFor(draft.owner,draft.request?.revision))
+      profileAvatarCropper?.setCapture(scanImageData,draft.owner,draft.request?.revision);
+  }else{
+    pendingProfileAvatar=null;profileAvatarCropper?.clear();
+  }
    $("#scanReviewMeta").textContent=`${scanSquadId(draft.type)?`${t("squad")} ${scanSquadId(draft.type)} · `:""}${t("scan_review_source")}: Vision · ${t("scan_review_scanned_at")}: ${new Date(draft.scannedAt).toLocaleString(locale||lang)}`;
    const confirm=$("#confirmScanReviewBtn");if(confirm)confirm.textContent=t("scan_review_confirm")+(scanSquadId(draft.type)?` — ${t("squad")} ${scanSquadId(draft.type)}`:"");
   panel.classList.remove("hidden");$("#exclusiveConfirmPanel")?.classList.add("hidden");$("#heroConfirmPanel")?.classList.add("hidden");
@@ -3918,7 +4612,7 @@ function confirmScanReview(){
   if(!requireScanSquadTarget(draft.type))return;
   if(!scanRequestIsCurrent(draft.request)){discardScanReviewDraft();return}
   if(draft.request?.baseReview!==undefined&&JSON.stringify(draft.request.baseReview)!==JSON.stringify(createScanReviewDraft(draft.type,state,{includeHeroNames:true}))){
-    const error=$("#scanReviewError");if(error){error.classList.remove("hidden");error.textContent=lang.startsWith("fr")?"Ces données ont changé depuis le début du scan. Relance l’analyse pour garder les confirmations les plus récentes.":"These data changed after scanning started. Analyze again to preserve the latest confirmations."}return;
+    const error=$("#scanReviewError");if(error){error.classList.remove("hidden");error.textContent=publicUiCopy(lang,"public.scanChanged")}return;
   }
   const form=scanReviewFormEdits(draft);
   if(form.error){setScanReviewError(form.error,form.path);return}
@@ -3939,6 +4633,16 @@ function confirmScanReview(){
   }
   let reviewed=result.patch;
   const hqConfirmedAt=new Date().toISOString();
+  let profileAvatarConfirmed=false;
+  if(draft.type==="profile"&&pendingProfileAvatar&&pendingProfileAvatar.owner===draft.owner&&
+    pendingProfileAvatar.revision===draft.request?.revision&&draft.owner===pendingScanOwner()&&
+    String(state?.player_id||"")===String(cloudSession?.user?.id||"")){
+    const avatar=normalizeProfileAvatarDataUrl(pendingProfileAvatar.dataUrl);
+    if(avatar){
+      reviewed.player={...(reviewed.player||{}),profile_avatar_data_url:avatar,profile_avatar_updated_at:hqConfirmedAt};
+      profileAvatarConfirmed=true;
+    }
+  }
   if(draft.type==="profile"&&reviewed.player&&Object.prototype.hasOwnProperty.call(reviewed.player,"hq_level")){
     const hqLevel=normalizePlayerHqLevel(reviewed.player.hq_level);
     if(hqLevel===null){setScanReviewError("scan_review_invalid_number");return}
@@ -3996,34 +4700,38 @@ function confirmScanReview(){
       const applied=applyReviewedSquad(merged,{squadId:squadIndex+1,heroes:heroSlots,updatedAt:now,issues,powerConfirmed:!squadPowerMissing,evidence:draft.ocrEvidence||[],evidenceAt:draft.scannedAt||now,identityReviewConfirmed:true});
       if(squadPowerMissing&&!applied.acceptedFields){
         const box=$("#scanReviewError");
-        if(box){box.classList.remove("hidden");box.textContent=`${lang.startsWith("fr")?"Aucune valeur fiable à confirmer : puissance d’escouade manquante et aucun champ de héros associé sans ambiguïté.":"No reliable value to confirm: missing squad power and no unambiguously linked hero field."} ${uniqueSquadPending(applied.pending).filter(item=>item.field==="name").map(item=>squadPendingDescription(item,lang)).join(" ; ")}`}
+        if(box){box.classList.remove("hidden");box.textContent=`${publicUiCopy(lang,"public.noReliableValue")} ${uniqueSquadPending(applied.pending).filter(item=>item.field==="name").map(item=>squadPendingDescription(item,lang)).join(" ; ")}`}
         return;
       }
       merged=applied.state;squadPending=applied.pending;
     }
     state=merged;
+    if(profileAvatarConfirmed)state.sync={...state.sync,status:"waiting",last_error:null,pending_cloud_save:true};
     if(sm){
       state.diagnostic_squad_id=squadIndex+1;
       state.squads[squadIndex].last_confirmed_scan_at=now;
       recordProgressionSnapshot(`scan_squad${squadIndex+1}`,now);
     }
     if(!saveState())throw new Error("local_scan_save_failed");
+    if(sm)recordConfirmedUpgradeScan(localStorage,String(cloudSession?.user?.id||""),squadIndex+1,now);
+    pendingProfileAvatar=null;profileAvatarCropper?.clear();
     updateSquadCaptureHelp($("#scanType")?.value||"profile");
   }catch(error){
     state=previousState;
+    if(profileAvatarConfirmed)render();
     const box=$("#scanReviewError");
     if(box){box.classList.remove("hidden");box.textContent=error?.message==="local_scan_save_failed"
-      ?(lang.startsWith("fr")?"Enregistrement local impossible : les valeurs ne sont pas confirmées. Vérifie l’espace disponible et les autorisations de stockage, puis réessaie.":"Local storage failed: values are not confirmed. Check storage permissions and available space, then retry.")
-      :(lang.startsWith("fr")?"Fusion des données du scan impossible : aucune confirmation enregistrée.":"Scan merge failed: no confirmation saved.")}
+      ?publicUiCopy(lang,"public.storageFailed")
+      :publicUiCopy(lang,"public.scanMergeFailed")}
     return;
   }
   const type=draft.type,squadId=sm?Number(sm[1]):null,names=draft.heroNames||[];
    discardScanReviewDraft();$("#playerSyncInfo")?.classList.remove("hidden");invalidatePlayerAdvice({autoRefresh:true});
   if(squadId)showSquadScanStatus($("#scanStatus"),squadPending);
-  else{const status=$("#scanStatus");if(status){if(pendingPowerPaths.length){status.className="notice warn";status.dataset.scanReviewStatusKey="scan_review_power_pending";status.textContent=t("scan_review_power_pending")}else showConfirmedScanStatus(status,"scan_saved")}if(type==="vs"){render();openDrawer("vs");if(proFeatureAllowed())void requestAdvice("vs").then(live=>{$("#vsPlanText").textContent=structuredAdviceText("vs",live)})}}
+  else{const status=$("#scanStatus");if(status){if(pendingPowerPaths.length){status.className="notice warn";status.dataset.scanReviewStatusKey="scan_review_power_pending";status.textContent=t("scan_review_power_pending")}else showConfirmedScanStatus(status,"scan_saved");if(profileAvatarConfirmed)status.append(document.createTextNode(` ${t("profile_avatar_saved")}`))}if(type==="vs")render()}
 }
 $("#confirmScanReviewBtn")?.addEventListener("click",confirmScanReview);
-$("#discardScanReviewBtn")?.addEventListener("click",()=>{discardScanReviewDraft();const status=$("#scanStatus");if(status){status.className="notice";status.dataset.scanReviewStatusKey="scan_review_discarded";status.textContent=t("scan_review_discarded")}});
+$("#discardScanReviewBtn")?.addEventListener("click",()=>{pendingProfileAvatar=null;profileAvatarCropper?.clear();discardScanReviewDraft();const status=$("#scanStatus");if(status){status.className="notice";status.dataset.scanReviewStatusKey="scan_review_discarded";status.textContent=t("scan_review_discarded")}});
 $("#scanReviewRows")?.addEventListener("change",handleScanReviewChange);
 $("#scanUnlinkedWeapons")?.addEventListener("click",event=>{const button=event.target.closest?.("[data-associate-weapon]");if(button)associatePendingSquadWeapon(button)});
 let scanReviewStatusBeforeLanguage=null;
@@ -4055,7 +4763,7 @@ $("#scanFile").addEventListener("change",async e=>{
   const scanType=$("#scanType")?.value||"profile",files=Array.from(e.target.files||[]);
   if(!files.length)return;
   const limit=playerScanBatchLimit(scanType);
-  if(files.length>limit){const status=$("#scanStatus");if(status){status.className="notice warn";status.textContent=lang.startsWith("fr")?`Choisis au maximum ${limit} capture${limit>1?"s":""}.`:`Choose at most ${limit} screenshot${limit>1?"s":""}.`}e.target.value="";return}
+  if(files.length>limit){const status=$("#scanStatus");if(status){status.className="notice warn";status.textContent=publicUiCopy(lang,"public.maxCaptures",{count:limit})}e.target.value="";return}
   const selection=beginNewScanFileSelection();
   const selectionIsCurrent=()=>selection.fileRevision===scanFileSelectionRevision&&selection.revision===scanInputRevision&&selection.owner===pendingScanOwner();
   const finishLoading=beginActiveLoadingOperation("scan");
@@ -4063,7 +4771,8 @@ $("#scanFile").addEventListener("change",async e=>{
   try{
     await selection.clearPending;if(!selectionIsCurrent())return;
     const multi=scanType==="technology",selected=files;
-    const cap=/^squad[1-4]$/.test(scanType)?Math.floor(MAX_FORMATION_BATCH_LENGTH/selected.length):multi?1_900_000:3_900_000;
+    // One shared request budget keeps every scan body below Vercel's 4.5 MB limit.
+    const cap=Math.floor(MAX_FORMATION_BATCH_LENGTH/selected.length);
     const images=[];for(const file of selected)images.push(await imageToDataUrlLimited(file,cap));
     if(!selectionIsCurrent())return;
     scanImageDataList=images;scanImageData=images[0]||null;
@@ -4133,7 +4842,7 @@ async function analyzeExclusiveScan(){
   try{
     const j=await analyzePlayerCaptureBatch({type:scanType,images:scanImageDataList.length?scanImageDataList:[image],
       isCurrent:()=>scanRequestIsCurrent(request),onProgress:(n,total)=>{status.textContent=`${t("scan_processing")} ${n}/${total}`},
-      request:payload=>fetchWarBoostScan({scan_type:scanType,locale:lang,...payload,...(/^squad[1-4]$/.test(scanType)?{}:{current_state:state})})});
+      request:payload=>fetchWarBoostScan({scan_type:scanType,locale:lang,...payload,...(/^squad[1-4]$/.test(scanType)?{}:{current_state:{player_id:String(state?.player_id||""),alliance:{tag:String(state?.alliance?.tag||"")}}})})});
     if(!j)return;
     const r={ok:true};
     if(!scanRequestIsCurrent(request))return;
@@ -4169,7 +4878,7 @@ async function analyzeReviewedScan(){
   try{
     const j=await analyzePlayerCaptureBatch({type:scanType,images,isCurrent:()=>scanRequestIsCurrent(request),
       onProgress:(n,total)=>{if(scanRequestIsCurrent(request))status.textContent=/^squad[1-4]$/.test(scanType)?t("scan_processing"):`${t("scan_processing")} ${n}/${total}`},
-      request:payload=>fetchWarBoostScan({scan_type:scanType,locale:lang,...payload,current_state:state})});
+      request:payload=>fetchWarBoostScan({scan_type:scanType,locale:lang,...payload,current_state:{player_id:String(state?.player_id||""),alliance:{tag:String(state?.alliance?.tag||"")}}})});
     if(!j)return;
     const r={ok:true};
     if(!scanRequestIsCurrent(request))return;
@@ -4200,13 +4909,18 @@ $("#collapseAllSquadsBtn")?.addEventListener("click",e=>{e.preventDefault();docu
 $("#squadCaptureHelpBtn")?.addEventListener("click",()=>openSquadCaptureHelp(false));
 $("#squadCaptureAckBtn")?.addEventListener("click",closeSquadCaptureHelp);
 
-async function requestAdvice(scope,stateForRequest=state){
+async function requestAdvice(scope,stateForRequest=state,requestLocale=lang){
+  if(scope==="player"&&!adviceLanguage(requestLocale))return null;
   if(scope==="vs"){state.vs.week=currentVsWeek();state.vs.day=currentVsDay()}
   const finishAnalysis=beginActiveLoadingOperation(`advice:${scope}`);
   try{
-    const {response:r,json:j}=await fetchJsonBounded("/api/advice",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify({scope,state:stateForRequest,locale:lang,squad_id:scope==="player"?(stateForRequest.diagnostic_squad_id||1):undefined})},25000);
-    if(r.ok)return j;
-  }catch{}
+    const {response:r,json:j}=await fetchJsonBounded("/api/advice",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify({scope,state:stateForRequest,locale:requestLocale,squad_id:scope==="player"?(stateForRequest.diagnostic_squad_id||1):undefined})},25000);
+    if(r.ok&&(scope!=="player"||requestLocale===lang&&adviceResponseLanguageMatches(j,requestLocale,stateForRequest)))return j;
+    if(scope==="player")return {ok:false,failure:r.ok?
+      {kind:j?.analysis?"language":"invalid",status:0}:adviceRequestFailure({status:r.status,code:j?.error})};
+  }catch(error){
+    if(scope==="player")return {ok:false,failure:adviceRequestFailure({error})};
+  }
   finally{finishAnalysis()}
   return null;
 }
@@ -4229,7 +4943,9 @@ function invalidatePlayerAdvice({autoRefresh=true}={}){
   if($("#proDiagnosticShop")){$("#proDiagnosticShop").innerHTML="";$("#proDiagnosticShop").classList.add("hidden")}
   $("#proPriorityPanel")?.classList.add("hidden");
   resetPlayerAdviceButtons();
-  const shouldRefresh=autoRefresh&&playerAdviceHasRun&&proFeatureAllowed()&&playerOnboardingStatus().mainReady;
+  const selected=Number(state?.diagnostic_squad_id)||1;
+  const shouldRefresh=autoRefresh&&playerAdviceHasRun&&proFeatureAllowed()&&
+    confirmedUpgradePlanComposition(state,selected)&&!hasCurrentUpgradePlanConflict(state,selected);
   if(shouldRefresh)queueMicrotask(()=>{void runPlayerAdvice(false)});
   return shouldRefresh;
 }
@@ -4244,10 +4960,21 @@ function refreshPlayerAdviceIfChanged({autoRefresh=true}={}){
 }
 async function runPlayerAdvice(scrollShop=false){
   if(!requirePro())return;
-  const ready=playerOnboardingStatus(),note=$("#playerSyncInfo");
-  if(!ready.mainReady){
-    if(note){note.className="notice warn";note.classList.remove("hidden");note.textContent=t("onboarding_need_squad")}
-    renderPlayerOnboarding();$("#playerOnboarding")?.scrollIntoView({behavior:"smooth",block:"center"});return;
+  if(!adviceLanguage(lang)){
+    renderPlayerUpgradePlan();
+    const note=$("#playerSyncInfo");if(note){note.classList.remove("hidden");note.textContent=adviceLanguageCopy(lang).unavailable;}
+    return;
+  }
+  if(playerAdvicePendingSignature)return; // One explicit regeneration, no retry/extra billing loop.
+  const requestLocale=lang;
+  const requestSession=sessionApplyKey(cloudSession);
+  const note=$("#playerSyncInfo"),selected=Number($("#playerUpgradeSquadSelect")?.value||state?.diagnostic_squad_id||1),
+    owner=String(cloudSession?.user?.id||"");
+  if(!Number.isInteger(selected)||selected<1||selected>4||!owner||owner!==String(state?.player_id||""))return;
+  state.diagnostic_squad_id=selected;
+  if(hasCurrentUpgradePlanConflict(state,selected)||!confirmedUpgradePlanComposition(state,selected)){
+    renderPlayerUpgradePlan();
+    return;
   }
   const buttons=[$("#playerAdviceBtn"),$("#shopAdviceBtn")].filter(Boolean),panel=$("#proPriorityPanel"),labels=buttons.map(button=>{if(button.dataset.playerAdviceIdleText===undefined)button.dataset.playerAdviceIdleText=button.textContent;return button.dataset.playerAdviceIdleText});
   const generation=++playerAdviceGeneration,requestState=typeof structuredClone==="function"?structuredClone(state):JSON.parse(JSON.stringify(state)),signature=playerAdviceInputSignature(requestState);
@@ -4256,18 +4983,34 @@ async function runPlayerAdvice(scrollShop=false){
   if(note){note.classList.remove("hidden");note.textContent=t("pro_analyzing")}
   if(panel)panel.classList.add("hidden");
   try{
-    const response=await requestAdvice("player",requestState);
-    if(generation!==playerAdviceGeneration)return;
+    const response=await requestAdvice("player",requestState,requestLocale);
+    if(generation!==playerAdviceGeneration||requestLocale!==lang||requestSession!==sessionApplyKey(cloudSession)||
+      String(cloudSession?.user?.id||"")!==owner||String(state?.player_id||"")!==owner)return;
     if(signature!==playerAdviceInputSignature(state)){
       playerAdvicePendingSignature="";
-      invalidatePlayerAdvice({autoRefresh:true});
+      invalidatePlayerAdvice({autoRefresh:false});
       return;
     }
     if(response?.analysis){
+      if(Number(response.analysis.focus_squad)!==selected){
+        if(note){note.className="notice warn";note.classList.remove("hidden");note.textContent=t("upgrade_plan_analysis_mismatch")}
+        return;
+      }
       playerAdviceRenderedSignature=signature;
       renderProPriority(response.analysis);
+      const plan=makePlayerUpgradePlan({
+        analysis:response.analysis,state:requestState,ownerId:owner,locale:requestLocale,
+        signature:playerUpgradePlanContextSignature(requestState,selected),
+        acquisitionForPriority:priority=>resourceAcquisitionForPriority(priority,response.analysis,requestState)
+      });
+      if(plan&&String(cloudSession?.user?.id||"")===owner&&String(state?.player_id||"")===owner){
+        if(writePlayerUpgradePlan(localStorage,owner,selected,plan))playerUpgradeDisclosure.openResult();
+        else if(note)note.textContent=adviceLanguageCopy(requestLocale).saveFailed;
+      }
+      else if(note)note.textContent=adviceRequestFailureMessage({kind:"invalid"},requestLocale);
+      renderPlayerUpgradePlan();
       if(scrollShop)setTimeout(()=>$("#proShopList")?.scrollIntoView({behavior:"smooth",block:"start"}),120);
-    }else if(note)note.textContent=response?.advice||t("player_sync_note");
+    }else if(note){note.className="notice warn";note.textContent=adviceRequestFailureMessage(response?.failure,requestLocale)}
   }finally{
     if(generation===playerAdviceGeneration){
       playerAdvicePendingSignature="";
@@ -4331,6 +5074,41 @@ $("#proShopList")?.addEventListener("click",event=>{
   activeAcquisitionShopView=null;
   if(currentPlayerAdviceAnalysis)renderAcquisitionAiShop(currentPlayerAdviceAnalysis);
 });
+$("#playerUpgradeSquadSelect")?.addEventListener("change",event=>{
+  if(!requirePro()){event.currentTarget.value=String(state?.diagnostic_squad_id||1);return}
+  const id=Number(event.currentTarget.value),previous=Number(state?.diagnostic_squad_id)||1;
+  if(!Number.isInteger(id)||id<1||id>4){event.currentTarget.value=String(previous);return}
+  state.diagnostic_squad_id=id;
+  if(!saveState()){state.diagnostic_squad_id=previous;event.currentTarget.value=String(previous);return}
+  invalidatePlayerAdvice({autoRefresh:false});
+  renderPlayerUpgradePlan();
+});
+$("#playerUpgradePlan")?.addEventListener("click",event=>{
+  if(event.target?.closest?.("[data-upgrade-plan-regenerate]")){
+    void runPlayerAdvice(false);return;
+  }
+  const scan=event.target?.closest?.("[data-upgrade-reminder-scan]");
+  if(scan){
+    if(!requirePro())return;
+    const id=Number(scan.dataset.upgradeReminderScan);
+    if(!Number.isInteger(id)||id<1||id>4)return;
+    const previous=Number(state?.diagnostic_squad_id)||1;
+    state.diagnostic_squad_id=id;
+    if(!saveState()){state.diagnostic_squad_id=previous;return}
+    invalidatePlayerAdvice({autoRefresh:false});
+    openQuickScan(`squad${id}`);
+    const ack=$("#scanSquadTargetConfirmed");if(ack)ack.checked=true;
+    return;
+  }
+  const later=event.target?.closest?.("[data-upgrade-reminder-snooze]");
+  if(later){
+    if(!requirePro())return;
+    const id=Number(later.dataset.upgradeReminderSnooze),owner=String(cloudSession?.user?.id||"");
+    if(!Number.isInteger(id)||id<1||id>4||owner!==String(state?.player_id||""))return;
+    snoozeUpgradeReminder(localStorage,owner,id);
+    renderPlayerUpgradePlan();
+  }
+});
 $("#playerAdviceBtn").addEventListener("click",()=>runPlayerAdvice(false));$("#shopAdviceBtn")?.addEventListener("click",()=>runPlayerAdvice(true));
 $("#warPlanBtn").addEventListener("click",async()=>{if(!requirePro())return;if(!hasDeclaredAllianceCommandRole()){$("#warPlanText").textContent=managerOnlyMessage();return}const j=await requestAdvice("alliance");$("#warPlanText").textContent=structuredAdviceText("alliance",j);renderAllianceStructured(j)});
 $("#rankManagerSearch")?.addEventListener("input",e=>{rankManagerSearchTerm=searchInputValue(e.target);scheduleAllianceRankSearchRender()});
@@ -4345,26 +5123,22 @@ desertStormSearchInput?.addEventListener("focus",unlockDesertStormSearch);
 desertStormSearchInput?.addEventListener("input",e=>{desertStormSearchTerm=searchInputValue(e.target);scheduleDesertStormSearchRender()});
   $("#desertStormTeam")?.addEventListener("change",e=>{if(!hasDeclaredAllianceCommandRole())return;const ds=ensureDesertStormState(),team=String(e.target.value||"A").toUpperCase()==="B"?"B":"A";if(team===ds.team)return;ds.team=team;invalidateDesertStormPlan(ds);ds.updated_at=new Date().toISOString();saveState()});
 $("#desertStormTime")?.addEventListener("change",e=>{if(!hasDeclaredAllianceCommandRole())return;const ds=ensureDesertStormState(),battleTime=String(e.target.value||"");if(battleTime===ds.battle_time)return;ds.battle_time=battleTime;invalidateDesertStormPlan(ds);ds.updated_at=new Date().toISOString();saveState()});
- $("#desertStormClearBtn")?.addEventListener("click",()=>{const clearPrompt=lang.startsWith("fr")?"Effacer toute la sélection Tempête du Désert ?":t("ds_clear_confirm")==="ds_clear_confirm"?"Clear all selected Desert Storm players?":t("ds_clear_confirm");if(!hasDeclaredAllianceCommandRole()||!window.confirm(clearPrompt))return;const ds=ensureDesertStormState(),now=new Date().toISOString();ds.registered_keys=[];ds.substitute_keys=[];ds.selection_initialized=true;invalidateDesertStormPlan(ds);ds.availability_reset_at=now;ds.updated_at=now;saveState();renderDesertStormPlanner();const st=$("#desertStormStatus");if(st){st.className="notice";st.textContent=t("ds_cleared");st.classList.remove("hidden")}});
+ $("#desertStormClearBtn")?.addEventListener("click",()=>{const clearPrompt=publicUiCopy(lang,"public.clearDesert");if(!hasDeclaredAllianceCommandRole()||!window.confirm(clearPrompt))return;const ds=ensureDesertStormState(),now=new Date().toISOString();ds.registered_keys=[];ds.substitute_keys=[];ds.selection_initialized=true;invalidateDesertStormPlan(ds);ds.availability_reset_at=now;ds.updated_at=now;saveState();renderDesertStormPlanner();const st=$("#desertStormStatus");if(st){st.className="notice";st.textContent=t("ds_cleared");st.classList.remove("hidden")}});
   function desertStormPlanGenerationError(error){
    const st=$("#desertStormStatus");if(!st)return;
     if(st.dataset)delete st.dataset.desertStormPlanSuccess;
-    const code=String(error?.code||error?.message||""),detailByCode={
-      desert_storm_plan_invalid:"Le moteur n’a fourni aucun groupe de participants exploitable.",
-      desert_storm_plan_container_missing:"La zone d’affichage du plan est introuvable.",
-      desert_storm_plan_render_failed:"Le plan a été généré, mais son contenu n’a pas pu être affiché.",
-      desert_storm_battle_time_required:"Choisis l’heure de bataille."
-    };
-    const detail=detailByCode[code]||String(error?.message||error?.code||error||"Erreur inconnue").replace(/[_-]+/g," ").replace(/\s+/g," ").trim().slice(0,220);
    st.className="notice warn";
-    st.textContent=lang.startsWith("fr")?`La création du plan a échoué : ${detail||"erreur inconnue"}.`:`Plan generation failed: ${detail||"unknown error"}.`;
+    // Keep known actionable reasons, never expose arbitrary provider exceptions.
+    const keys={desert_storm_plan_invalid:"planInvalid",desert_storm_plan_container_missing:"planContainer",
+      desert_storm_plan_render_failed:"planRender",desert_storm_battle_time_required:"battleTime"};
+    st.textContent=publicUiCopy(lang,"public."+ (keys[error?.code||error?.message]||"planFailed"));
    st.classList.remove("hidden");
  }
  function generateDesertStormPlan(){
    const st=$("#desertStormStatus");
      if(st){if(st.dataset)delete st.dataset.desertStormPlanSuccess;st.classList.add("hidden");st.textContent=""}
    if(!hasDeclaredAllianceCommandRole()){if(st){st.className="notice warn";st.textContent=managerOnlyMessage();st.classList.remove("hidden")}return}
-    if(!desertStormFeatureAccess()){if(st){st.className="notice warn";st.textContent=lang.startsWith("fr")?"Le roster canonique ou l’accès R4/R5 n’est pas confirmé. Actualise puis réessaie.":"Canonical roster or R4/R5 access is not confirmed. Refresh and try again.";st.classList.remove("hidden")}return}
+    if(!desertStormFeatureAccess()){if(st){st.className="notice warn";st.textContent=publicUiCopy(lang,"public.rosterAccess");st.classList.remove("hidden")}return}
    try{
      const ds=ensureDesertStormState(),members=activeAllianceRosterMembers(),selection=desertStormPlanSelection(members);
      if(!selection.registeredKeys.length){if(st){st.className="notice warn";st.textContent=t("ds_no_registered");st.classList.remove("hidden")}return}
@@ -4377,7 +5151,7 @@ $("#desertStormTime")?.addEventListener("change",e=>{if(!hasDeclaredAllianceComm
      const saved=saveState({renderUi:false});
       const rendered=renderDesertStormPlan(plan,{scrollIntoView:true});
       if(!rendered.ok)throw Object.assign(new Error(rendered.error||"desert_storm_plan_render_failed"),{code:rendered.error||"desert_storm_plan_render_failed"});
-     if(st){st.className=`notice${saved?"":" warn"}`;st.textContent=saved?t("ds_plan_ready"):(lang.startsWith("fr")?"Plan affiché, mais sa sauvegarde locale a échoué.":"Plan displayed, but local saving failed.");if(saved&&st.dataset)st.dataset.desertStormPlanSuccess="true";st.classList.remove("hidden")}
+     if(st){st.className=`notice${saved?"":" warn"}`;st.textContent=saved?t("ds_plan_ready"):publicUiCopy(lang,"public.planSaveFailed");if(saved&&st.dataset)st.dataset.desertStormPlanSuccess="true";st.classList.remove("hidden")}
     }catch(error){desertStormPlanGenerationError(error)}
  }
  $("#desertStormGenerateBtn")?.addEventListener("click",generateDesertStormPlan);
@@ -4390,13 +5164,13 @@ $("#canyonSearch")?.addEventListener("input",e=>{canyonSearchTerm=String(e.targe
   $("#allianceDrawer")?.addEventListener("click",event=>{const button=event.target?.closest?.("#canyonClearBtn");if(!button)return;event.preventDefault();clearCanyonSelection()});
  $("#canyonGenerateBtn")?.addEventListener("click",()=>{const message=$("#canyonStatusMessage");if(!desertStormSelectionAccess().allowed){if(message){message.className="notice warn";message.textContent=managerOnlyMessage();message.classList.remove("hidden")}return}if(!desertStormFeatureAccess())return;const canyon=ensureCanyonState(),members=activeAllianceRosterMembers(),now=new Date().toISOString();canyon.plan=canyonPlanForRoster(canyon,members);canyon.validated_at=null;canyon.validated_by=null;canyon.updated_at=now;state.alliance.updated_at=now;canyonActiveTab="plan";saveState();if(message){message.className="notice";message.textContent=canyon.plan.faction_to_confirm?"Plan générique créé · faction à confirmer.":"Plan Canyon créé · validation R4/R5 requise.";message.classList.remove("hidden")}});
 $("#canyonValidateBtn")?.addEventListener("click",()=>{if(!desertStormSelectionAccess().allowed)return;const canyon=ensureCanyonState();if(!canyon.plan)return;const now=new Date().toISOString();canyon.validated_at=now;canyon.validated_by=String(state.player?.name||state.player_id||"R4/R5");canyon.updated_at=now;state.alliance.updated_at=now;saveState();const message=$("#canyonStatusMessage");if(message){message.className="notice";message.textContent="Plan Canyon validé par un R4/R5.";message.classList.remove("hidden")}});
-$("#vsPlanBtn").addEventListener("click",async()=>{if(!requirePro())return;const j=await requestAdvice("vs");renderEventAdviceText("vs",j)});$("#seasonLifecycleSelect")?.addEventListener("change",()=>{const value=$("#seasonLifecycleSelect").value||"unknown",now=new Date().toISOString();state.season=repairSeasonState({...state.season,lifecycle:value,lifecycle_source:"manual",ended_at:(value==="ended"||value==="interseason")?(state.season.ended_at||now):null,updated_at:now});saveState();$("#seasonAdviceText").textContent=t("season_empty")});
+$("#seasonLifecycleSelect")?.addEventListener("change",()=>{const value=$("#seasonLifecycleSelect").value||"unknown",now=new Date().toISOString();state.season=repairSeasonState({...state.season,lifecycle:value,lifecycle_source:"manual",ended_at:(value==="ended"||value==="interseason")?(state.season.ended_at||now):null,updated_at:now});saveState();$("#seasonAdviceText").textContent=t("season_empty")});
 $("#seasonAdviceBtn").addEventListener("click",async()=>{if(!requirePro())return;const j=await requestAdvice("season");renderEventAdviceText("season",j)});
 document.addEventListener("click",async event=>{
   const button=event.target.closest?.("[data-event-strategy-copy]");if(!button)return;
   const text=button.closest(".eventStrategy")?.querySelector("pre")?.textContent||"";
-  try{await navigator.clipboard.writeText(text);button.textContent=lang==="fr"?"Copié":"Copied"}
-  catch{button.textContent=lang==="fr"?"Sélectionne le texte pour copier":"Select the text to copy"}
+  try{await navigator.clipboard.writeText(text);button.textContent=publicUiCopy(lang,"public.copied")}
+  catch{button.textContent=publicUiCopy(lang,"public.selectCopy")}
 });
 async function getAdvice(scope){const j=await requestAdvice(scope);return structuredAdviceText(scope,j)}
 
@@ -4860,8 +5634,16 @@ $("#supportSubmitBtn")?.addEventListener("click",submitSupportTicket);
 $("#supportRefreshBtn")?.addEventListener("click",refreshSupportTickets);
 
 function proMessage(text,ok=false){const el=$("#proMessage");if(!el)return;el.className=`notice${ok?"":" warn"}`;el.textContent=text}
+// The server mode alone never decides what the public sees: TEST tooling is
+// confined to non-public hosts and LIVE needs a server-confirmed ready state.
+function proCommercialSurface(){return commercialSurface({mode:proState?.mode,liveReady:Boolean(proState?.live_payments_enabled||proState?.live_provider_ready),host:location.hostname,native:isNativeWarBoost})}
 function renderProLiveConsent(){
   const box=$("#proLiveConsent"),blocked=$("#proLiveBlocked"),live=proState.mode==="live",ready=Boolean(proState.live_payments_enabled);
+  if(!["test","live"].includes(proCommercialSurface())){
+    box?.classList.add("hidden");blocked?.classList.add("hidden");$("#proBillingCountryDisclaimer")?.classList.add("hidden");
+    for(const id of ["proLiveTermsLink","proLivePrivacyLink"]){const link=$("#"+id);link?.removeAttribute("href");link?.classList.add("hidden")}
+    return;
+  }
   const testCheckout=proState.mode==="test"&&Boolean(proState.test_checkout_enabled)&&Boolean(cloudSession?.user)&&!proState.subscription;
   box?.classList.toggle("hidden",!(live&&ready)&&!testCheckout);blocked?.classList.toggle("hidden",!live||ready);
   box?.querySelector("label.voiceToggle")?.classList.toggle("hidden",!live);
@@ -4885,7 +5667,7 @@ function renderProLiveConsent(){
     catch{link.removeAttribute("href");link.classList.add("hidden")}
   }
 }
-function renderCommercialPreview(){const box=$("#proCommercialPreview"),price=$("#commercialPreviewPrice"),note=$("#commercialPreviewNote");if(!box)return;if(isNativeWarBoost){box.classList.add("hidden");return}box.classList.remove("hidden");if(price)price.textContent=formatProPrice(proState.plan||{amount:499,currency:"eur"});if(note)note.textContent=proState.mode==="test"?"STRIPE TEST uniquement — aucun paiement réel. Abonnement mensuel, renouvellement automatique, résiliation en fin de période dans le portail client. TVA, factures et CGV à finaliser avant toute vente réelle.":proState.mode==="live"?t("pro_live_note"):t("commercial_preview_note")}
+function renderCommercialPreview(){const box=$("#proCommercialPreview"),price=$("#commercialPreviewPrice"),note=$("#commercialPreviewNote");if(!box)return;if(isNativeWarBoost){box.classList.add("hidden");return}box.classList.remove("hidden");const surface=proCommercialSurface();if(surface==="free"){const offer=publicOfferCopy(lang);if(price)price.textContent=offer.price;if(note)note.textContent=offer.note;return}if(price)price.textContent=formatProPrice(proState.plan||{amount:499,currency:"eur"});if(note)note.textContent=surface==="test"?"STRIPE TEST uniquement — aucun paiement réel. Abonnement mensuel, renouvellement automatique, résiliation en fin de période dans le portail client. TVA, factures et CGV à finaliser avant toute vente réelle.":proState.mode==="live"?t("pro_live_note"):t("commercial_preview_note")}
 function renderPro(){
   const pill=$("#proPill"),btn=$("#proActionBtn"),title=$("#proTitle"),price=$("#proPrice"),section=$("#proSection");
   if(!pill||!btn)return;
@@ -4898,6 +5680,19 @@ function renderPro(){
   }
   let portalBtn=$("#proPortalBtn");
   if(portalBtn&&!portalBtn.dataset.billingBound){portalBtn.addEventListener("click",()=>openProAction(true));portalBtn.dataset.billingBound="true"}
+  btn.classList.remove("hidden");
+  if(proCommercialSurface()==="free"){
+    // Public free launch: PRO is announced as coming soon. No purchase,
+    // portal, country or test-mode control exists here; real beta grants stay visible.
+    const offer=publicOfferCopy(lang),logged=Boolean(cloudSession?.user),included=Boolean(safeLaunchBetaMode()&&logged&&proState.active);
+    portalBtn?.classList.add("hidden");if(portalBtn)portalBtn.disabled=true;
+    section?.classList.toggle("betaIncluded",safeLaunchBetaMode());renderCommercialPreview();renderProLiveConsent();
+    pill.textContent=included?"BÊTA GRATUITE":proState.active?"PRO":"FREE";pill.classList.toggle("active",Boolean(proState.active));
+    if(!logged){title.textContent="WarBoost PRO";price.textContent=offer.signedOut;btn.textContent=t("login");btn.disabled=false;return}
+    btn.classList.add("hidden");btn.disabled=true;
+    if(included){title.textContent=t("beta_pro_included");price.textContent="Accès PRO gratuit conservé pendant la phase bêta.";return}
+    title.textContent="WarBoost PRO";price.textContent=proState.active?offer.active:offer.free;return;
+  }
   const live=proState.mode==="live",testEnabled=Boolean(proState.test_payments_enabled),liveEnabled=Boolean(proState.live_payments_enabled);
   if(portalBtn){portalBtn.classList.toggle("hidden",!proState.can_manage_billing||safeLaunchBetaMode()||Boolean(proState.subscription));portalBtn.disabled=live?!proState.live_provider_ready:!testEnabled;portalBtn.textContent=live?t("pro_live_cancel"):"Portail client · TEST"}
   const logged=Boolean(cloudSession?.user),beta=safeLaunchBetaMode(),included=Boolean(beta&&logged&&proState.active);
@@ -4912,10 +5707,10 @@ function renderPro(){
   btn.textContent=manage?(live?t("pro_live_cancel"):"Portail client · TEST"):live?t("pro_live_checkout"):"Essayer Checkout · TEST";
   btn.disabled=manage?(live?!proState.live_provider_ready:!testEnabled):(live?!liveEnabled:!proState.test_checkout_enabled);
 }
-async function refreshPro(){if(!cloudSession?.access_token){proState={active:false,status:"free",configured:false,plan:null,beta:true,payments_enabled:false,test_payments_enabled:false,live_payments_enabled:false,commercial_preview:true,subscription:null};renderPro();return}try{const r=await fetchSessionCritical("/api/pro",{cache:"no-store",headers:authHeaders()},8000),j=await r.json().catch(()=>({}));if(r.ok)proState={...j,active:Boolean(j.active),beta:j.beta!==false,payments_enabled:Boolean(j.payments_enabled),test_payments_enabled:Boolean(j.test_payments_enabled),live_payments_enabled:Boolean(j.live_payments_enabled),entitlement:j.entitlement||null};else proState={active:false,status:"free",configured:false,plan:null,beta:true,payments_enabled:false,test_payments_enabled:false,live_payments_enabled:false,commercial_preview:true,subscription:null}}catch{proState={active:false,status:"free",configured:false,plan:null,beta:true,payments_enabled:false,test_payments_enabled:false,live_payments_enabled:false,commercial_preview:true,subscription:null}}renderPro();const result=new URLSearchParams(location.search).get("billing");if(result==="test-success")proMessage(proState.active?"Droit PRO confirmé par le serveur. Aucun paiement réel.":"Retour Checkout TEST reçu. Activation en attente du webhook Stripe ; ce retour seul ne donne aucun droit.");if(result==="live-success")proMessage(proState.active?"Droit PRO confirmé par le serveur après webhook signé.":"Retour Checkout reçu. L’accès reste en attente du webhook signé; le retour navigateur seul ne donne aucun droit.")}
+async function refreshPro(){if(!cloudSession?.access_token){proState={active:false,status:"free",configured:false,plan:null,beta:true,payments_enabled:false,test_payments_enabled:false,live_payments_enabled:false,commercial_preview:true,subscription:null};renderPro();return}try{const r=await fetchSessionCritical("/api/pro",{cache:"no-store",headers:authHeaders()},8000),j=await r.json().catch(()=>({}));if(r.ok)proState={...j,active:Boolean(j.active),beta:j.beta!==false,payments_enabled:Boolean(j.payments_enabled),test_payments_enabled:Boolean(j.test_payments_enabled),live_payments_enabled:Boolean(j.live_payments_enabled),entitlement:j.entitlement||null};else proState={active:false,status:"free",configured:false,plan:null,beta:true,payments_enabled:false,test_payments_enabled:false,live_payments_enabled:false,commercial_preview:true,subscription:null}}catch{proState={active:false,status:"free",configured:false,plan:null,beta:true,payments_enabled:false,test_payments_enabled:false,live_payments_enabled:false,commercial_preview:true,subscription:null}}renderPro();const result=new URLSearchParams(location.search).get("billing"),surface=proCommercialSurface();if(result==="test-success"&&surface==="test")proMessage(proState.active?"Droit PRO confirmé par le serveur. Aucun paiement réel.":"Retour Checkout TEST reçu. Activation en attente du webhook Stripe ; ce retour seul ne donne aucun droit.");if(result==="live-success"&&surface==="live")proMessage(proState.active?"Droit PRO confirmé par le serveur après webhook signé.":"Retour Checkout reçu. L’accès reste en attente du webhook signé; le retour navigateur seul ne donne aucun droit.")}
 function requirePro(){if(safeLaunchBetaMode()){if(!requireBetaAccess()||!requireBetaConsent())return false;return true}if(proState.active)return true;openDrawer("account");setTimeout(()=>$("#proSection")?.scrollIntoView({behavior:"smooth",block:"center"}),160);proMessage(cloudSession?.user?t("pro_required"):t("connect_pro"));return false}
 let proActionBusy=false;
-async function openProAction(portalOnly=false){if(!cloudSession?.user){openDrawer("account");return}if(proState.beta!==false&&!proState.can_manage_billing){proMessage(t("beta_payment_disabled"),true);return}if(proActionBusy){proMessage(t("commercial_payment_not_ready"));return}const live=proState.mode==="live",mode=live?"live":"test",action=portalOnly===true||proState.subscription||(safeLaunchBetaMode()&&proState.can_manage_billing)?"portal":"checkout",ready=action==="portal"?(live?Boolean(proState.live_provider_ready):Boolean(proState.test_payments_enabled)):(live?Boolean(proState.live_payments_enabled):Boolean(proState.test_checkout_enabled));if(!ready){proMessage(t("commercial_payment_not_ready"));return}const liveConsent=$("#proLiveConsentAccepted"),billingCountry=$("#proLiveBillingCountry");if(live&&action==="checkout"&&liveConsent?.checked!==true){proMessage(t("pro_live_consent"));return}if(action==="checkout"&&!/^[A-Z]{2}$/.test(String(billingCountry?.value||""))){proMessage(t("pro_country_required"));return}const btn=$("#proActionBtn");proActionBusy=true;if(btn){btn.disabled=true;btn.textContent="…"}try{const payload={action};if(action==="checkout"){payload.billing_country=billingCountry.value;if(live)Object.assign(payload,{commercial_consent_accepted:true,commercial_consent_version:proState.commercial_consent_version})}const {response:r,json:j}=await fetchJsonBounded("/api/pro",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)},15000);const url=new URL(String(j.url||""),"https://invalid.test");if(!r.ok||j.mode!==mode||(live?j.live!==true:j.test!==true)||url.protocol!=="https:"||!["checkout.stripe.com","billing.stripe.com"].includes(url.hostname))throw new Error(j.message||j.error||t("commercial_payment_not_ready"));location.href=url.href}catch(e){proMessage(e.message||t("commercial_payment_not_ready"))}finally{proActionBusy=false;renderPro()}}
+async function openProAction(portalOnly=false){if(!cloudSession?.user){openDrawer("account");return}if(!["test","live"].includes(proCommercialSurface())){proMessage(t("commercial_payment_not_ready"));return}if(proState.beta!==false&&!proState.can_manage_billing){proMessage(t("beta_payment_disabled"),true);return}if(proActionBusy){proMessage(t("commercial_payment_not_ready"));return}const live=proState.mode==="live",mode=live?"live":"test",action=portalOnly===true||proState.subscription||(safeLaunchBetaMode()&&proState.can_manage_billing)?"portal":"checkout",ready=action==="portal"?(live?Boolean(proState.live_provider_ready):Boolean(proState.test_payments_enabled)):(live?Boolean(proState.live_payments_enabled):Boolean(proState.test_checkout_enabled));if(!ready){proMessage(t("commercial_payment_not_ready"));return}const liveConsent=$("#proLiveConsentAccepted"),billingCountry=$("#proLiveBillingCountry");if(live&&action==="checkout"&&liveConsent?.checked!==true){proMessage(t("pro_live_consent"));return}if(action==="checkout"&&!/^[A-Z]{2}$/.test(String(billingCountry?.value||""))){proMessage(t("pro_country_required"));return}const btn=$("#proActionBtn");proActionBusy=true;if(btn){btn.disabled=true;btn.textContent="…"}try{const payload={action};if(action==="checkout"){payload.billing_country=billingCountry.value;if(live)Object.assign(payload,{commercial_consent_accepted:true,commercial_consent_version:proState.commercial_consent_version})}const {response:r,json:j}=await fetchJsonBounded("/api/pro",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)},15000);const url=new URL(String(j.url||""),"https://invalid.test");if(!r.ok||j.mode!==mode||(live?j.live!==true:j.test!==true)||url.protocol!=="https:"||!["checkout.stripe.com","billing.stripe.com"].includes(url.hostname))throw new Error(j.message||j.error||t("commercial_payment_not_ready"));location.href=url.href}catch(e){proMessage(e.message||t("commercial_payment_not_ready"))}finally{proActionBusy=false;renderPro()}}
 $("#betaConsent")?.addEventListener("change",async e=>{const key=betaConsentStorageKey();if(!key){e.target.checked=false;return}if(e.target.checked){localStorage.setItem(key,"1");if(cloudSession?.access_token){resetBootstrapDiagnostics("consent");const pulled=await restoreAuthenticatedProfile(safeClone(state),{reason:"consent"});/* legacy: await pullServerState(safeClone(state),{fastRestore:true}) */if((pulled?.ok||pulled?.cloud_empty)&&betaAccessAllowed()&&hasMeaningfulCore(state))void pushServerState();void refreshPro()}}else{localStorage.removeItem(key);betaState={...betaState,restore_error:null};render();renderBeta();renderPro()}});
 $("#betaRestoreRetryBtn")?.addEventListener("click",retryCloudProfileRestore);
 $("#betaFeedbackBtn")?.addEventListener("click",()=>{if(!requireBetaAccess())return;openDrawer("feedback")});
@@ -5003,9 +5798,22 @@ $("#resendOtpBtn")?.addEventListener("click",async()=>{
 }
 $("#betaCodeActivateBtn")?.addEventListener("click",activateBetaCode);
 $("#betaAccessCode")?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();activateBetaCode()}});
+$("#playerAvatarRemoveBtn")?.addEventListener("click",async()=>{
+  const userId=String(cloudSession?.user?.id||"");
+  if(!userId||String(state?.player_id||"")!==userId||!normalizeProfileAvatarDataUrl(state?.player?.profile_avatar_data_url))return;
+  const removedAt=new Date().toISOString();
+  state.player=removeProfileAvatar(state.player,removedAt);
+  const status=$("#playerAvatarRemovalStatus");
+  if(status){status.className="notice";status.textContent=t("profile_avatar_removal_pending");status.classList.remove("hidden")}
+  saveState();
+  const result=await pushServerState({userRequested:true});
+  if(String(cloudSession?.user?.id||"")!==userId||String(state?.player_id||"")!==userId)return;
+  if(status){status.textContent=result?.ok?t("profile_avatar_removal_synced"):t("profile_avatar_removal_pending");status.className=`notice${result?.ok?"":" warn"}`;status.classList.remove("hidden")}
+});
 $("#logoutBtn")?.addEventListener("click",async()=>{
   const signedOutUserId=String(cloudSession?.user?.id||""),signOutClient=cloud;
   if(signedOutUserId&&String(state?.player_id||"")===signedOutUserId)rememberAccountState(signedOutUserId,state);
+  clearActiveProfileAvatarFromMemory();
   // Let the Auth adapter emit its synchronous SIGNED_OUT transition while it
   // can still observe the old owner (pending scan/session cleanup).
   let signOutPending;
@@ -5021,6 +5829,7 @@ $("#logoutBtn")?.addEventListener("click",async()=>{
   }
 });
 mountAccountDeletion({
+  getLocale:()=>lang,
   getSession:()=>cloudSession,
   onDeleting:()=>{suppressPush=true;clearTimeout(pushTimer);clearTimeout(cloudRetryTimer);cloudRetryTimer=null},
   onFailure:()=>{suppressPush=false},
@@ -5046,14 +5855,25 @@ if(new URLSearchParams(location.search).has("account")||new URLSearchParams(loca
 document.addEventListener("click",e=>{const btn=e.target.closest?.("[data-inline-hero-save]");if(!btn)return;e.preventDefault();e.stopPropagation();const container=btn.closest?.("[data-inline-confirm]");saveInlineHeroNames(btn.dataset.inlineHeroSave,container,btn)});
 document.addEventListener("click",e=>{const btn=e.target.closest?.(".heroConfirmAction[data-hero-confirm]");if(!btn)return;e.preventDefault();e.stopPropagation();startHeroConfirmation(btn.dataset.heroConfirm)});
 $("#saveHeroNamesBtn")?.addEventListener("click",saveHeroConfirmation);$("#skipHeroNamesBtn")?.addEventListener("click",skipHeroConfirmation);
+idleHome=createIdleHomeController({
+  closeDrawers:()=>closeDrawers(),
+  clearReturnView:()=>returnViewController?.clear(),
+  getLocale:()=>lang,
+  hasCapture:()=>Boolean(scanImageData||scanImageDataList.length||rosterScanFiles.length||
+    rosterScanDraft.length||pendingScanReview||pendingHeroSuggestions.length||pendingExclusiveScan.length)
+});
 idleLifecycle=createIdleLifecycle({
-  onSuspend:()=>{stopForegroundRefreshes();loadingScreen?.show("resume","cloud")},
+  isOperationPending:()=>Boolean(activeLoadingOperations||accountSaveBusy||proActionBusy||
+    playerAdvicePendingSignature||supportBusy||squadReviewPending||rosterImportInFlight),
+  isDraftPending:()=>Boolean(idleHome?.hasDraft()),
+  onSuspend:()=>{ownerStatisticsMenu?.closePanel();stopForegroundRefreshes();loadingScreen?.show("resume","cloud")},
   onBackground:()=>stopForegroundRefreshes(),
   onResume:({reason})=>performIdleResume(reason),
-  onRecentReturn:({reason})=>{startForegroundRefreshes();queueCriticalUiRepaint();void reconcileAuthenticatedRuntime(reason)}
+  onRecentReturn:({reason})=>{if(idleHome?.hasDraft())return;startForegroundRefreshes();queueCriticalUiRepaint();void reconcileAuthenticatedRuntime(reason)}
 });
 window.addEventListener("online",()=>{
-  queueCriticalUiRepaint();
+  if(idleHome?.hasDraft()&&!idleLifecycle?.isIdleDue())return;
+  if(!idleHome?.hasDraft())queueCriticalUiRepaint();
   if(idleLifecycle?.isIdleDue())void idleLifecycle.returnFrom("online",{bypassRetryThrottle:true});
   else void reconcileAuthenticatedRuntime("online",{force:true});
 });
@@ -5063,7 +5883,10 @@ const freshLaunch=createFreshLaunchController({
   resetTemporary:()=>{resetPendingScanUi();const type=$("#scanType");if(type)type.value="profile";updateScanCaptureMode()},
   closeTemporary:()=>closeDrawers(),
   clearReturnView:()=>returnViewController?.clear(),
-  clearCaptures:clearPendingScanSession,clearLegacyCaptures:clearLegacyPendingScans
+  clearCaptures:clearPendingScanSession,clearLegacyCaptures:clearLegacyPendingScans,
+  // BFCache/pagehide is not a fresh document: idle lifecycle owns the deadline,
+  // including an open gallery, active request or unconfirmed form.
+  resetOnPageTransition:false
 });
 const STARTUP_MODE_STORAGE_KEY="warboost-startup-mode";
 const STARTUP_SCAN_RESTORE_WAIT_MS=5000;
@@ -5105,6 +5928,10 @@ $("#loadingRetry")?.addEventListener("click",async()=>{
   if(stage==="expired"){
     await loadingScreen?.hide();
     openDrawer("account");
+    return;
+  }
+  if(idleLifecycle?.isIdleDue()){
+    await idleLifecycle.returnFrom("manual-retry",{bypassRetryThrottle:true});
     return;
   }
   idleLifecycle?.continueOffline();
