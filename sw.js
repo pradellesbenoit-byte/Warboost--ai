@@ -7,7 +7,7 @@
 // Legacy cache verification marker: warboost-v2-5-28-hf8-6-27-critical-ui-repaint-reliability
 // Legacy cache verification marker: warboost-v2-5-28-hf8-6-28-mobile-ui-stabilization
 // Scan request restore: keep server-side scan completion authoritative; browser no longer aborts /api/scan at 60 s.
-const CACHE="warboost-v2-5-32-stripe-test-preparation-r1-beta-activation-atomic-r1-capacitor-wrapper-r1-fresh-launch-r1-squad-provenance-r1-full-roster-recognition-r1-real-hero-references-r1-attested-hero-variants-r1-ew-equipment-boundary-r1-mixed-squad-captures-r1-current-formation-six-r1-no-weapon-power-joint-vision-r1-legacy-layout-restored-r1-squad-target-r1-analysis-audit-r2-scan-inline-w-r2-knowledge-guidance-r2-roster-sync-diagnostic-r1-roster-only-r1-inline-loading-r1";
+const CACHE="warboost-v2-5-32-stripe-test-preparation-r1-beta-activation-atomic-r1-capacitor-wrapper-r1-fresh-launch-r1-squad-provenance-r1-full-roster-recognition-r1-real-hero-references-r1-attested-hero-variants-r1-ew-equipment-boundary-r1-mixed-squad-captures-r1-current-formation-six-r1-no-weapon-power-joint-vision-r1-legacy-layout-restored-r1-squad-target-r1-analysis-audit-r2-scan-inline-w-r2-knowledge-guidance-r2-roster-sync-diagnostic-r1-roster-only-r1-inline-loading-r1-season-manual-coach-r1";
 // Legacy cache verification marker: warboost-v2-5-28-hf8-6-25-player-launch-integrity
 // Legacy verification marker: warboost-v2-5-28-hf8-6-18-fast-login-restore
 // Legacy verification marker: warboost-v2-5-28-hf8-6-16-auth-session-commit-reliability
@@ -25,6 +25,7 @@ SHELL.push("/lib/pending-account-cache.js","/lib/desert-storm-plan-ui.js?v=hf863
 SHELL.push("/lib/loading-screen.js?v=warboost-startup-screen-r2","/lib/return-view.js?v=warboost-startup-screen-r1","/lib/idle-lifecycle.js?v=warboost-startup-screen-r1","/loading-screen.css?v=warboost-startup-screen-r2","/app.js?v=warboost-startup-screen-r2","/publisher-ui.js?v=hf8630-desert-storm-plan-r2");
 SHELL.push("/lib/scan-review.js","/lib/scan-review-presentation.js","/lib/scan-review-markup.js","/lib/squad-freshness.js");
 SHELL.push("/lib/player-hq.js","/app.js?v=player-hq-confirmation-r1");
+SHELL.push("/lib/season-manual-state.js","/lib/season-manual-copy.js","/lib/season-manual-guidance.js","/lib/season-lifecycle.js","/lib/season7-guidance.js","/lib/field-freshness.js");
 SHELL.push("/lib/player-scan-types.js");
 SHELL.push("/lib/technology-scan.js","/lib/technology-advisor.js","/lib/ai-advice-reliability.js","/technology-advice.css");
 SHELL.push("/assets/warboost-loading-scene.webp");

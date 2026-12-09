@@ -29,13 +29,13 @@ test("saved zero resistance stays zero and is not labeled in-game verified",()=>
 });
 test("S7 with no lifecycle source requires confirmation",()=>{
   const out=buildSeason7Guidance({...active,season:{...active.season,lifecycle_source:null}},"en",now);
-  assert.equal(out.status,"refresh_required");
+  assert.equal(out.status,"general_only");
   assert.equal(out.refresh_required,true);
   assert.deepEqual(out.domains,[]);
 });
 test("arbitrary lifecycle tags do not count as owner confirmation",()=>{
   const out=buildSeason7Guidance({...active,season:{...active.season,lifecycle_source:"inferred"}},"en",now);
-  assert.equal(out.status,"refresh_required");
+  assert.equal(out.status,"general_only");
 });
 test("day alone never activates S7",()=>{
   const out=buildSeason7Guidance({season:{number:7,day:4,updated_at:stamp}},"en",now);
@@ -43,17 +43,17 @@ test("day alone never activates S7",()=>{
 });
 test("missing timestamp blocks numeric S7 advice",()=>{
   const out=buildSeason7Guidance({...active,season:{...active.season,updated_at:null}},"en",now);
-  assert.equal(out.status,"refresh_required");
+  assert.equal(out.status,"general_only");
   assert.equal(out.numeric_upgrade_advice,false);
 });
 test("stale S7 state requires refresh and reveals no domain recommendations",()=>{
   const out=buildSeason7Guidance({...active,season:{...active.season,updated_at:new Date(now-73*3600000).toISOString()}},"en",now);
-  assert.equal(out.status,"refresh_required");
+  assert.equal(out.status,"general_only");
   assert.equal(out.domains.length,0);
 });
 test("future-dated S7 state is rejected",()=>{
   const out=buildSeason7Guidance({...active,season:{...active.season,updated_at:new Date(now+10*60000).toISOString()}},"en",now);
-  assert.equal(out.status,"refresh_required");
+  assert.equal(out.status,"general_only");
 });
 test("S6 remains outside S7 guidance",()=>{
   const out=buildSeason7Guidance({...active,season:{...active.season,number:6}},"en",now);
@@ -65,6 +65,14 @@ test("ended S7 does not receive active-season guidance",()=>{
   const out=buildSeason7Guidance({...active,season:{...active.season,lifecycle:"ended"}},"en",now);
   assert.equal(out.status,"not_s7");
   assert.equal(out.active,false);
+});
+test("manual S7 pre-season gives preparation advice without active-season claims",()=>{
+  const out=buildSeason7Guidance({season:{number:7,lifecycle:"preseason",lifecycle_source:"manual",updated_at:stamp}},"fr-FR",now);
+  assert.equal(out.status,"preseason_confirmed");
+  assert.equal(out.active,false);
+  assert.equal(out.preseason_observed,true);
+  assert.match(out.summary,/prépare.*S7/i);
+  assert.match(out.summary,/sans supposer qu’ils sont actifs/i);
 });
 test("unknown season asks for confirmation without S7 numbers",()=>{
   const out=buildSeason7Guidance({season:{lifecycle:"unknown"}},"fr",now);
@@ -171,9 +179,10 @@ test("season advice for S6 does not append S7 recommendations",()=>{
 });
 test("season advice for stale S7 asks refresh without listing S7 actions",()=>{
   const out=buildSeasonAdvice({...active,season:{...active.season,updated_at:"2026-11-20T00:00:00.000Z"}},"en-GB");
-  assert.equal(out.season7_guidance.status,"refresh_required");
+  assert.equal(out.season7_guidance.status,"general_only");
   assert.match(out.advice,/confirm or refresh/i);
-  assert.doesNotMatch(out.advice,/Blessing Fountain|Gold Dust/i);
+  assert.match(out.advice,/Mithril|Curse Research Lab|Gold Dust/i);
+  assert.equal(out.season7_guidance.domains.length,0);
 });
 test("season advice never uses day-only inferred S7 as active",()=>{
   const inferred={season:{number:7,day:3,total_days:40,updated_at:stamp},squads:[]};

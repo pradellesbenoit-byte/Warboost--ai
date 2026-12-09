@@ -1681,6 +1681,15 @@ function buildSeasonAdviceCore(state,locale){
     ?adviceCopyScope().messages.text("season7_domain_profession_engineer"):
     ["war_leader","warlord"].includes(professionKey)
       ?adviceCopyScope().messages.text("season7_domain_profession_warlord"):null;
+  const season7Guidance=buildSeason7Guidance(state,locale);
+  if(season7Guidance.status==="preseason_confirmed"){
+    const advice=adviceCopyScope().messages.text("season_manual_preparation_advice");
+    return {advice,confidence:58,priorities:[{rank:1,kind:"preparation",text:advice}],
+      day:null,total_days:null,progress_pct:null,progress_applicable:false,
+      profession:null,last_known_profession:s.profession||null,resistance:null,
+      lifecycle:"preseason",season_active:false,season6_awakening:null,data_quality:"medium",
+      data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
+  }
   if(lifecycle==="ended"||lifecycle==="interseason"){
     const historicalProfession=s.profession||null,confidence=Math.max(55,Math.min(92,(s.lifecycle_source?82:68)-(freshness?.confidence_penalty||0)/2));
     const inter=lifecycle==="interseason";
@@ -1699,7 +1708,7 @@ function buildSeasonAdviceCore(state,locale){
     const text=staleSeasonRefreshText(localePack(locale),s.number),confidence=24;
     return {advice:text,confidence,priorities:[{rank:1,kind:"refresh",text}],day:null,total_days:null,progress_pct:null,progress_applicable:false,profession:null,last_known_profession:lastKnownSeason.profession,last_known_season:lastKnownSeason,resistance:null,lifecycle:"unknown",season_active:false,season6_awakening:null,data_quality:"low",data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
   }
-  if(Number(s.number)===7&&buildSeason7Guidance(state,locale).status!=="active_confirmed"){
+  if(Number(s.number)===7&&season7Guidance.status!=="active_confirmed"){
     const text=pack.confirm_state,confidence=24;
     return {advice:text,confidence,priorities:[{rank:1,kind:"refresh",text}],day:null,total_days:null,progress_pct:null,progress_applicable:false,profession:null,last_known_profession:s.profession||null,last_known_season:{name:s.name||null,number:7,profession:s.profession||null},resistance:null,lifecycle:"unknown",season_active:false,season6_awakening:null,data_quality:"low",data_freshness:freshness,engine:`warboost-season-ai-v${ENGINE_VERSION}`};
   }
@@ -1729,9 +1738,17 @@ function buildSeasonAdvice(state,locale){
     scope.messages.annotate(buildSeasonAdvice(state,locale)));
   const advice=buildSeasonAdviceCore(state,locale);
   const season7Guidance=buildSeason7Guidance(state,locale);
-  const s7Text=season7Guidance.status==="active_confirmed"&&adviceLanguage(season7Guidance.copy_locale)===adviceLanguage(locale)
-    ?`${season7Guidance.summary} ${season7Guidance.domains.map(row=>row.guidance).join(" ")}`
-    :season7Guidance.refresh_required&&adviceLanguage(season7Guidance.copy_locale)===adviceLanguage(locale)?season7Guidance.summary:"";
+  let s7Text="";
+  if(adviceLanguage(season7Guidance.copy_locale)===adviceLanguage(locale)){
+    if(season7Guidance.status==="active_confirmed"){
+      s7Text=apiJoin([season7Guidance.summary,adviceCopyScope().messages.text("season_manual_building_guidance"),
+        ...season7Guidance.domains.map(row=>row.guidance)]," ");
+    }else if(season7Guidance.status==="general_only"){
+      const general=buildSeason7Guidance({season:{number:7,lifecycle:"active",lifecycle_source:"manual",
+        updated_at:new Date().toISOString()}},locale);
+      s7Text=apiJoin([...general.domains.map(row=>row.guidance),season7Guidance.summary]," ");
+    }else if(season7Guidance.refresh_required)s7Text=season7Guidance.summary;
+  }
   return {...advice,advice:[advice.advice,s7Text].filter(Boolean).join(" "),season7_guidance:season7Guidance,
     event_strategy:eventStrategyFromState(state,"season",{context:{...state?.season,lifecycle:advice.lifecycle}})};
 }

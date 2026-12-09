@@ -307,9 +307,44 @@
     <div class="drawerHandle"></div><div class="drawerHeader"><h2>🌍 <span data-i18n="season">Saison</span></h2><button class="closeBtn" type="button" data-close data-i18n-aria="close" aria-label="Fermer">×</button></div>
     <div class="summaryBar"><div class="stat"><span data-i18n="season">Saison</span><b id="sName">—</b></div><div class="stat"><span data-i18n="day_label">Jour</span><b id="sDay">—</b></div><div class="stat"><span id="seasonProfessionLabel" data-i18n="profession">Profession</span><b id="sProfession">—</b></div></div>
     <div id="seasonAccessNotice" class="notice warn" style="margin-top:10px"></div>
-    <button id="scanSeasonBtn" class="secondaryBtn wideBtn" type="button" style="margin-top:8px">📸 <span data-i18n="season_scan_now">Actualiser la saison par capture</span></button>
-    <div class="section"><div class="sectionTitle"><h3 id="seasonSectionTitle" data-i18n="season_progress">Progression</h3><span id="seasonProgressLabel" class="pill">—</span></div><div class="progress hidden"><i id="seasonProgressBar" style="width:0%"></i></div><div class="field" style="margin-top:10px"><label data-i18n="season_state">État de saison</label><select id="seasonLifecycleSelect" class="fieldSelect"><option value="unknown" data-i18n="season_state_auto">Auto / à confirmer</option><option value="active" data-i18n="season_state_active">Active</option><option value="ended" data-i18n="season_state_ended">Terminée</option><option value="interseason" data-i18n="season_state_interseason">Entre-saisons</option></select></div><p id="seasonStatus" class="heroText" style="margin:10px 0 0" data-i18n="season_wait">WarBoost conserve l'état de la saison et le met à jour via la synchro publique ou les scans.</p></div>
-    <div class="section"><div class="sectionTitle"><h3 data-i18n="season_advice">Conseil de saison</h3><button id="seasonAdviceBtn" class="smallBtn">💎 <span data-i18n="refresh">Actualiser</span></button></div><p id="seasonAdviceText" class="heroText" style="margin:0" data-i18n="season_empty">WarBoost utilise uniquement l’état de saison confirmé et n’active aucun conseil saisonnier spécifique quand la saison n’est pas active.</p></div>
+    <div class="section">
+      <div class="sectionTitle"><h3 data-i18n="season_manual_title">Confirmer ta saison</h3></div>
+      <p class="heroText" data-i18n="season_manual_help">Renseigne seulement ce que tu peux confirmer dans ton jeu. Aucun scan ni numéro de serveur n’est requis.</p>
+      <p class="privacyText" data-i18n="season_manual_server_optional">Cette déclaration est enregistrée sur ton profil et le serveur actuel s’il est connu.</p>
+      <form class="settingsForm" id="seasonManualForm">
+        <div class="field"><label for="seasonProfileNumber" data-i18n="season">Saison</label><select id="seasonProfileNumber" class="fieldSelect"><option value="" data-i18n="season_manual_number_unknown">Autre / indéterminée</option><option value="1">S1</option><option value="2">S2</option><option value="3">S3</option><option value="4">S4</option><option value="5">S5</option><option value="6">S6</option><option value="7">S7</option><option value="future">S8+</option></select></div>
+        <div id="seasonManualFutureNumberWrap" class="field hidden"><label for="seasonManualFutureNumber" data-i18n="season">Saison</label><input id="seasonManualFutureNumber" class="fieldInput" type="number" min="8" max="9007199254740991" step="1" inputmode="numeric" disabled></div>
+        <div class="field"><label for="seasonLifecycleSelect" data-i18n="season_state">État de saison</label><select id="seasonLifecycleSelect" class="fieldSelect"><option value="unknown" data-i18n="season_unknown">Inconnu</option><option value="preseason" data-i18n="season_manual_preseason">Pré-saison</option><option value="active" data-i18n="season_state_active">Active</option><option value="ended" data-i18n="season_state_ended">Terminée</option><option value="interseason" data-i18n="season_state_interseason">Entre-saisons</option></select></div>
+        <div class="field"><label for="seasonManualDay" data-i18n="day_label">Jour</label><input id="seasonManualDay" class="fieldInput" type="number" min="0" step="1" inputmode="numeric"></div>
+        <div class="field"><label for="seasonManualProgress" data-i18n="season_progress">Progression</label><input id="seasonManualProgress" class="fieldInput" type="number" min="0" max="100" step="any" inputmode="decimal"></div>
+        <div class="field"><label for="seasonManualProfession" data-i18n="profession">Profession</label><input id="seasonManualProfession" class="fieldInput" type="text" maxlength="60"></div>
+        <div class="field"><label for="seasonManualResistance" data-i18n="season7_domain_curse_resistance">Résistance à la malédiction</label><input id="seasonManualResistance" class="fieldInput" type="number" min="0" step="any" inputmode="decimal"></div>
+        <button id="seasonManualSaveBtn" class="primaryAction wideBtn" type="submit" data-i18n="save">Enregistrer</button>
+        <div id="seasonManualStatus" class="notice hidden" role="status" aria-live="polite"></div>
+      </form>
+    </div>
+    <div class="section">
+      <div class="sectionTitle"><h3 data-i18n="season_advice">Conseil de saison</h3><button id="seasonAdviceBtn" class="smallBtn">💎 <span data-i18n="pro_feature4">Conseils Saison avancés</span></button></div>
+      <p id="seasonAdviceText" class="heroText" style="margin:0" data-i18n="season_manual_general">Les conseils généraux restent disponibles. Confirme la saison uniquement pour personnaliser les conseils.</p>
+      <div id="seasonManualPriorities" class="seasonManualPriorities"></div>
+      <div id="seasonManualAvoid" class="seasonManualAvoid"></div>
+    </div>
+    <div class="section">
+      <div class="sectionTitle"><h3 data-i18n="season_manual_topics_title">Questions par thème</h3></div>
+      <label for="seasonManualTopic" class="privacyText" data-i18n="season_manual_topic_question">Choisis un thème pour consulter les références de jeu vérifiées.</label>
+      <select id="seasonManualTopic" class="fieldSelect">
+        <option value="" data-i18n="season_manual_topic_question">Choisir un thème</option>
+        <option value="resources" data-i18n="season_manual_topic_resources">Ressources et bâtiments</option>
+        <option value="curses" data-i18n="season_manual_topic_curses">Recherche des malédictions</option>
+        <option value="worms" data-i18n="season_manual_topic_worms">Vers des sables</option>
+        <option value="battle" data-i18n="season_manual_topic_battle">Plans de combat et protecteurs</option>
+        <option value="alliance" data-i18n="season_manual_topic_alliance">Alliance</option>
+        <option value="boosts" data-i18n="season_manual_topic_boosts">Bonus</option>
+        <option value="profession_shop" data-i18n="season_manual_topic_profession">Profession et boutique</option>
+      </select>
+      <div id="seasonManualTopicAnswer" class="seasonManualTopicAnswer" aria-live="polite"></div>
+      <p class="privacyText" data-i18n="season_manual_no_free_answer">Choisis un thème ; les réponses IA libres ne sont pas disponibles dans cette rubrique.</p>
+    </div>
   </section>
 
   <section id="qg35CoachDrawer" class="drawer qg35Drawer" aria-hidden="true">
