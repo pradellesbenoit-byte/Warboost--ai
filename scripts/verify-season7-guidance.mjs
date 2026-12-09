@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {SEASON7_DOMAIN_COPY} from "../lib/season7-domain-copy.js";
 import {buildSeason7Guidance} from "../lib/season7-guidance.js";
 import {buildPlayerAnalysis,buildShopAdvice,buildAllianceAdvice,buildSeasonAdvice,buildSevenDayPlan} from "../api/advice.js";
 import {buildTechnologyAdvice} from "../lib/technology-advisor.js";
@@ -218,4 +219,32 @@ test("non-leader alliance advice does not claim R4/R5 authority",()=>{
   assert.equal(out.season7_guidance.domains[2].status,"server_rules_need_review");
 });
 
+test("explicit fresh scanned S7 provides only qualitative guidance",()=>{
+  const out=buildSeason7Guidance({...active,season:{...active.season,lifecycle_source:"scan"}},"fr",now);
+  assert.equal(out.active,true);assert.equal(out.numeric_upgrade_advice,false);assert.equal(out.server_dates_inferred,false);
+  assert.match(out.domains[0].guidance,/Mithril.*Fontaine de bénédiction.*eau sacrée/i);
+  assert.match(out.domains[1].guidance,/cellules de puissance/i);
+  assert.match(out.domains[2].guidance,/Orgrain.*vers/i);
+  assert.match(out.domains[5].guidance,/Murphy.*Carlie.*McGregor/);
+});
+test("explicit scanned preseason offers preparation but not active advice",()=>{
+  const state={season:{number:7,lifecycle:"interseason",lifecycle_source:"scan",focus:"s7_preseason",updated_at:stamp}};
+  const out=buildSeason7Guidance(state,"fr",now);
+  assert.equal(out.active,false);assert.equal(out.preseason_observed,true);assert.equal(out.status,"refresh_required");
+  assert.match(out.summary,/pré-saison/);assert.match(out.summary,/25 %/);
+  assert.deepEqual(out.domains,[]);
+  assert.equal(buildSeason7Guidance({...state,season:{...state.season,updated_at:null}},"fr",now).preseason_observed,false);
+  assert.equal(buildSeason7Guidance({...state,season:{...state.season,lifecycle:"ended"}},"fr",now).summary,null);
+  assert.equal(buildSeason7Guidance({...state,season:{...state.season,number:6}},"fr",now).summary,null);
+});
+test("all 23 locale variants render the 115 observed-rule translations",()=>{
+  for(const [locale,copy] of Object.entries(SEASON7_DOMAIN_COPY)){
+    const out=buildSeason7Guidance(active,locale,now);
+    for(const [idx,key] of [[0,"buildings"],[1,"battle"],[2,"alliance"],[5,"boosts"]]){
+      assert.ok(out.domains[idx].guidance.includes(copy["season7_rules_"+key]),locale+" "+key);
+    }
+    const pre=buildSeason7Guidance({...active,season:{...active.season,lifecycle:"interseason",lifecycle_source:"scan",focus:"s7_preseason"}},locale,now);
+    assert.ok(pre.summary.includes(copy.season7_rules_preparation),locale);
+  }
+});
 console.log(`Season 7 guidance: ${checks} checks passed.`);
