@@ -35,7 +35,7 @@ const confirmedState={
   exclusive_weapons:[{hero_name:"DVA",weapon_name:"DVA Exclusive",level:currentExclusive,power:currentPower,updated_at:confirmedAt,field_updated_at:{level:confirmedAt,power:confirmedAt},field_source:{level:"confirmed_scan",power:"confirmed_scan"}}],
   squads:[{id:1,updated_at:confirmedAt,composition_confirmed_at:confirmedAt,composition_source:"explicit_confirmation",confirmed_composition:["DVA","Kimberly","Murphy","Mason","Monica"],heroes:currentHeroes}],
   drone:{level:55,updated_at:confirmedAt,field_updated_at:{level:confirmedAt},field_source:{level:"confirmed_scan"}},
-  season:{number:10,updated_at:confirmedAt,field_updated_at:{number:confirmedAt},field_source:{number:"confirmed_scan"}},
+  season:{number:7,updated_at:confirmedAt,field_updated_at:{number:confirmedAt},field_source:{number:"confirmed_scan"}},
   technology:{hero_tech_pct:78,updated_at:confirmedAt,field_updated_at:{hero_tech_pct:confirmedAt},field_source:{hero_tech_pct:"confirmed_scan"}}
 };
 const staleCloudState={
@@ -45,7 +45,7 @@ const staleCloudState={
   exclusive_weapons:[{hero_name:"DVA",weapon_name:"DVA Exclusive",level:26,power:7000000,updated_at:staleEnvelopeAt,field_updated_at:{level:oldAt,power:oldAt},field_source:{level:"confirmed_scan",power:"confirmed_scan"}}],
   squads:[{id:1,updated_at:staleEnvelopeAt,composition_confirmed_at:confirmedAt,composition_source:"explicit_confirmation",confirmed_composition:["DVA","Kimberly","Murphy","Mason","Monica"],heroes:oldHeroes}],
   drone:{level:31,updated_at:staleEnvelopeAt,field_updated_at:{level:oldAt},field_source:{level:"confirmed_scan"}},
-  season:{number:9,updated_at:staleEnvelopeAt,field_updated_at:{number:oldAt},field_source:{number:"confirmed_scan"}},
+  season:{number:6,updated_at:staleEnvelopeAt,field_updated_at:{number:oldAt},field_source:{number:"confirmed_scan"}},
   technology:{hero_tech_pct:60,updated_at:staleEnvelopeAt,field_updated_at:{hero_tech_pct:oldAt},field_source:{hero_tech_pct:"confirmed_scan"}}
 };
 

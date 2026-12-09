@@ -11,6 +11,7 @@
     "knowledge:refresh": "node scripts/refresh-last-war-knowledge.mjs",
     "test:knowledge-guidance": "node scripts/verify-knowledge-guidance.mjs",
     "test:season7-guidance": "node scripts/verify-season7-guidance.mjs",
+    "test:season-manual": "node scripts/verify-season-manual.mjs && npm run test:season7-guidance",
     "build": "npm run build:web",
     "build:web": "node scripts/build-web.mjs",
     "build:mobile": "node scripts/build-mobile-web.mjs",
