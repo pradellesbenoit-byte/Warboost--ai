@@ -437,15 +437,23 @@ export async function openaiVision({image,images,scanType,locale,allianceTag,kno
   },firstPass);
 }
 // Isolated S7 trial: explicit opt-in, project identity, and season-only scope.
-function seasonGatewayEnabled(scanType){
+// Vercel supplies the short-lived OIDC token on each function request; it is
+// not a deployment environment variable. Never log or persist this credential.
+export function seasonGatewayEnabled(scanType){
   return scanType==="season" && env("WARBOOST_S7_GATEWAY_TEST")==="1" &&
-    env("VERCEL_URL").startsWith("warboost-staging-isolated-") &&
-    Boolean(env("VERCEL_OIDC_TOKEN"));
+    env("VERCEL_URL").startsWith("warboost-staging-isolated-");
 }
-async function seasonGatewayVision({image,locale,timing}){
+export function seasonGatewayToken(scanType,req){
+  if(!seasonGatewayEnabled(scanType))return null;
+  const value=req?.headers?.["x-vercel-oidc-token"]??req?.headers?.["X-Vercel-OIDC-Token"];
+  return typeof value==="string"&&value.trim()?value.trim():null;
+}
+export async function seasonGatewayVision({image,locale,timing,oidcToken}){
+  if(typeof oidcToken!=="string"||!oidcToken.trim())
+    throw Object.assign(new Error("WarBoost test vision is not configured"),{status:503,code:"SCAN_NOT_CONFIGURED"});
   return timing.measure("vision_primary",async()=>{
     const r=await fetchWithTimeout("https://ai-gateway.vercel.sh/v1/responses",{
-      method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${env("VERCEL_OIDC_TOKEN")}`},
+      method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${oidcToken.trim()}`},
       body:JSON.stringify({model:"openai/gpt-5.6-luna",reasoning:{effort:"none"},max_output_tokens:1200,
         store:false,providerOptions:{gateway:{only:["openai"],byok:{openai:[]}}},
         input:[{type:"message",role:"user",content:visionRequestContent({image,images:[image],scanType:"season",locale,knownHeroes:[]})}]})
@@ -499,9 +507,13 @@ export default async function handler(req,res){
     let extracted=null,engine="openai",firstError=null;
     const referenceBank=/^squad[1-4]$/.test(scanType)?await timing.measure("references",()=>loadHeroReferenceImages()):{references:[],atlases:[],available:false};
     if(/^squad[1-4]$/.test(scanType)&&!referenceBank.available)console.warn("WarBoost hero references unavailable; unverified proposals require manual review");
-    if(seasonGatewayEnabled(scanType)){engine="gateway";try{extracted=await seasonGatewayVision({image,locale,timing})}catch(error){firstError=error}}
-    else if(env("OPENAI_API_KEY")){try{extracted=await openaiVision({image,images,scanType,locale,allianceTag,knownHeroes,referenceBank,timing})}catch(error){firstError=error}}
-    if(!extracted&&!seasonGatewayEnabled(scanType)&&env("WARBOOST_VISION_ENDPOINT")){engine="custom";try{extracted=await timing.measure("vision_fallback",()=>customVision({image,images,scanType,locale,verifiedContext:/^squad[1-4]$/.test(scanType)?{confirmed_squad_names:knownHeroes}:verifiedContext}))}catch(error){if(!firstError)firstError=error}}
+    const gatewayEnabled=seasonGatewayEnabled(scanType),gatewayToken=seasonGatewayToken(scanType,req);
+    if(gatewayEnabled){
+      engine="gateway";
+      if(gatewayToken){try{extracted=await seasonGatewayVision({image,locale,timing,oidcToken:gatewayToken})}catch(error){firstError=error}}
+      else firstError=Object.assign(new Error("WarBoost test vision is not configured"),{status:503,code:"SCAN_NOT_CONFIGURED"});
+    }else if(env("OPENAI_API_KEY")){try{extracted=await openaiVision({image,images,scanType,locale,allianceTag,knownHeroes,referenceBank,timing})}catch(error){firstError=error}}
+    if(!extracted&&!gatewayEnabled&&env("WARBOOST_VISION_ENDPOINT")){engine="custom";try{extracted=await timing.measure("vision_fallback",()=>customVision({image,images,scanType,locale,verifiedContext:/^squad[1-4]$/.test(scanType)?{confirmed_squad_names:knownHeroes}:verifiedContext}))}catch(error){if(!firstError)firstError=error}}
     providerResult=Boolean(extracted);
     if(!extracted){console.error("WarBoost scan provider unavailable",{code:safeErrorCode(firstError||{code:"SCAN_NOT_CONFIGURED"}),status:Number(firstError?.status)||503,type:scanTypeForLog,duration_ms:Math.max(0,Date.now()-startedAt)});const message=firstError?.code==="VISION_TIMEOUT"?"L’analyse a dépassé le délai. Réessaie avec la même capture.":firstError?.message||"WarBoost Vision n’est pas configuré sur ce déploiement.";return res.status(503).json({error:"scan_provider_unavailable",code:firstError?.code||"SCAN_NOT_CONFIGURED",message})}
     const now=new Date().toISOString();

@@ -50,6 +50,7 @@
     "test:equipment-scan": "node --check lib/equipment-scan.js && node scripts/verify-equipment-scan.mjs",
     "test:scan-loss-boundaries": "node scripts/verify-scan-loss-boundaries.mjs",
     "test:scan-timeouts": "OPENAI_API_KEY=unit-test-placeholder node scripts/verify-scan-timeouts.mjs",
+    "test:s7-gateway-oidc": "node scripts/verify-s7-gateway-oidc.mjs",
     "mobile:assets": "node scripts/generate-mobile-assets.mjs",
     "mobile:sync": "npm run build:mobile && npx cap sync",
     "mobile:doctor": "npx cap doctor",
