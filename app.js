@@ -41,6 +41,7 @@ import {parseRosterImport,rosterNameKey} from "./lib/roster-import.js";
 import {applyRosterImportLifecycle,confirmRosterDeparture,restoreRosterReviewMember,removeActiveRosterMember,rosterLifecycleKey,currentActiveRosterMembers as lifecycleActiveRosterMembers,normalizeRosterRemovalTombstones} from "./lib/alliance-roster-lifecycle.js";
 import {repairSeasonState,seasonLifecycle,seasonIsActive,activeSeasonProgress} from "./lib/season-lifecycle.js";
 import {selectSeasonProfile,saveSeasonProfile,mergeSeasonProfileState} from "./lib/season-manual-state.js";
+import {legacySeasonReference} from "./lib/season-legacy-reference.js";
 import {buildSeasonManualGuidance} from "./lib/season-manual-guidance.js";
 import {createWarBoostSupabaseAuthClient} from "./lib/browser-auth.js";
 import {isNativeWarBoost,mobileSessionStorage,configureMobileAuth} from "./lib/mobile-runtime.js";
@@ -2558,6 +2559,15 @@ function seasonManualDraft(){
 function renderSeasonManualCoach(s={}){
   const adviceAccess=safeLaunchBetaMode()?betaPrivateDataVisible():Boolean(proState.active);
   const model=buildSeasonManualGuidance(adviceAccess?s:{number:null,lifecycle:"unknown"},lang);
+  const alternateLabels=legacySeasonReference(1,resolveLanguage(lang))?.labels||legacySeasonReference(1,"en-GB").labels;
+  const labels=Number(model.season_number)===7?null:model.topic_labels||alternateLabels;
+  for(const [key,i18nKey] of [["curses","season_manual_topic_curses"],["worms","season_manual_topic_worms"],["battle","season_manual_topic_battle"]]){
+    const option=document.querySelector('#seasonManualTopic option[value="'+key+'"]');
+    if(option)option.textContent=labels?.[key]||t(i18nKey);
+  }
+  const editingNumber=manualSeasonNumberValue();
+  const resistanceLabel=document.querySelector('label[for="seasonManualResistance"]');
+  if(resistanceLabel)resistanceLabel.textContent=editingNumber===7||editingNumber===3?t("season7_domain_curse_resistance"):alternateLabels.resistance;
   const advice=$("#seasonAdviceText");
   if(advice){advice.textContent=model.advice;advice.style.whiteSpace="normal"}
   const priorities=$("#seasonManualPriorities");
@@ -2570,6 +2580,7 @@ function renderSeasonManualCoach(s={}){
     else{
       const context=Number(model.season_number)===7&&!model.personalized&&!model.pre_season?`${t("season_manual_general")} `:"";
       answer.textContent=`${context}${model.topics[topic]||t("season_manual_generic_other")}`;
+      if(model.sources?.length){const list=document.createElement("small");list.style.display="block";list.style.marginTop="8px";list.append(t("technology_advice_source")+": ");model.sources.forEach(({url},i)=>{if(i)list.append(" · ");const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=new URL(url).hostname.replace(/^www\./,"");list.append(link)});answer.append(list)}
     }
   }
 }
@@ -5281,8 +5292,8 @@ $("#seasonAdviceBtn").addEventListener("click",async()=>{
   }
   const key=seasonAdviceContextKey(),j=await requestAdvice("season",{...state,season:current});
   if(key!==seasonAdviceContextKey()||seasonManualDirty||!requirePro())return;
-  if(j&&j.lifecycle===seasonLifecycle(current))renderEventAdviceText("season",j);
-  else renderSeasonManualCoach(current);
+  if(j&&j.lifecycle===seasonLifecycle(current)){renderEventAdviceText("season",j);if(box)box.textContent=[box.textContent,reference].filter(Boolean).join("\n\n");}
+  else if(box){box.textContent=reference;box.style.whiteSpace="pre-wrap"};
 });
 document.addEventListener("click",async event=>{
   const button=event.target.closest?.("[data-event-strategy-copy]");if(!button)return;
