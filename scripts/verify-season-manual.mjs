@@ -116,8 +116,38 @@ test("existing Season drawer has manual save and advice, no capture action",()=>
   assert.doesNotMatch(html,/id="scanSeasonBtn"/);
   assert.doesNotMatch(app,/scanSeasonBtn|openQuickScan\("season"\)/);
   assert.match(app,/saveSeasonProfile\(state\.season,draft,state\.player\?\.server_id\)/);
-  assert.match(app,/if\(!requirePro\(\)\)return;const j=await requestAdvice\("season"\)/);
+  assert.match(app,/if\(!requirePro\(\)\)return;/);
+  assert.match(app,/key!==seasonAdviceContextKey\(\)\|\|seasonManualDirty/);
+  assert.match(app,/j&&j.lifecycle===seasonLifecycle\(current\)/);
   assert.match(app,/scanShopBtn/);
+});
+
+test("S7 preseason and active advice has distinct priorities, cautions and topics in every locale",()=>{
+  for(const locale of SEASON_MANUAL_LOCALES){
+    for(const phase of ["preseason","active"]){
+      const model=buildSeasonManualGuidance(save("884",7,phase),locale,{now});
+      assert.equal(new Set(model.priorities).size,3,locale+"/"+phase+" priorities");
+      assert.equal(new Set(model.avoid).size,3,locale+"/"+phase+" cautions");
+      assert.equal(new Set(Object.values(model.topics)).size,7,locale+"/"+phase+" topics");
+      assert.ok(model.priorities.every(x=>!model.avoid.includes(x)));
+    }
+  }
+  const m=buildSeasonManualGuidance(save("884",7,"preseason"),"fr",{now});
+  assert.match(m.advice,/S7.*Pré-saison/i);
+  assert.doesNotMatch(m.priorities.join(" "),/aucune règle vérifiée/i);
+  assert.match(m.avoid[0],/^Ne considère pas/);
+  assert.match(m.avoid[1],/^N.invente pas/);
+  assert.match(m.avoid[2],/^Ne dépense pas/);
+  assert.match(m.topics.worms,/vers géants.*mines/);
+  assert.match(m.topics.boosts,/Miaou-lodie/);
+});
+test("individual season advice does not render alliance roster or stale response",()=>{
+  const app=fs.readFileSync("app.js","utf8");
+  const section=app.slice(app.indexOf("function renderEventAdviceText"),app.indexOf("function structuredAdviceText"));
+  assert.doesNotMatch(section,/renderEventStrategy/);
+  assert.match(app,/renderSeasonManualCoach\(current\)/);
+  assert.match(app,/seasonAdviceContextKey/);
+  assert.match(app,/if\(seasonManualDirty\)/);
 });
 
 console.log(`Season manual flow: ${checks} checks passed.`);

@@ -52,7 +52,7 @@ SHELL.push("/analysis-indicator.css?v=scan-inline-w-r2","/lib/analysis-indicator
   ...["fr","es","it","de","pt","nl","zh","ja","ru","ar","pl","tr","ko","vi","th","id","uk","ro","el","cs","sv"].map(code=>`/lib/locales/${code}.js`));
 SHELL.push("/lib/account-sync-feedback.js","/lib/account-sync-copy.js","/lib/account-cloud-operation-copy.js","/lib/cloud-save-diagnostic.js","/lib/cloud-save-diagnostic-copy.js","/lib/roster-sync-copy.js");
 SHELL.push("/warboost-color-theme.css?v=20261128-r3");
-const ACCOUNT_SYNC_CACHE=CACHE+"-gear-repair-technical-preparation-r10-color-theme-20261128-r3-single-objective-r1-free-launch-offer-r1-crown-w-icon-r1";
+const ACCOUNT_SYNC_CACHE=CACHE+"-gear-repair-technical-preparation-r10-color-theme-20261128-r3-single-objective-r1-free-launch-offer-r1-crown-w-icon-r1-season-coach-quality-r1";
 SHELL.push("/lib/squad-comparison.js","/lib/squad-comparison-copy.js","/lib/squad-comparison-view.js");
 SHELL.push("/lib/squad-comparison-project.js","/lib/squad-comparison-results.js","/lib/squad-comparison-detail-copy.js",
   "/lib/squad-comparison-gear.js","/lib/squad-comparison-gear-copy.js");
