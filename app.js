@@ -5290,6 +5290,12 @@ $("#seasonAdviceBtn").addEventListener("click",async()=>{
     if(box&&number===7){box.textContent=[model.advice,...Object.values(model.topics)].filter(Boolean).join("\n\n");box.style.whiteSpace="pre-wrap"}
     return;
   }
+  const model=buildSeasonManualGuidance(current,lang),box=$("#seasonAdviceText");
+  const reference=[model.advice,...Object.values(model.topics)].filter(Boolean).join("\n\n");
+  renderSeasonManualCoach(current);
+  if(box){box.textContent=reference;box.style.whiteSpace="pre-wrap"}
+  // Retain the existing personalized API analysis, but only for the same fresh, confirmed active season.
+  if(!model.personalized)return;
   const key=seasonAdviceContextKey(),j=await requestAdvice("season",{...state,season:current});
   if(key!==seasonAdviceContextKey()||seasonManualDirty||!requirePro())return;
   if(j&&j.lifecycle===seasonLifecycle(current)){renderEventAdviceText("season",j);if(box)box.textContent=[box.textContent,reference].filter(Boolean).join("\n\n");}
