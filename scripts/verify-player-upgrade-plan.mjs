@@ -70,6 +70,16 @@ test("les quatre escouades ont chacune un plan séparé et consultable après re
   assert.equal(storage.values.size,4);
 });
 
+test("la date de consultation est utilisée pour bloquer les achats lorsque les données vieillissent",()=>{
+  const state=stateFor(1),plan=makePlayerUpgradePlan({analysis:analysisFor(1),state,ownerId:"owner-A",locale:"fr",acquisitionForPriority:acquisition});
+  const view=at=>playerUpgradePlanViewState(plan,{ownerId:"owner-A",squadId:1,state,locale:"fr",now:at});
+  assert.equal(view(now+DAY).blocks_purchases,false);
+  assert.equal(view(now+14*DAY).blocks_purchases,true);
+  assert.equal(view(now+14*DAY).historical,true);
+  assert.equal(view(now+14*DAY).technology.branch.data_freshness_status,"stale");
+  assert.equal(view(NaN).blocks_purchases,true);
+});
+
 test("la sélection d’une escouade ne mélange pas les signatures des autres escouades",()=>{
   const first=stateFor(1),other=stateFor(2);
   other.squads[0]=structuredClone(first.squads[0]);
