@@ -1,7 +1,7 @@
 import {requireUser} from "../lib/auth.js";
 import {betaAccessForUserAsync} from "../lib/beta-access.js";
 import {entitlementForUser} from "../lib/pro-access.js";
-import {billingRow} from "../lib/billing-store.js";
+import {billingRow,env} from "../lib/billing-store.js";
 import {handleTestContractRequest} from "../lib/test-contracts.js";
 import {isPublicLaunchHost} from "../lib/public-offer.js";
 import {commercialConfig,commercialStatusForUser,createCheckoutForUser,createPortalForUser,processWebhook,readRawBody,paymentWebhookSignature} from "../lib/commercial-pro.js";
@@ -68,7 +68,7 @@ export async function handleApiRequest(req,res){
          live_approved_billing_countries:commerce.activation_requirements.live.approved_billing_countries,
          pro_included:entitlement.source==="beta",entitlement,subscription:entitlement.subscription,
          can_manage_billing:Boolean(account?.stripe_customer_id||account?.stripe_live_customer_id),
-         commercial_preview:commerce.mode!=="test",mode:commerce.mode,activation_requirements:commerce.activation_requirements
+         commercial_preview:commerce.mode!=="test",mode:commerce.mode,test_contracts_enabled:commerce.mode==="test"&&env("WARBOOST_TEST_CONTRACTS_ENABLED")==="true",activation_requirements:commerce.activation_requirements
       });
     }
 
@@ -111,6 +111,10 @@ async function fetchHandler(request){
   const res={
     setHeader(name,value){responseHeaders.set(name,String(value));return this},
     status(code){status=code;return this},
+    send(data){
+      response=new Response(data,{status,headers:responseHeaders});
+      return response;
+    },
     json(data){
       responseHeaders.set("content-type","application/json; charset=utf-8");
       response=new Response(JSON.stringify(data),{status,headers:responseHeaders});
