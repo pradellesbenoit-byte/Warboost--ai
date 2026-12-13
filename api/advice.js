@@ -7,6 +7,7 @@ import {roleAwareGearAdvice} from "../lib/ai-advice-reliability.js";
 import {loadKnowledge} from "./_knowledge.js";
 import {scopedDiagnosticState,buildKnowledgeGuidance,presentKnowledgeGuidance} from "../lib/knowledge-guidance.js";
 import {requireProductUser} from "../lib/pro-access.js";
+import {reservePaidAdvice,admitPaidAdvice} from "../lib/pro-advice-quota.js";
 import {configured,getProfile,getAllianceMembership,getAllianceRoster} from "../lib/supabase.js";
 import {canonicalAllianceAuthorization} from "../lib/alliance-authorization.js";
 import {normalizeLastWarNickname,normalizeServerId,normalizeAllianceTag} from "../lib/alliance-identity.js";
@@ -1863,13 +1864,15 @@ function adviceLanguageDiagnostic(error,locale,family){
     }).join("."):familyPaths[family]||null};
 }
 export function createAdviceHandler({authenticate=requireProductUser,allianceServices=allianceAdviceAuthServices,
+  reserveQuota=reservePaidAdvice,
   reportLanguageFailure=diagnostic=>console.warn("advice_language_diagnostic",JSON.stringify(diagnostic))}={}){
 return async function handler(req,res){
   if(req.method!=="POST")return res.status(405).json({error:"method_not_allowed"});
-  let betaUser=null;try{({user:betaUser}=await authenticate(req,{consent:true,pro:true}));}catch(e){return res.status(e?.status||500).json({ok:false,error:e?.code||"beta_access_failed",message:e?.message||"Access failed"});}
+  let betaUser=null,entitlement=null;try{({user:betaUser,entitlement}=await authenticate(req,{consent:true,pro:true}));}catch(e){return res.status(e?.status||500).json({ok:false,error:e?.code||"beta_access_failed",message:e?.message||"Access failed"});}
   if(req.query?.action==="event_research"){
     res.setHeader("Cache-Control","no-store");
-    try{const research=await researchForAllianceManager(betaUser,req.body?.event_type);
+    try{const research=await researchForAllianceManager(betaUser,req.body?.event_type,{beforeResearch:async()=>admitPaidAdvice(res,betaUser,entitlement,reserveQuota)});
+      if(research===null)return;
       return res.status(200).json({ok:research.status!=="unavailable",research,server_time:new Date().toISOString()});
     }catch(e){return res.status(e.status||500).json({error:e.code||"event_research_failed"})}
   }
@@ -1890,6 +1893,7 @@ return async function handler(req,res){
   let languageFamily="player";
   return withAdviceCopyScope(loc,async copyScope=>{
   if(scope==="player"){
+    if(!await admitPaidAdvice(res,betaUser,entitlement,reserveQuota))return;
     const analysis=buildPlayerAnalysis(s,loc,playerReviewContext);
      languageFamily="shop";analysis.shop=buildShopAdvice(s,loc,analysis);
      analysis.last_war_rules=ruleMetadataForAdvice(lastWarRuleContext());
@@ -1917,6 +1921,7 @@ return async function handler(req,res){
   if(scope==="alliance"){
     const authorized=await resolveAuthorizedAllianceAdviceContext(betaUser?.id,allianceServices);
     if(!authorized.ok)return res.status(authorized.status).json({ok:false,error:authorized.error});
+    if(!await admitPaidAdvice(res,betaUser,entitlement,reserveQuota))return;
     const cloudAlliance=authorized.alliance;
     copyScope.messages.allowDataNames(authorized.roster.flatMap(member=>[member?.nickname,member?.name]).filter(Boolean));
     const canonicalState={
@@ -1927,8 +1932,8 @@ return async function handler(req,res){
     const advice=buildAllianceAdvice(canonicalState,loc,{canonicalRoleVerified:true});
     return res.status(200).json({ok:true,engine:`warboost-alliance-ai-v${ENGINE_VERSION}`,access_basis:"canonical_cloud_alliance_membership",declared_role:authorized.authorization.effective_role,...advice});
   }
-  if(scope==="vs")return res.status(200).json({ok:true,...buildVsAdvice(s,loc)});
-  if(scope==="season")return res.status(200).json({ok:true,...buildSeasonAdvice(s,loc)});
+  if(scope==="vs"){if(!await admitPaidAdvice(res,betaUser,entitlement,reserveQuota))return;return res.status(200).json({ok:true,...buildVsAdvice(s,loc)});}
+  if(scope==="season"){if(!await admitPaidAdvice(res,betaUser,entitlement,reserveQuota))return;return res.status(200).json({ok:true,...buildSeasonAdvice(s,loc)});}
   return res.status(400).json({error:"unknown_scope"});
   },{names:(s?.squads||[]).flatMap(squad=>(squad?.heroes||[]).map(hero=>hero?.name).filter(Boolean))}).catch(error=>{
     if(error?.code==="translation_unavailable"||error?.message==="untyped_message_text"||
