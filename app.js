@@ -1,4 +1,6 @@
 import {LANGUAGES,resolveLanguage,localeFor,dirFor,translator} from "./i18n.js";
+import {createTestContractUi} from "./lib/test-contract-ui.js";
+import {fetchAuthenticatedTestPdf} from "./lib/test-contract-download.js";
 import {adviceLanguage,adviceLanguageCopy,adviceResponseLanguageMatches,adviceTextLanguageMatches,hqPrerequisiteLabel} from "./lib/advice-language.js";
 import {adviceRequestFailure,adviceRequestFailureMessage} from "./lib/advice-request.js";
 import {createAnalysisIndicator,analysisFailureMessage,beginLoadingButton} from "./lib/analysis-indicator.js";
@@ -5768,8 +5770,33 @@ function renderProLiveConsent(){
   }
 }
 function renderCommercialPreview(){const box=$("#proCommercialPreview"),price=$("#commercialPreviewPrice"),note=$("#commercialPreviewNote");if(!box)return;if(isNativeWarBoost){box.classList.add("hidden");return}box.classList.remove("hidden");const surface=proCommercialSurface();if(surface==="free"){const offer=publicOfferCopy(lang);if(price)price.textContent=offer.price;if(note)note.textContent=offer.note;return}if(price)price.textContent=formatProPrice(proState.plan||{amount:499,currency:"eur"});if(note)note.textContent=surface==="test"?"STRIPE TEST uniquement — aucun paiement réel. Abonnement mensuel, renouvellement automatique, résiliation en fin de période dans le portail client. TVA, factures et CGV à finaliser avant toute vente réelle.":proState.mode==="live"?t("pro_live_note"):t("commercial_preview_note")}
+var recoveredTestContractPanel;
+function syncRecoveredTestContractPanel(section){
+  const enabled=Boolean(section&&!isNativeWarBoost&&proCommercialSurface()==="test"&&proState.test_contracts_enabled===true&&cloudSession?.access_token);
+  if(!enabled){recoveredTestContractPanel?.clear();return;}
+  if(!recoveredTestContractPanel){
+    recoveredTestContractPanel=createTestContractUi({host:section,getSession:()=>cloudSession,getLocale:()=>lang,
+      request:async(action,body,{method="GET",binary=false}={})=>{
+        const session=cloudSession;
+        if(!session?.access_token||!session.user?.id||proCommercialSurface()!=="test"||proState.test_contracts_enabled!==true)throw new Error("AUTH_REQUIRED");
+        const guard=()=>cloudSession?.user?.id===session.user.id&&cloudSession?.access_token===session.access_token&&proCommercialSurface()==="test"&&proState.test_contracts_enabled===true;
+        if(binary)return fetchAuthenticatedTestPdf({action,contractId:body.contract_id,getSession:()=>guard()?cloudSession:null});
+        const query=method==="GET"?("?"+new URLSearchParams({action,...body})):"";
+        const r=await fetch("/api/pro"+query,{method,headers:{"Authorization":"Bearer "+session.access_token,...(method==="POST"?{"Content-Type":"application/json"}:{})},cache:"no-store",
+          ...(method==="POST"?{body:JSON.stringify({action,...body})}:{})});
+        const result=await r.json();
+        if(!guard())throw new Error("AUTH_CHANGED");
+        if(!r.ok||result.ok!==true||result.test!==true)throw new Error(result.error||"TEST_CONTRACT_REQUEST_FAILED");
+        return result;
+      }});
+    window.addEventListener("pagehide",()=>recoveredTestContractPanel?.clear());
+    window.addEventListener("pageshow",()=>syncRecoveredTestContractPanel(section));
+  }
+  recoveredTestContractPanel.sync({mode:"test"});
+}
 function renderPro(){
   const pill=$("#proPill"),btn=$("#proActionBtn"),title=$("#proTitle"),price=$("#proPrice"),section=$("#proSection");
+  syncRecoveredTestContractPanel(section);
   if(!pill||!btn)return;
   if(isNativeWarBoost){
     $("#proCommercialPreview")?.classList.add("hidden");

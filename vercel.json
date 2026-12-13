@@ -11,6 +11,7 @@
     {"source":"/api/admin-analytics","destination":"/api/support?action=admin_analytics"}
   ],
   "functions": {
+    "api/pro.js": {"includeFiles":"server-assets/fonts/**"},
     "api/advice.js": {"includeFiles":"assets/last-war-knowledge.json"},
     "api/scan.js": {"includeFiles":"research/hero-references/**"}
   },
