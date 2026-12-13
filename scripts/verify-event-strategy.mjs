@@ -68,7 +68,7 @@ for(const rule of EVENT_RULES){
 }
 assert.ok(eventKnowledge("desert_storm",{nowMs}).rules.find(r=>r.topic==="exact_timers").planning_allowed===false);
 assert.ok(eventKnowledge("vs",{nowMs}).rules.find(r=>r.topic==="victory_weights").planning_allowed===false);
-assert.ok(eventKnowledge("canyon_storm",{nowMs:Date.parse("2027-01-01")}).rules.every(r=>r.stale&&!r.planning_allowed));
+assert.ok(eventKnowledge("canyon_storm",{nowMs:Date.parse("2027-04-01T12:00:00Z")}).rules.every(r=>r.stale&&!r.planning_allowed));
 assert.equal(eventDefinition("new_unverified_event").id,"other");
 const desert=buildDesertStormPlan(people,people.slice(0,20).map(m=>m.canonical_member_key),{nowMs});
 assert.equal(desert.strategy.context.attendance_basis,"registration_only");

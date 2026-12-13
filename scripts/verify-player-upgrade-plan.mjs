@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {
   confirmedUpgradePlanComposition,hasCurrentUpgradePlanConflict,makePlayerUpgradePlan,
@@ -6,8 +7,9 @@ import {
   recordConfirmedUpgradeScan,snoozeUpgradeReminder,upgradeReminderForSquad,writePlayerUpgradePlan
 } from "../lib/player-upgrade-plan.js";
 import {translator} from "../i18n.js";
+import {GEAR_PROMOTION_REFERENCE,gearRoleForHero} from "../lib/gear-progression-reference.js";
 
-const DAY=24*60*60*1000,now=Date.parse("2026-11-29T12:00:00.000Z"),recent=new Date(now-DAY).toISOString();
+const DAY=24*60*60*1000,now=Date.now(),recent=new Date(now-DAY).toISOString();
 const lineups=[
   ["Murphy","Kimberly","Williams","Marshall","Stetmann"],
   ["DVA","Lucius","Carlie","Morrison","Schuyler"],
@@ -203,6 +205,22 @@ test("les libellés français, anglais et espagnols restent dans la langue séle
   assert.match(translator("es")("upgrade_plan_reminder"),/escaneo confirmado/);
   assert.doesNotMatch(translator("es")("upgrade_plan_reminder"),/last confirmed scan/);
   assert.match(translator("fr")("upgrade_plan_reminder"),/dernier scan confirmé/);
+});
+
+test("les coûts d’armement restent une référence datée, par pièce, avec rôles prudents et coûts de niveau disputés omis",()=>{
+  assert.equal(GEAR_PROMOTION_REFERENCE.star_costs.length,5);
+  assert.deepEqual(GEAR_PROMOTION_REFERENCE.star_costs.map(row=>row.gold_m),[93.6,121.6,150,178,206]);
+  assert.equal(GEAR_PROMOTION_REFERENCE.star_costs[4].blueprint_kind,"Mythic");
+  assert.equal(GEAR_PROMOTION_REFERENCE.unit,"one Legendary gear piece");
+  assert.equal(gearRoleForHero("Kimberly"),"damage");
+  assert.equal(gearRoleForHero("Williams"),"frontline");
+  assert.equal(gearRoleForHero("Marshall"),"support");
+  assert.equal(gearRoleForHero("Unknown hero"),"unknown");
+  const app=readFileSync(new URL("../app.js",import.meta.url),"utf8");
+  assert.match(app,/upgradePlanGearReferenceHtml/);
+  assert.match(app,/GEAR_PROMOTION_REFERENCE\.star_costs/);
+  for(const locale of ["fr","en-GB","en-US","es","it","de","pt","nl","zh","ja","ru","ar","pl","tr","ko","vi","th","id","uk","ro","el","cs","sv"])
+    assert.notEqual(translator(locale)("upgrade_plan_gear_reference"),"upgrade_plan_gear_reference");
 });
 
 console.log(`PASS player upgrade plan: ${checks} checks`);

@@ -40,7 +40,7 @@ const member=(name,index)=>({name,role:"R4",lifecycle_key:`member|884|ALL4|${ind
 const members=Array.from({length:20},(_,i)=>member(`Joueur${i+1}`,i+1));
 const plan=buildDesertStormPlan(members,members.map(x=>x.lifecycle_key),{nowMs:Date.parse("2026-09-18T12:00:00Z")});
 // One executable primary objective per group at the start; no "+" or "/" combinations.
-assert.deepEqual(plan.groups.map(g=>g.mission.opening),["refinery_1","refinery_2","info_center","science_hub","hospital_1"]);
+assert.deepEqual(plan.groups.map(g=>g.mission.opening),["refinery_1","refinery_2","hospital_1","info_center","science_hub"]);
 assert.deepEqual(plan.groups.map(g=>desertStormMissionLabel(g.mission.opening,{translate})),
-  ["Raffinerie de Pétrole 1","Raffinerie de Pétrole 2","Centre d’information","Pôle scientifique","Hôpital de Front 1"]);
+  ["Raffinerie de Pétrole 1","Raffinerie de Pétrole 2","Hôpital de Front 1","Centre d’information","Pôle scientifique"]);
 console.log("WarBoost Desert Storm structure labels verification: PASS");

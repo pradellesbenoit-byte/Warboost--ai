@@ -45,7 +45,8 @@ test("capture : G1/G2 n'ont plus deux cibles au départ et G5 n'a plus Silo / Gr
   const openingObjectives=plan.groups.map(g=>DESERT_STORM_PRIMARY_OBJECTIVES[g.mission.opening]);
   assert.ok(openingObjectives.includes("science_hub"));assert.ok(openingObjectives.includes("info_center"));
   const followup=desertStormFollowupLabel(plan.groups[4].mission.followups.opening,{translate:frLabel,groupIndex:4});
-  assert.equal(followup,"Ensuite, seulement quand Hôpital de Front 1 est pris et garni : Hôpital de Front 2 (s’il est encore libre).");
+  assert.equal(followup,"Ensuite, seulement quand Pôle scientifique est pris et garni : Hôpital de Front 2 (s’il est encore libre).");
+  assert.deepEqual(plan.uncovered_objectives.opening,["hospital_3","hospital_4"]);
 });
 
 test("toutes tailles d'équipe (1 à 20 titulaires) : une cible principale par groupe et par phase",()=>{
@@ -63,7 +64,7 @@ test("petite équipe : objectifs non couverts explicites plutôt que des doubles
   const members=Array.from({length:4},(_,i)=>member(i+1));
   const plan=buildDesertStormPlan(members,members.map(m=>m.lifecycle_key),{nowMs});
   assert.equal(plan.groups.length,1);
-  assert.deepEqual(plan.uncovered_objectives.opening,["info_center","science_hub","hospital_1","hospital_2"]);
+  assert.deepEqual(plan.uncovered_objectives.opening,["hospital_1","info_center","science_hub","hospital_2","hospital_3","hospital_4"]);
   assert.ok(plan.warnings.some(w=>w.code==="very_small_team"));
 });
 

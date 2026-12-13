@@ -6,6 +6,7 @@ import {buildGlobalDiagnostic} from "../lib/player-global-diagnostic.js";
 import {adviceLanguage} from "../lib/advice-language.js";
 import {makePlayerUpgradePlan,playerUpgradePlanViewState,upgradePlanJustification} from "../lib/player-upgrade-plan.js";
 import {translator} from "../i18n.js";
+import {GEAR_PROMOTION_REFERENCE,gearRoleForHero,gearRoleReference} from "../lib/gear-progression-reference.js";
 
 // Synthetic reproduction of the reported capture: air squad 1, Lucius and
 // Skyler at EX7 → EX10, with the Air community context appended to the reason.
@@ -29,10 +30,12 @@ function analysisFor(state,locale){
 }
 // Card renderer extracted from app.js with its real globals stubbed.
 const app=fs.readFileSync(new URL("../app.js",import.meta.url),"utf8");
-const start=app.indexOf("function upgradePlanCardHtml(");
-const cardSource=app.slice(start,app.indexOf("\n}\n",start)+2);
+const start=app.indexOf("function upgradePlanGearReferenceHtml(");
+const end=app.indexOf("function upgradePlanShoppingHtml(",start);
+assert.ok(start>=0&&end>start,"actual gear and card renderers found");
+const cardSource=app.slice(start,end);
 function cardRenderer(locale){
-  const context={t:translator(locale),lang:locale,locale,esc:v=>String(v??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`)};
+  const context={state:stateFor(),GEAR_PROMOTION_REFERENCE,gearRoleForHero,gearRoleReference,t:translator(locale),lang:locale,locale,esc:v=>String(v??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`)};
   vm.createContext(context);vm.runInContext(`${cardSource};this.render=upgradePlanCardHtml;`,context);
   return context.render;
 }

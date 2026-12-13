@@ -4,11 +4,14 @@ import {normalizeAvailabilityRecord,mergeAvailabilityRecords,countAvailabilitySl
 import {CANYON_STORM_RULESET,buildCanyonPlan,normalizeCanyonState,mergeCanyonState,clearCanyonPreparationSelection} from '../lib/canyon-storm-plan.js';
 import {normalizeState,mergeNewest} from '../lib/normalize.js';
 import {hydrateCloudState} from '../lib/cloud-state-recovery.js';
+import {eventKnowledge} from '../lib/event-knowledge.js';
 
 assert.equal(CANYON_STORM_RULESET.max_starters,20);assert.equal(CANYON_STORM_RULESET.max_substitutes,10);
 assert.equal(CANYON_STORM_RULESET.structures.data_center_i.alliance_pps,20);
 assert.equal(CANYON_STORM_RULESET.structures.sample_warehouse_i.alliance_pps,15);
-assert.equal(CANYON_STORM_RULESET.structures.power_tower.alliance_pps,50);
+assert.equal(CANYON_STORM_RULESET.structures.power_tower.alliance_pps,null,"conflicting community numbers must not be treated as a verified rule");
+assert.deepEqual(CANYON_STORM_RULESET.structures.power_tower.reported_alliance_pps,[50,120]);
+assert.equal(CANYON_STORM_RULESET.structures.power_tower.rate_status,'disputed');
 assert.equal(CANYON_STORM_RULESET.structures.virus_lab.alliance_pps,120);
 assert.equal(CANYON_STORM_RULESET.structures.defense_system_i.alliance_pps,20);
 assert.equal(CANYON_STORM_RULESET.structures.serum_factory_i.alliance_pps,20);
@@ -32,6 +35,10 @@ assert.equal(buildCanyonPlan(members,records,{faction:'scouts'}).faction_to_conf
 assert.equal(buildCanyonPlan(members,records,{}).faction_to_confirm,true);
 assert.ok(plan.participants.some(x=>x.role==='adjudicator'));
 assert.ok(!buildCanyonPlan(members,records,{faction:'scouts'}).participants.some(x=>x.role==='adjudicator'));
+for(const phase of plan.phases)assert.equal(new Set(phase.assignments.map(x=>x.member_key)).size,phase.assignments.length,
+  'one member must not receive incompatible simultaneous assignments in a phase');
+const towerClaim=eventKnowledge('canyon_storm',{nowMs:Date.parse('2026-12-13T12:00:00Z')}).rules.find(x=>x.id==='canyon-power-tower-rate-conflict');
+assert.equal(towerClaim.status,'disputed');assert.equal(towerClaim.planning_allowed,false);assert.deepEqual(towerClaim.alternatives,[50,120]);
 const persisted=normalizeState({alliance:{desert_storm:{team:'B',registered_keys:['keep-desert'],updated_at:'2026-01-01T08:00:00Z'},canyon:{...normalizeCanyonState({faction:'instigators',availability:records,plan}),updated_at:'2026-01-01T10:00:00Z'}}});
 assert.equal(persisted.alliance.canyon.availability.length,35);assert.equal(persisted.alliance.canyon.plan.participants.length,20);
 assert.deepEqual(persisted.alliance.desert_storm.registered_keys,['keep-desert']);
@@ -49,6 +56,7 @@ assert.equal(mergeAvailabilityRecords(records[0],{...records[0],status:'unknown'
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
  for(const id of ['canyonPlanner','canyonStatus','canyonDateTime','canyonFaction','canyonAdjudicator','canyonAvailabilityList','canyonClearBtn','canyonGenerateBtn','canyonValidateBtn','canyonObjectives','canyonSkills','canyonPlan'])assert.match(html,new RegExp(`id=[\"']${id}[\"']`));
 assert.match(app,/function renderCanyonPlanner\(\)/);assert.match(app,/buildCanyonPlan\(members,canyon\.availability/);assert.match(app,/canyonClearBtn/);assert.match(app,/clearCanyonPreparationSelection/);assert.match(app,/window\.confirm/);assert.match(app,/canyonSelectionMessage/);
+ assert.match(app,/canyon_tower_rate_disputed/);assert.doesNotMatch(app,/Tour d’Alimentation \+50\/s/);
 assert.doesNotMatch(html,/Sélection efficace|canyonEfficientSelectBtn|canyonSelectionProposal/);
 assert.doesNotMatch(app,/buildEfficientCanyonSelection|canyonSelectionProposal|Appliquer cette sélection|removeCanyonStarter|promoteCanyonSubstitute/);
 console.log('Canyon Storm verification: PASS');

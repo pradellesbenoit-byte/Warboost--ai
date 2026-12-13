@@ -6,6 +6,7 @@ import {buildPlayerAnalysis} from "../api/advice.js";
 import {buildGlobalDiagnostic,actionableTechnologyPriority} from "../lib/player-global-diagnostic.js";
 import {makePlayerUpgradePlan,playerUpgradePlanViewState} from "../lib/player-upgrade-plan.js";
 import {resourceAcquisitionForPriority} from "../lib/resource-acquisition.js";
+import {GEAR_PROMOTION_REFERENCE,gearRoleForHero,gearRoleReference} from "../lib/gear-progression-reference.js";
 import {translator} from "../i18n.js";
 
 const at=new Date().toISOString();
@@ -24,10 +25,11 @@ function fixture(){
 }
 const app=readFileSync(new URL("../app.js",import.meta.url),"utf8");
 function renderer(state,language){
-  const start=app.indexOf("function upgradePlanCardHtml(");
+  const start=app.indexOf("function upgradePlanGearReferenceHtml(");
   const end=app.indexOf("function renderPlayerUpgradePlan(",start);
   const escape=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
-  const context=vm.createContext({state,t:translator(language),esc:escape,resourceAcquisitionForPriority});
+  const context=vm.createContext({state,t:translator(language),esc:escape,resourceAcquisitionForPriority,
+    GEAR_PROMOTION_REFERENCE,gearRoleForHero,gearRoleReference,lang:language,locale:language});
   vm.runInContext(app.slice(start,end),context);
   return context;
 }
