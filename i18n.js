@@ -1,3 +1,4 @@
+import {SEASON7_GEAR_COPY,SEASON7_GEAR_INVARIANTS} from "./lib/season7-gear-copy.js";
 import technologyI18nWest from "./lib/technology-i18n-west.js";
 import {INTERNATIONAL_COPY,INTERNATIONAL_INVARIANTS} from "./lib/international-copy.js";
 import ADVICE_POLICY_COPY from "./lib/advice-policy-copy.js";
@@ -532,11 +533,11 @@ export function canonicalLanguage(value){
 export function translationEntry(locale,key){
   const code=canonicalLanguage(locale);
   if(!code)return {locale:null,key,status:"missing",text:null};
-  const selected=PUBLIC_LAUNCH_COPY?.[code]?.[key]??GEAR_ROLE_TRANSLATIONS[code]?.[key]??SEASON_MANUAL_COPY[code]?.[key]??(key==="season_manual_preparation_advice"?SEASON_MANUAL_PREPARATION_COPY[code]??SEASON_MANUAL_PREPARATION_COPY["en-GB"]:undefined)??(key==="season_manual_building_guidance"?SEASON_MANUAL_BUILDING_GUIDANCE[code]??SEASON_MANUAL_BUILDING_GUIDANCE["en-GB"]:undefined)??(code==="en-US"?SEASON_MANUAL_COPY["en-GB"]?.[key]:undefined)??PUBLIC_RULE_COPY[code]?.[key]??SEASON7_DOMAIN_COPY[code]?.[key]??FRESHNESS_COPY[code]?.[key]??API_COPY_TRANSLATIONS[code]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS[code]?.[key]??INTERNATIONAL_COPY[code]?.[key]??COMPLETED_LOCALES[code]?.[key]??
+  const selected=PUBLIC_LAUNCH_COPY?.[code]?.[key]??SEASON7_GEAR_COPY[code]?.[key]??GEAR_ROLE_TRANSLATIONS[code]?.[key]??SEASON_MANUAL_COPY[code]?.[key]??(key==="season_manual_preparation_advice"?SEASON_MANUAL_PREPARATION_COPY[code]??SEASON_MANUAL_PREPARATION_COPY["en-GB"]:undefined)??(key==="season_manual_building_guidance"?SEASON_MANUAL_BUILDING_GUIDANCE[code]??SEASON_MANUAL_BUILDING_GUIDANCE["en-GB"]:undefined)??(code==="en-US"?SEASON_MANUAL_COPY["en-GB"]?.[key]:undefined)??PUBLIC_RULE_COPY[code]?.[key]??SEASON7_DOMAIN_COPY[code]?.[key]??FRESHNESS_COPY[code]?.[key]??API_COPY_TRANSLATIONS[code]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS[code]?.[key]??INTERNATIONAL_COPY[code]?.[key]??COMPLETED_LOCALES[code]?.[key]??
     BETA_INVITATION_COPY[code]?.[key]??packs[code]?.[key]??(code.startsWith("en")?EN[key]:undefined);
   if(typeof selected!=="string")return {locale:code,key,status:"missing",text:null};
   const baseline=GEAR_ROLE_TRANSLATIONS["en-GB"]?.[key]??SEASON_MANUAL_COPY["en-GB"]?.[key]??(key==="season_manual_preparation_advice"?SEASON_MANUAL_PREPARATION_COPY["en-GB"]:undefined)??(key==="season_manual_building_guidance"?SEASON_MANUAL_BUILDING_GUIDANCE["en-GB"]:undefined)??PUBLIC_RULE_COPY["en-GB"]?.[key]??SEASON7_DOMAIN_COPY["en-GB"]?.[key]??FRESHNESS_COPY["en-GB"]?.[key]??API_COPY_TRANSLATIONS["en-GB"]?.[key]??PLAYER_ADVICE_CORE_TRANSLATIONS["en-GB"]?.[key]??COMPLETED_LOCALES["en-GB"]?.[key]??BETA_INVITATION_COPY["en-GB"]?.[key]??packs["en-GB"]?.[key]??EN[key];
-  const invariant=INTERNATIONAL_INVARIANTS[code]?.includes(key)===true||PLAYER_ADVICE_CORE_INVARIANTS[code]?.includes(key)===true||
+  const invariant=SEASON7_GEAR_INVARIANTS[code]?.includes(key)===true||INTERNATIONAL_INVARIANTS[code]?.includes(key)===true||PLAYER_ADVICE_CORE_INVARIANTS[code]?.includes(key)===true||
     API_COPY_INVARIANTS[code]?.includes(key)===true||SEASON7_DOMAIN_INVARIANTS[code]?.includes(key)===true||
     SEASON_MANUAL_INVARIANTS[code]?.includes(key)===true;
   const unverified=!code.startsWith("en")&&selected===baseline&&!invariant;
@@ -3259,7 +3260,24 @@ const UPGRADE_PLAN_COPY={
     upgrade_plan_no_purchase:"Treat this plan as historical; do not buy from it.",upgrade_plan_needs_review:"Composition review required",
     upgrade_plan_no_saved:"No saved plan for this squad yet. Run its PRO analysis after confirming the five heroes.",
     upgrade_plan_first_scan:"First squad scan required · {squad}",upgrade_plan_detected:"{count}/5 hero identities currently visible in the saved squad.",
-    upgrade_plan_analysis_mismatch:"The response did not match the selected squad. No plan was saved."
+    upgrade_plan_analysis_mismatch:"The response did not match the selected squad. No plan was saved.",
+    upgrade_plan_gear_reference:"Gear promotion costs · dated community reference",
+    upgrade_plan_gear_role_damage:"Community guides list cannon then chip for Kimberly and Stetmann; confirm the hero’s current role and visible cost.",
+    upgrade_plan_gear_role_frontline:"Community guides discuss armor and radar for frontline heroes; verify the order on the current game screen.",
+    upgrade_plan_gear_role_support:"No fixed support-gear order is verified here. Use the current scan and visible in-game costs.",
+    upgrade_plan_gear_role_unknown:"The hero’s role is unconfirmed. Do not infer a gear order from the name alone.",
+    upgrade_plan_gear_note:"Costs are per Legendary gear piece. They are community references, not a live offer or personal budget. Level-band costs conflict across sources and are omitted; verify each amount in game.",
+    upgrade_plan_gear_step:"Milestone",upgrade_plan_gear_gold:"Gold",upgrade_plan_gear_ore:"Ore",
+    upgrade_plan_gear_ceramic:"Ceramic",upgrade_plan_gear_blueprints:"Blueprints",upgrade_plan_blueprint_legendary:"Legendary",upgrade_plan_blueprint_mythic:"Mythic",
+    ds_community_reference:"Season 7 community reference",
+    ds_community_note:"Updated 4 Dec 2026. Community information, not a live-verified rule; check the current battlefield timer. These values do not automatically change the plan.",
+    ds_community_points:"Alliance points/s",ds_community_opening:"Opens",ds_community_quantity:"Count",
+    ds_opening_at_start:"Start",ds_opening_minute:"+{minute} min",
+    ds_late_guidance:"After capture: keep a garrison on scoring objectives; coordinate harassment without abandoning them; collect visible supply crates only when safe.",
+    ds_order_hold:"Keep a garrison on captured scoring objectives.",
+    ds_order_harass:"Harass as a group only when it does not abandon a scored objective.",
+    ds_order_crates:"Collect visible supply crates only when safe.",
+    canyon_tower_rate_disputed:"Power Tower rate is disputed in community guides (50 vs 120 points/s); the planner does not use either figure. Verify the live event."
   },
   fr:{
     upgrade_plan_open:"Ouvrir le plan",upgrade_plan_close:"Fermer le plan",
@@ -3304,7 +3322,24 @@ const UPGRADE_PLAN_COPY={
     upgrade_plan_no_purchase:"Considère ce plan comme historique ; n’achète rien sur cette base.",upgrade_plan_needs_review:"Vérification de la composition requise",
     upgrade_plan_no_saved:"Aucun plan n’est encore enregistré pour cette escouade. Lance son analyse PRO après confirmation des cinq héros.",
     upgrade_plan_first_scan:"Premier scan de l’escouade requis · {squad}",upgrade_plan_detected:"{count}/5 identités de héros sont actuellement visibles dans l’escouade enregistrée.",
-    upgrade_plan_analysis_mismatch:"La réponse ne correspond pas à l’escouade choisie. Aucun plan n’a été enregistré."
+    upgrade_plan_analysis_mismatch:"La réponse ne correspond pas à l’escouade choisie. Aucun plan n’a été enregistré.",
+    upgrade_plan_gear_reference:"Coûts de promotion · référence communautaire datée",
+    upgrade_plan_gear_role_damage:"Les guides communautaires indiquent canon puis puce pour Kimberly et Stetmann ; confirme le rôle actuel et le coût affiché.",
+    upgrade_plan_gear_role_frontline:"Les guides communautaires citent armure et radar pour les héros de première ligne ; vérifie l’ordre dans le jeu.",
+    upgrade_plan_gear_role_support:"Aucun ordre fixe d’équipement de soutien n’est confirmé ici. Appuie-toi sur le scan et les coûts visibles en jeu.",
+    upgrade_plan_gear_role_unknown:"Le rôle du héros n’est pas confirmé. Ne déduis pas un ordre d’équipement de son nom seul.",
+    upgrade_plan_gear_note:"Coûts par pièce d’équipement légendaire. Ce sont des références communautaires, pas une offre actuelle ni ton budget. Les coûts par tranches de niveau divergent entre sources et sont omis ; vérifie chaque montant dans le jeu.",
+    upgrade_plan_gear_step:"Palier",upgrade_plan_gear_gold:"Or",upgrade_plan_gear_ore:"Pierre",
+    upgrade_plan_gear_ceramic:"Céramique",upgrade_plan_gear_blueprints:"Plans",upgrade_plan_blueprint_legendary:"Légendaire",upgrade_plan_blueprint_mythic:"Mythique",
+    ds_community_reference:"Référence communautaire Saison 7",
+    ds_community_note:"Mise à jour du 4 décembre 2026. Information communautaire, non vérifiée en direct ; consulte le minuteur du champ de bataille. Ces valeurs ne modifient pas le plan automatiquement.",
+    ds_community_points:"Points alliance/s",ds_community_opening:"Ouverture",ds_community_quantity:"Nombre",
+    ds_opening_at_start:"Départ",ds_opening_minute:"+{minute} min",
+    ds_late_guidance:"Après capture : maintiens une garnison sur les objectifs à points ; coordonne le harcèlement sans les abandonner ; ne prends les caisses visibles que si la zone est sûre.",
+    ds_order_hold:"Garde une garnison sur les objectifs capturés qui rapportent des points.",
+    ds_order_harass:"Harcèle en groupe seulement sans abandonner un objectif qui rapporte.",
+    ds_order_crates:"Prends les caisses visibles uniquement si la zone est sûre.",
+    canyon_tower_rate_disputed:"Le taux de la Tour d’Alimentation diverge entre guides communautaires (50 contre 120 points/s) ; le planificateur n’utilise aucun des deux chiffres. Vérifie l’événement en cours."
   }
 };
 const SQUAD_REVIEW_COPY={

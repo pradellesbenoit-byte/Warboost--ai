@@ -101,6 +101,7 @@ import {buildTechnologyAdvice} from "./lib/technology-advisor.js";
 import {technologyBranchDisplayName,localizeTechnologyAdviceText} from "./lib/technology-display.js";
 import {mergeFreshRecord,stampConfirmedRecord} from "./lib/field-freshness.js";
 import {playerAdviceInputSignature} from "./lib/player-advice-signature.js";
+import {GEAR_PROMOTION_REFERENCE,gearRoleForHero,gearRoleReference} from "./lib/gear-progression-reference.js";
 import {
   confirmedUpgradePlanComposition,hasCurrentUpgradePlanConflict,makePlayerUpgradePlan,
   playerUpgradePlanContextSignature,playerUpgradePlanViewState,readPlayerUpgradePlan,
@@ -2995,7 +2996,16 @@ function upgradePlanConflictDetails(squad,id){
     details.push(t("upgrade_plan_composition_changed"));
   return [...new Set(details.filter(Boolean))].slice(0,4).join(" · ")||t("upgrade_plan_conflict_details_unknown",{squad:id});
 }
-function upgradePlanCardHtml(item,index,blocksPurchases,squadLabel=""){
+function upgradePlanGearReferenceHtml(item,squadId=1){
+  if(item?.kind!=="gear"&&!String(item?.domain||"").endsWith(":gear"))return "";
+  const hero=String(item?.hero||"").trim(),squad=state?.squads?.find(row=>Number(row?.id)===Number(squadId)),
+    record=(Array.isArray(squad?.heroes)?squad.heroes:[]).find(row=>String(row?.name||row?.hero_name||"").toLowerCase()===hero.toLowerCase()),
+    role=gearRoleReference(gearRoleForHero(hero,record?.combat_role||record?.role));
+  const rows=GEAR_PROMOTION_REFERENCE.star_costs.map(row=>`<tr><th scope="row">${esc(row.step)}</th><td>${esc(String(row.gold_m))} M</td><td>${esc(String(row.ore_k))} K</td><td>${esc(String(row.ceramic))}</td><td>${esc(String(row.blueprints))} ${esc(t(row.blueprint_kind==="Mythic"?"upgrade_plan_blueprint_mythic":"upgrade_plan_blueprint_legendary"))}</td></tr>`).join("");
+  const sources=GEAR_PROMOTION_REFERENCE.sources.map(source=>`<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)} (${esc(source.updated_at)})</a>`).join(" · ");
+  return `<details class="upgradePlanDetails gearPromotionReference"><summary>${esc(t("upgrade_plan_gear_reference"))}</summary><p>${esc(t(`upgrade_plan_gear_role_${role}`,{hero:hero||"—"}))}</p><div class="tableScroll"><table><thead><tr><th>${esc(t("upgrade_plan_gear_step"))}</th><th>${esc(t("upgrade_plan_gear_gold"))}</th><th>${esc(t("upgrade_plan_gear_ore"))}</th><th>${esc(t("upgrade_plan_gear_ceramic"))}</th><th>${esc(t("upgrade_plan_gear_blueprints"))}</th></tr></thead><tbody>${rows}</tbody></table></div><small>${esc(t("upgrade_plan_gear_note"))}</small><small class="upgradePlanSources">${sources}</small></details>`;
+}
+function upgradePlanCardHtml(item,index,blocksPurchases,squadLabel="",squadId=1){
   // Compact card: title, verified level → next tier, one action, a short
   // justification made of whole sentences, then optional details.
   const hero=["exclusive","stars","gear","level","awakening"].includes(item.kind)&&String(item.domain).startsWith("hero:")?item.hero:"";
@@ -3006,7 +3016,8 @@ function upgradePlanCardHtml(item,index,blocksPurchases,squadLabel=""){
   const freshness=status==="unknown"||!item.source_updated_at&&item.blocks_paid?t("upgrade_plan_item_unknown",{squad:squadLabel})
     :status==="stale"||item.blocks_paid?t("upgrade_plan_item_stale",{date:scanDate||"—",squad:squadLabel}):"";
   const summary=item.why_summary||item.why||"",details=item.why_details||"";
-  return `<article class="upgradePlanCard"><div class="upgradePlanCardHead"><span class="priorityRank">${index+1}</span><b>${esc(item.title)}</b></div>${level?`<small class="upgradePlanLevel">${esc(level)}</small>`:""}<p><strong>${esc(item.action)}</strong></p>${summary?`<p class="upgradePlanWhy">${esc(summary)}</p>`:""}${freshness?`<small class="upgradePlanFreshness" role="note">${esc(freshness)}</small>`:""}${item.impact?`<small>${esc(item.impact)}</small>`:""}${showHero?`<small>${esc(t("upgrade_plan_hero",{hero}))}</small>`:""}${details?`<details class="upgradePlanDetails"><summary>${esc(t("upgrade_plan_details"))}</summary><p>${esc(details)}</p></details>`:""}</article>`;
+  const gearReference=upgradePlanGearReferenceHtml(item,squadId);
+  return `<article class="upgradePlanCard"><div class="upgradePlanCardHead"><span class="priorityRank">${index+1}</span><b>${esc(item.title)}</b></div>${level?`<small class="upgradePlanLevel">${esc(level)}</small>`:""}<p><strong>${esc(item.action)}</strong></p>${summary?`<p class="upgradePlanWhy">${esc(summary)}</p>`:""}${freshness?`<small class="upgradePlanFreshness" role="note">${esc(freshness)}</small>`:""}${item.impact?`<small>${esc(item.impact)}</small>`:""}${showHero?`<small>${esc(t("upgrade_plan_hero",{hero}))}</small>`:""}${details?`<details class="upgradePlanDetails"><summary>${esc(t("upgrade_plan_details"))}</summary><p>${esc(details)}</p></details>`:""}${gearReference}</article>`;
 }
 function upgradePlanShoppingHtml(view){
   const rows=view.improvements.map((item,index)=>{
@@ -3068,7 +3079,7 @@ function renderPlayerUpgradePlan({privateVisible=betaPrivateDataVisible()}={}){
     }
     if(status)status.textContent=t(view.historical?"upgrade_plan_saved_history":"upgrade_plan_saved_current");
     const savedDate=new Date(view.saved_at).toLocaleString(locale||lang);
-    const cards=view.improvements.map((item,index)=>upgradePlanCardHtml(item,index,view.blocks_purchases,view.squad_name)).join("");
+    const cards=view.improvements.map((item,index)=>upgradePlanCardHtml(item,index,view.blocks_purchases,view.squad_name,id)).join("");
     const branch=view.technology?.branch;
     const squadTypeLabel=["aircraft","tank","missile"].includes(view.technology?.squad_type)?t(`unit_type_${view.technology.squad_type}`):"";
     const technology=branch
@@ -3836,7 +3847,7 @@ function desertStormWarningText(w){if(!w)return "";const k=`ds_warning_${w.code}
 function desertStormCopyText(plan){
   if(!plan)return "";const head=[t("ds_copy_title"),`${t("ds_team")} ${plan.team}${plan.battle_time?` · ${plan.battle_time}`:""}`];
    const groups=(plan.groups||[]).map((g,groupIndex)=>{const names=(g.members||[]).map(x=>x.name).filter(Boolean).join(" / "),missionContext={groupIndex};const line=phase=>{const followup=dsFollowupLabel(g.mission?.followups?.[phase],missionContext);return `${t(`ds_${phase}`)}: ${dsMissionLabel(g.mission?.[phase],missionContext)}${followup?` — ${followup}`:""}`};return `G${g.id} ${names}\n${["opening","center","late"].map(line).join("\n")}`});
-  const subs=(plan.substitutes||[]).map(x=>x.name).filter(Boolean);const rules=[t("ds_order_objectives"),t("ds_order_center"),t("ds_order_help")];
+   const subs=(plan.substitutes||[]).map(x=>x.name).filter(Boolean);const rules=[t("ds_order_objectives"),t("ds_order_center"),t("ds_order_help"),t("ds_order_hold"),t("ds_order_harass"),t("ds_order_crates")];
   return [...head,...groups,dsUncoveredText(plan)||null,subs.length?`${t("ds_substitutes")}: ${subs.join(" / ")}`:null,...rules].filter(Boolean).join("\n");
 }
 function desertStormCurrentSelectionSignature(ds=ensureDesertStormState(),selection=null){
@@ -3923,7 +3934,7 @@ function renderDesertStormPlan(planOverride=null,{scrollIntoView=Boolean(planOve
   }
   // Older saved plans used compound objectives; show them with one primary per phase.
   if(plan)plan=upgradeDesertStormPlanMissions(plan);
-  const rendered=renderDesertStormPlanInto(box,copyBtn,plan,{translate:t,escapeHtml:esc,missionLabel:dsMissionLabel,followupLabel:dsFollowupLabel,uncoveredText:dsUncoveredText,warningText:desertStormWarningText,copyText:desertStormCopyText,rulesetDate:DESERT_STORM_RULESET.observed_at,scrollIntoView});
+   const rendered=renderDesertStormPlanInto(box,copyBtn,plan,{translate:t,escapeHtml:esc,missionLabel:dsMissionLabel,followupLabel:dsFollowupLabel,uncoveredText:dsUncoveredText,warningText:desertStormWarningText,copyText:desertStormCopyText,rulesetDate:DESERT_STORM_RULESET.observed_at,communityReference:DESERT_STORM_RULESET.community_reference,scrollIntoView});
   if(rendered.ok){
     const starters=new Set((plan.starters||[]).flatMap(desertStormMemberKeys)),subs=new Set((plan.substitutes||[]).flatMap(desertStormMemberKeys));
     const members=activeAllianceRosterMembers().filter(m=>desertStormMemberKeys(m).some(k=>starters.has(k)||subs.has(k)));
@@ -4084,7 +4095,7 @@ function renderCanyonRules(){
   if(objectives)objectives.innerHTML=`<div class="notice warn">Observations du ${esc(CANYON_STORM_RULESET.observed_at)}, non certifiées officielles. Reconfirmer les valeurs et compétences dans le jeu : elles ne calculent pas une victoire.</div><div class="notice">Victoire rapportée : le camp avec le plus de Points de Champ de Bataille à la fin.</div><div class="canyonObjectiveList">
     <div class="canyonRuleCard"><b>Factions et entrée</b><small>Instaurateurs : 1 Force Opérationnelle, moins nombreux, bonus passifs, Judicateur possible. Éclaireurs : 2 Forces Opérationnelles, avantage numérique. Entrée réservée aux participants/remplaçants de l’alliance inscrite, avec une base hors Terres Contaminées près du Capitole. Début dans une zone protégée.</small></div>
     <div class="canyonRuleCard"><b>Laboratoire et points excédentaires</b><small>Le Laboratoire de Virus devient accessible après un certain temps · délai exact à confirmer. Les bâtiments peuvent accumuler des points excédentaires récupérables via les Boîtes de Ravitaillement.</small></div>
-    <div class="canyonRuleCard"><b>Phase 1 · production initiale</b><small>Centre de Données I +20/s · Entrepôt d’Échantillons I +15/s · Tour d’Alimentation +50/s.</small></div>
+    <div class="canyonRuleCard"><b>Phase 1 · production initiale</b><small>Centre de Données I +20/s · Entrepôt d’Échantillons I +15/s · Tour d’Alimentation : ${esc(t("canyon_tower_rate_disputed"))} <a href="https://lastwarac.com/guides/canyon-storm" target="_blank" rel="noopener noreferrer">Alliance Center</a> · <a href="https://igraphi.com/lastwar/canyon-storm" target="_blank" rel="noopener noreferrer">Igraphi</a>.</small></div>
     <div class="canyonRuleCard"><b>Phase 2 · contrôle et récupération</b><small>Système de Défense I +20/s · Usine de Sérum I +20/s · Centrale Électrique : collecte avec files inactives, valeur à confirmer · Boîte de Ravitaillement : récupère les points excédentaires, valeur à confirmer.</small></div>
     <div class="canyonRuleCard"><b>Phase 3 · Laboratoire de Virus</b><small>+120/s · priorité maximale avec défense et garnison.</small></div>
     <div class="canyonRuleCard"><b>Tour d’Alimentation</b><small>Instaurateurs : peut activer le bouclier de la Zone Sûre Centrale et rendre les bases présentes invulnérables aux attaques.</small></div>
