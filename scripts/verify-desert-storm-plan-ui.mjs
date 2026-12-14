@@ -5,6 +5,8 @@ import vm from "node:vm";
 import {fileURLToPath} from "node:url";
 import {buildDesertStormPlan,DESERT_STORM_RULESET,upgradeDesertStormPlanMissions} from "../lib/desert-storm-plan.js";
 import {renderDesertStormPlanInto} from "../lib/desert-storm-plan-ui.js";
+import {stormOccupationWindow} from "../lib/storm-operations.js";
+import {stormPlanText} from "../lib/storm-plan-copy.js";
 import {renderEventStrategy} from "../lib/event-strategy-ui.js";
 import {publicUiCopy} from "../lib/public-ui-copy.js";
 import {buildEventStrategy} from "../lib/event-strategy.js";
@@ -106,7 +108,7 @@ function runHandler({throwDuringBuild=false}={}){
     desertStormAvailabilityCapacity:()=>{throw new Error("unexpected availability fallback")},
     desertStormMissionLabel,desertStormFollowupLabel,upgradeDesertStormPlanMissions,
     buildDesertStormPlan:throwDuringBuild?()=>{throw new Error("moteur de plan indisponible")}:buildDesertStormPlan,
-    renderDesertStormPlanInto,renderEventStrategy,buildEventStrategy,DESERT_STORM_RULESET,
+    renderDesertStormPlanInto,renderEventStrategy,buildEventStrategy,DESERT_STORM_RULESET,stormOccupationWindow,stormPlanText,
     allianceEventMemberKey:member=>member.canonical_member_key,
     hasDeclaredAllianceCommandRole:()=>true,managerOnlyMessage:()=>"Accès réservé R4/R5.",publicUiCopy,
     desertStormFeatureAccess:()=>true,serverNow:new Date("2026-09-24T12:00:00.000Z"),
@@ -154,7 +156,12 @@ assert.match(planBox.innerHTML,/Participants/);
 assert.match(planBox.innerHTML,/Remplaçants/);
 assert.match(planBox.innerHTML,/Consignes courtes à partager/);
 assert.match(planBox.innerHTML,/refinery|silo|hospital/i,"the rendered plan includes mission details");
-assert.ok(planBox.innerHTML.includes(labels.ds_order_objectives)&&planBox.innerHTML.includes(labels.ds_order_center)&&planBox.innerHTML.includes(labels.ds_order_help),"all shareable orders are visible");
+assert.match(planBox.innerHTML,/<details class="stormExtra dsShortOrders">/,"shareable orders are collapsed by default");
+const shortOrders=planBox.innerHTML.match(/<pre>([\s\S]*?)<\/pre>/)?.[1]||"";
+assert.match(shortOrders,/0–10 min/);
+assert.match(shortOrders,/10–20 min/);
+assert.match(shortOrders,/20–30 min/);
+assert.doesNotMatch(shortOrders,/Tenez les objectifs|Priorité au silo|Appelez la réserve/,"copy is the short schedule, not lengthy generic explanations");
 for(const member of members)assert.ok(planBox.innerHTML.includes(escapeHtml(member.name)),`${member.name} is visible in the plan`);
 assert.equal(status.textContent,"Plan tactique prêt","success is announced only after visible rendering succeeds");
 assert.equal(status.classList.contains("hidden"),false);

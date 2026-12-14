@@ -3,7 +3,8 @@ import {buildEventStrategy} from "../lib/event-strategy.js";
 import {buildDesertStormPlan} from "../lib/desert-storm-plan.js";
 import {buildCanyonPlan} from "../lib/canyon-storm-plan.js";
 import {renderDesertStormPlanInto} from "../lib/desert-storm-plan-ui.js";
-import {stormOperationDisplay,stormStrengthSummary} from "../lib/storm-operations.js";
+import {stormOccupationWindow,stormOperationDisplay,stormStrengthSummary} from "../lib/storm-operations.js";
+import {renderCanyonOccupation} from "../lib/canyon-storm-plan-ui.js";
 import {stormPlanText} from "../lib/storm-plan-copy.js";
 import {PUBLIC_UI_COPY_DATA} from "../lib/public-ui-copy-data.js";
 
@@ -90,12 +91,21 @@ const rendered=renderDesertStormPlanInto(box,button,desert,{
   }:null
 });
 assert.equal(rendered.ok,true);
-assert.match(box.innerHTML,/T\+0–10 min/);
-assert.match(box.innerHTML,/Durée réglementaire de capture : non vérifiée/);
+assert.match(box.innerHTML,/0–10 min/);
+assert.match(box.innerHTML,/10–20 min/);
+assert.match(box.innerHTML,/20–30 min/);
+assert.doesNotMatch(box.innerHTML,/Durée réglementaire de capture : non vérifiée/);
 assert.match(box.innerHTML,/Relève relative proposée : T\+5 min/);
 assert.match(box.innerHTML,/Remplaçant disponible/);
 assert.match(box.innerHTML,/Objectif de secours/);
 assert.match(box.innerHTML,/QG de substitution|Puissance inconnue/);
+const defaultDesert=box.innerHTML.replace(/<details\b[^>]*>[\s\S]*?<\/details>/g,"");
+assert.equal((defaultDesert.match(/class="stormTime"/g)||[]).length,15);
+assert.doesNotMatch(defaultDesert,/Relève relative|Score et pertes|Objectif de secours|QG de substitution/);
+assert.equal((defaultDesert.match(/class="dsGroupNames"/g)||[]).length,5);
+assert.doesNotMatch(box.innerHTML,/<details\b[^>]*\bopen(?:\s|=|>)/);
+assert.equal(stormOccupationWindow({event_type:"desert_storm",phase:"late"},"fr"),"20–30 min","old saved plan still displays the recommended window");
+
 
 const canyonMembers=Array.from({length:12},(_,index)=>member(index,{
   squad_power_m:index<8?60-index*2:null,
@@ -142,9 +152,20 @@ assert.ok(instigators.participants.some(row=>row.role==="adjudicator"));
 const unconfirmed=buildCanyonPlan(canyonMembers,canyonRows,{faction:"unknown",time:"20:00",nowMs});
 assert.equal(unconfirmed.task_force_count,null);
 assert.equal(unconfirmed.building_operations.length,0,"no faction-specific force plan is asserted before faction confirmation");
+for(const [variant,count] of [[scouts,2],[instigators,1]]){
+  const html=renderCanyonOccupation(variant,{locale:"fr",escapeHtml:x=>String(x),objectiveLabel:x=>x});
+  const visible=html.replace(/<details\b[^>]*>[\s\S]*?<\/details>/g,"");
+  assert.equal((visible.match(/class="dsGroupNames"/g)||[]).length,count,"members shown once per force");
+  assert.equal((visible.match(/class="stormTime"/g)||[]).length,3*count);
+  assert.match(visible,/Phase 1/);assert.match(visible,/Phase 2/);assert.match(visible,/Phase 3/);
+  assert.doesNotMatch(visible,/0–10 min|10–20 min|20–30 min|Durée réglementaire|Score et pertes/,"Canyon does not invent a minute clock");
+  assert.doesNotMatch(html,/<details\b[^>]*\bopen(?:\s|=|>)/);
+}
+assert.doesNotMatch(renderCanyonOccupation(unconfirmed,{locale:"fr"}),/class="stormTime"/);
+
 
 for(const locale of Object.keys(PUBLIC_UI_COPY_DATA)){
-  for(const key of ["captureUnknown","holdReview","reliefReview","sampleWarehouse","defenseSystem","powerPlant","supplyBox"]){
+  for(const key of ["captureUnknown","holdReview","reliefReview","sampleWarehouse","defenseSystem","powerPlant","supplyBox","compactDetails","compactDesertNote","compactCanyonNote","compactPhase","compactUnconfirmed"]){
     assert.notEqual(stormPlanText(locale,key),key,`${locale} has translated ${key}`);
   }
 }
