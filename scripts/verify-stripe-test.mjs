@@ -349,6 +349,8 @@ try{
     assert.equal(commercialConfig().live_payments_enabled,false,"a different support case cannot satisfy the required case gate");
     Object.assign(process.env,{WARBOOST_LIVE_COUNTRY_BLOCK_SUPPORT_CASE_ID:"sco_Vko05D0liEdFwK",
       WARBOOST_LIVE_RENEWAL_COUNTRY_CONTROLS_CONFIRMED:"true"});
+    assert.equal(commercialConfig().live_payments_enabled,false,"withdrawal readiness independently required");
+    Object.assign(process.env,{WARBOOST_LIVE_WITHDRAWAL_READY:"true",WARBOOST_WITHDRAWAL_RESEND_KEY:"fixture_only",WARBOOST_WITHDRAWAL_FROM:"billing@example.test"});
     assert.equal(commercialConfig().live_payments_enabled,true,JSON.stringify(commercialConfig().activation_requirements.live));
     const version=commercialConfig().commercial_consent_version;
     const invalidConsent=await call(proHandler,userLive,{method:"POST",body:{action:"checkout",commercial_consent_accepted:true,

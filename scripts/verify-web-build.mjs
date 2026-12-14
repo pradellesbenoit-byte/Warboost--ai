@@ -15,7 +15,7 @@ function isUnpublishedDraft(html){
     /name\s*=\s*["']robots["']/i.test(tag)&&/content\s*=\s*["'][^"']*\bnoindex\b[^"']*["']/i.test(tag));
   return draft&&noindex;
 }
-for(const file of ["index.html","offline.html","privacy.html","security.html","legal.html","delete-account.html","reset-password.html","support-admin.html","admin-analytics.html"]){
+for(const file of ["index.html","offline.html","privacy.html","security.html","legal.html","cgv.html","delete-account.html","reset-password.html","support-admin.html","admin-analytics.html"]){
   const source=await read(file,"utf8");
   if(isUnpublishedDraft(source)){
     await assert.rejects(access(`web-dist/${file}`),{code:"ENOENT"},`${file} marked unpublished must not be in web output`);
