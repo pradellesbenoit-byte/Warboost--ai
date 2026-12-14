@@ -8,7 +8,7 @@ import {translator} from "../i18n.js";
 
 const nowMs=Date.parse("2026-12-05T12:00:00Z"),fresh=new Date(nowMs-86400000).toISOString(),old=new Date(nowMs-40*86400000).toISOString();
 const member=(i,extra={})=>({name:`Joueur${i}`,role:i===1?"R5":i<4?"R4":"R3",lifecycle_key:`member|884|ALL4|${i}`,
-  power_m:120-i,hq_level:30,squad_power_m:40-i/2,squad_power_updated_at:fresh,...extra});
+  warboost_linked:true,power_m:120-i,hq_level:30,squad_power_m:40-i/2,squad_power_updated_at:fresh,...extra});
 const PHASES=["opening","center","late"];
 let checks=0;const test=(name,fn)=>{fn();checks++;console.log("PASS",name)};
 const fr=translator("fr"),frLabel=(key,params)=>fr(`ds_${key}`,params);
@@ -16,6 +16,8 @@ const fr=translator("fr"),frLabel=(key,params)=>fr(`ds_${key}`,params);
 function assertSinglePrimary(plan,label){
   const result=validateDesertStormMissions(plan);
   assert.equal(result.ok,true,`${label}: ${JSON.stringify(result.problems)}`);
+  const assignedMembers=plan.groups.flatMap(group=>group.members.map(member=>member.lifecycle_key||member.canonical_member_key||member.name));
+  assert.equal(new Set(assignedMembers).size,assignedMembers.length,`${label}: each player belongs to one group and gets one primary per phase`);
   for(const group of plan.groups)for(const phase of PHASES){
     const code=group.mission[phase];
     assert.equal(typeof code,"string",`${label} G${group.id} ${phase}`);

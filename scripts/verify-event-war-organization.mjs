@@ -4,7 +4,7 @@ import {matchWarSlots} from "../lib/event-war-organization.js";
 import {renderEventStrategy} from "../lib/event-strategy-ui.js";
 const nowMs=Date.parse("2026-10-02T12:00:00Z"),updated_at=new Date(nowMs).toISOString();
 const members=Array.from({length:50},(_,i)=>({canonical_member_key:`w${i}`,name:`War member ${i}`,
-  squad_type:["tank","missile","aircraft"][i%3],squad_power_m:100,squad_power_updated_at:updated_at,
+  warboost_linked:true,squad_type:["tank","missile","aircraft"][i%3],squad_power_m:100,squad_power_updated_at:updated_at,
   squad_profile_updated_at:updated_at,squad_heroes:[`formation-${i%3}`]}));
 const rows=type=>members.map((m,i)=>({canonical_member_key:m.canonical_member_key,
   event_type:type,status:i<20?"present":"substitute",source:"alliance_manager_manual",updated_at}));
@@ -16,6 +16,8 @@ for(const type of ["desert_storm","canyon_storm"]){
   const input={event_type:type,members,availability:rows(type),nowMs};
   const plan=buildEventStrategy(input);
   assert.equal(plan.assignments.length,20);assert.equal(plan.substitute_assignments.length,10);
+  assert.equal(new Set(plan.assignments.map(row=>row.member_key)).size,20,`${type}: one primary assignment per player`);
+  assert.ok(plan.assignments.every(row=>row.role&&(!row.objective_id||typeof row.objective_id==="string")),`${type}: at most one primary objective per player`);
   assert.equal(buildEventStrategy({...input,members:members.map((m,i)=>i===0?{...m,squad_power_m:Number.MAX_VALUE}:m)}).assignments.length,20,"finite large values cannot overflow the matching score");
   for(const role of ["main_attack","objective_defense","objective_capture","rapid_intervention","objective_retake","group_support"])
     assert.ok(plan.assignments.some(a=>a.role===role),`${type} covers ${role}`);

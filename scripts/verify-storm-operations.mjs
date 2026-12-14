@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import {buildEventStrategy} from "../lib/event-strategy.js";
+import {buildDesertStormPlan} from "../lib/desert-storm-plan.js";
+import {buildCanyonPlan} from "../lib/canyon-storm-plan.js";
+import {renderDesertStormPlanInto} from "../lib/desert-storm-plan-ui.js";
+import {stormOperationDisplay,stormStrengthSummary} from "../lib/storm-operations.js";
+import {stormPlanText} from "../lib/storm-plan-copy.js";
+import {PUBLIC_UI_COPY_DATA} from "../lib/public-ui-copy-data.js";
+
+const nowMs=Date.parse("2026-12-12T12:00:00.000Z"),updated_at=new Date(nowMs).toISOString();
+const member=(index,extra={})=>({
+  name:`Member ${index}`,canonical_member_key:`member-${index}`,lifecycle_key:`member-${index}`,
+  role:index===0?"R5":"R3",warboost_linked:true,hq_level:30,power_m:500-index,
+  squad_power_m:40-index,squad_power_updated_at:updated_at,squad_type:"tank",...extra
+});
+const people=[
+  member(0,{squad_power_m:55,hq_level:32,power_m:900}),
+  member(1,{squad_power_m:null,hq_level:35,power_m:1200}),
+  member(2,{squad_power_m:null,hq_level:null,power_m:1500}),
+  member(3,{warboost_linked:false,squad_power_m:99,hq_level:28,power_m:2000})
+];
+const availability=(event_type,rows)=>rows.map((row,index)=>({
+  canonical_member_key:row.canonical_member_key,event_type,
+  status:index<2?"present":"substitute",source:"alliance_manager_manual",updated_at
+}));
+
+for(const event_type of ["desert_storm","canyon_storm"]){
+  const plan=buildEventStrategy({
+    event_type,members:people,
+    availability:availability(event_type,people),
+    nowMs,faction:"scouts"
+  });
+  const evidence=new Map([...plan.participants,...plan.substitutes].map(row=>[row.member_key,row.evidence]));
+  assert.equal(evidence.get("member-0").power_kind,"squad","confirmed linked squad power is primary");
+  assert.equal(evidence.get("member-0").power_m,55);
+  assert.equal(evidence.get("member-1").power_kind,"hq_fallback","HQ is a separately labelled fallback");
+  assert.equal(evidence.get("member-1").power_m,null,"HQ level is never represented as combat power");
+  assert.equal(evidence.get("member-2").power_kind,"unknown","account power is not used for storm plans");
+  assert.equal(evidence.get("member-2").power_m,null);
+  assert.equal(evidence.get("member-3").power_kind,"hq_fallback","unlinked squad data is not treated as confirmed");
+}
+
+const desertMembers=Array.from({length:22},(_,index)=>member(index,{
+  squad_power_m:index<18?55-index:null,
+  hq_level:index===19?null:30+index%6,
+  power_m:900-index
+}));
+const desertKeys=desertMembers.map(row=>row.canonical_member_key);
+const desertSubs=desertKeys.slice(20);
+const desert=buildDesertStormPlan(desertMembers,desertKeys,{
+  nowMs,substituteKeys:desertSubs,battleTime:"20:00"
+});
+assert.equal(desert.starters.length,20);
+assert.equal(desert.substitutes.length,2);
+assert.ok(desert.building_operations.length>0);
+for(const operation of desert.building_operations){
+  assert.equal(operation.capture_duration_minutes,null,"capture-rule duration stays unknown");
+  assert.equal(operation.capture_duration_status,"not_verified");
+  assert.equal(operation.capture_window.status,"community_estimate");
+  assert.equal(operation.recommended_hold_minutes,10);
+  assert.equal(operation.recommended_relief_after_minutes,5);
+  assert.ok(operation.fallback_condition);
+  assert.equal(operation.score_state,"unknown");
+  assert.equal(operation.loss_state,"unknown");
+}
+assert.ok(desert.building_operations.some(row=>row.relief_member),"selected available substitutes are proposed for relief");
+const desertDisplay=stormOperationDisplay(desert.building_operations[0],"fr",code=>code);
+assert.match(desertDisplay.captureWindow,/estimation communautaire/);
+assert.match(desertDisplay.relief,/T\+5 min/);
+assert.match(desertDisplay.captureDuration,/non vérifiée/);
+assert.match(stormStrengthSummary(desert.starters[0],"fr"),/Escouade/);
+assert.match(stormStrengthSummary(desert.starters.find(row=>row.plan_evidence.strength.source==="hq_fallback"),"fr"),/QG de substitution/);
+
+const box={innerHTML:"",hidden:true,classList:{toggle(_name,force){box.hidden=force},contains(name){return name==="hidden"&&box.hidden}}};
+const button={hidden:true,classList:{toggle(_name,force){button.hidden=force}}};
+const rendered=renderDesertStormPlanInto(box,button,desert,{
+  locale:"fr",translate:key=>({
+    ds_plan_ready:"Plan prêt",ds_starters:"Participants",ds_substitutes:"Remplaçants",
+    ds_confidence:"Confiance",ds_team:"Équipe",ds_captain:"Responsable",
+    ds_opening:"Ouverture",ds_center:"Centre",ds_late:"Fin",
+    ds_community_reference:"Référence communautaire",ds_community_note:"Estimation communautaire",
+    ds_community_quantity:"Quantité",ds_community_points:"Points",ds_community_opening:"Ouverture",
+    ds_opening_at_start:"Début",ds_opening_minute:"T+{minute} min",ds_late_guidance:"Fin"
+  }[key]||key),
+  escapeHtml:value=>String(value??"").replaceAll("&","&amp;").replaceAll("<","&lt;"),
+  missionLabel:value=>String(value||"—"),followupLabel:()=>"",
+  uncoveredText:()=>"À confirmer",warningText:()=>"",copyText:()=>"Consignes",
+  communityReference:desert.ruleset?{
+    rows:[],url:"",updated_at:""
+  }:null
+});
+assert.equal(rendered.ok,true);
+assert.match(box.innerHTML,/T\+0–10 min/);
+assert.match(box.innerHTML,/Durée réglementaire de capture : non vérifiée/);
+assert.match(box.innerHTML,/Relève relative proposée : T\+5 min/);
+assert.match(box.innerHTML,/Remplaçant disponible/);
+assert.match(box.innerHTML,/Objectif de secours/);
+assert.match(box.innerHTML,/QG de substitution|Puissance inconnue/);
+
+const canyonMembers=Array.from({length:12},(_,index)=>member(index,{
+  squad_power_m:index<8?60-index*2:null,
+  hq_level:index===11?null:31+index%4
+}));
+const canyonRows=canyonMembers.map((row,index)=>({
+  canonical_member_key:row.canonical_member_key,lifecycle_key:row.lifecycle_key,
+  event_type:"canyon_storm",status:index<8?"present":"substitute",
+  time_slot:"20:00",source:"alliance_manager_manual",updated_at
+}));
+const scouts=buildCanyonPlan(canyonMembers,canyonRows,{
+  faction:"scouts",time:"20:00",nowMs
+});
+assert.equal(scouts.task_force_count,2);
+assert.equal(scouts.task_forces.length,2);
+assert.ok(scouts.task_forces[0].participants.length);
+assert.ok(scouts.task_forces[1].participants.length);
+assert.equal(new Set(scouts.task_forces.flatMap(force=>force.participants.map(row=>row.member_key))).size,8);
+assert.ok(scouts.building_operations.length>=6);
+for(const phase of scouts.phases){
+  assert.equal(new Set(phase.assignments.map(row=>row.member_key)).size,phase.assignments.length,
+    "no participant is assigned to two simultaneous objectives in one phase");
+  assert.ok(phase.operations.every(operation=>operation.capture_window.start_minute===null));
+}
+for(const operation of scouts.building_operations){
+  assert.equal(operation.capture_duration_minutes,null);
+  assert.equal(operation.recommended_hold_minutes,null,"Canyon has no invented hold timer");
+  assert.equal(operation.recommended_relief_after_minutes,null,"Canyon has no invented rotation time");
+  assert.equal(operation.timing_source,"no_verified_phase_clock");
+  assert.ok(operation.relief_trigger);
+  assert.ok(operation.fallback_condition);
+  assert.ok(operation.members.every(row=>row.simultaneous_assignment_count===1));
+}
+assert.ok(scouts.building_operations.some(row=>row.relief_member),"available Canyon replacements are assigned by force");
+const canyonDisplay=stormOperationDisplay(scouts.building_operations[0],"fr",value=>value);
+assert.match(canyonDisplay.captureWindow,/ouverture exacte à confirmer/);
+assert.match(canyonDisplay.holdRecommendation,/durée non vérifiée/);
+assert.match(canyonDisplay.relief,/horaire relatif non vérifié/);
+
+const instigators=buildCanyonPlan(canyonMembers,canyonRows,{faction:"instigators",time:"20:00",nowMs});
+assert.equal(instigators.task_force_count,1);
+assert.equal(instigators.task_forces.length,1);
+assert.ok(instigators.participants.some(row=>row.role==="adjudicator"));
+const unconfirmed=buildCanyonPlan(canyonMembers,canyonRows,{faction:"unknown",time:"20:00",nowMs});
+assert.equal(unconfirmed.task_force_count,null);
+assert.equal(unconfirmed.building_operations.length,0,"no faction-specific force plan is asserted before faction confirmation");
+
+for(const locale of Object.keys(PUBLIC_UI_COPY_DATA)){
+  for(const key of ["captureUnknown","holdReview","reliefReview","sampleWarehouse","defenseSystem","powerPlant","supplyBox"]){
+    assert.notEqual(stormPlanText(locale,key),key,`${locale} has translated ${key}`);
+  }
+}
+
+console.log("Storm operations: squad/HQ/unknown evidence, estimated Desert schedule, conditional Canyon schedule, faction forces, non-overlap, relief and locale coverage PASS");

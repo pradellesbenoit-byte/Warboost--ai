@@ -49,13 +49,15 @@ assert.equal((await eventStrategyResearch("canyon_storm",{request,providerKey:"t
 
 const updated_at=new Date(nowMs).toISOString();
 const members=Array.from({length:30},(_,i)=>({canonical_member_key:`r${i}`,name:`Member ${i}`,
-  squad_power_m:100-i,squad_power_updated_at:updated_at,squad_profile_updated_at:updated_at,
+  warboost_linked:true,squad_power_m:100-i,squad_power_updated_at:updated_at,squad_profile_updated_at:updated_at,
   squad_type:["tank","missile","aircraft"][i%3]}));
 for(const event_type of ["desert_storm","canyon_storm"]){
   const availability=members.map((m,i)=>({canonical_member_key:m.canonical_member_key,event_type,
     status:i<20?"present":"substitute",source:"alliance_manager_manual",updated_at}));
   const plan=buildEventStrategy({event_type,members,availability,nowMs});
   assert.ok(plan.tactics?.checked_at);
+  assert.equal(new Set(plan.assignments.map(row=>row.member_key)).size,20,`${event_type}: one primary objective assignment per player`);
+  assert.ok(plan.assignments.every(row=>row.role&&(!row.objective_id||typeof row.objective_id==="string")));
   assert.ok(plan.substitute_assignments.every(r=>r.task.kind==="cover_starter"&&r.task.target_name&&r.task.objective));
   const html=renderEventStrategy(plan,{locale:"fr"});
   const starterHtml=html.slice(0,html.indexOf('data-event-roster-toggle="'+event_type+':reserves"'));
