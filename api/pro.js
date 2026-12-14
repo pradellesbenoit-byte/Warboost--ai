@@ -3,6 +3,7 @@ import {betaAccessForUserAsync} from "../lib/beta-access.js";
 import {entitlementForUser} from "../lib/pro-access.js";
 import {billingRow} from "../lib/billing-store.js";
 import {handleTestContractRequest} from "../lib/test-contracts.js";
+import {liveWithdrawal} from "../lib/live-withdrawal.js";
 import {isPublicLaunchHost} from "../lib/public-offer.js";
 import {commercialConfig,commercialStatusForUser,createCheckoutForUser,createPortalForUser,processWebhook,readRawBody,paymentWebhookSignature} from "../lib/commercial-pro.js";
 
@@ -47,6 +48,8 @@ export async function handleApiRequest(req,res){
     const postBody=req.method==="POST"?await postJsonBody(req):null;
     if(req.method==="POST"&&String(postBody?.action||"").startsWith("contract_test_"))
       return commerce.mode==="test"?await handleTestContractRequest(req,res,user,postBody):res.status(403).json(testRefused);
+    if(req.method==="GET"&&req.query?.action==="withdrawal_status")return res.status(200).json({ok:true,...await liveWithdrawal.status(user)});
+    if(req.method==="POST"&&postBody?.action==="withdrawal_confirm")return res.status(200).json({ok:true,...await liveWithdrawal.submit(user,postBody)});
     const beta=await betaAccessForUserAsync(user);
     if(req.method==="GET"){
       const entitlement=await entitlementForUser(user,{beta});
