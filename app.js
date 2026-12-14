@@ -64,7 +64,7 @@ import {playerScanBatchLimit,analyzePlayerCaptureBatch} from "./lib/player-scan-
 import {MAX_FORMATION_BATCH_LENGTH} from "./lib/formation-batch.js";
 import {squadCaptureSummary,associateSquadWeaponProof} from "./lib/squad-capture.js";
 import {renderGlobalDiagnostic} from "./lib/player-global-diagnostic-ui.js";
-import {renderDesertStormPlanInto} from "./lib/desert-storm-plan-ui.js?v=hf8630-desert-storm-plan-r2";
+import {renderDesertStormPlanInto} from "./lib/desert-storm-plan-ui.js?v=storm-roster-r2";
 import {desertStormMemberKeys,normalizeDesertStormSelections,normalizeDesertStormSubstituteSelections,toggleDesertStormSelection} from "./lib/desert-storm-selection.js";
 import {createIdleLifecycle} from "./lib/idle-lifecycle.js?v=warboost-startup-screen-r1";
 import {createIdleHomeController} from "./lib/idle-home.js";
@@ -5136,13 +5136,22 @@ $("#managerAvailabilityEvent")?.addEventListener("change",renderAllianceAvailabi
 $("#managerAvailabilityDate")?.addEventListener("change",renderAllianceAvailability);
 $("#managerAvailabilitySearch")?.addEventListener("input",renderAllianceAvailability);
 $("#alliancePlayerModal")?.addEventListener("click",event=>{if(event.target?.closest?.("[data-alliance-player-close]")){event.preventDefault();closeAlliancePlayerProfile()}});
-$("#allianceEventWorkspace")?.addEventListener("click",event=>{
+// The advanced storm plans are siblings of the event workspace. Bind their
+// generated roster controls as well, including after a plan is re-rendered.
+function handleEventStrategyClick(event,eventType){
   const disclosure=event.target?.closest?.("[data-event-roster-toggle]");
-  if(disclosure){event.preventDefault();toggleEventStrategyGroup(disclosure);return}
+  if(disclosure){event.preventDefault();event.stopPropagation();toggleEventStrategyGroup(disclosure);return true}
+  const player=event.target?.closest?.("[data-alliance-player-key]");
+  if(player){event.preventDefault();event.stopPropagation();openAlliancePlayerProfile(player.dataset.alliancePlayerKey,eventType);return true}
+  return false;
+}
+for(const [selector,eventType] of [["#desertStormPlan","desert_storm"],["#canyonPlan","canyon_storm"]]){
+  $(selector)?.addEventListener("click",event=>handleEventStrategyClick(event,eventType));
+}
+$("#allianceEventWorkspace")?.addEventListener("click",event=>{
+  if(handleEventStrategyClick(event,allianceEventActive))return;
   const card=event.target?.closest?.("[data-alliance-event]");
   if(card){event.preventDefault();toggleAllianceEventDetail(card.dataset.allianceEvent||"desert_storm");return}
-  const player=event.target?.closest?.("[data-alliance-player-key]");
-  if(player){event.preventDefault();openAlliancePlayerProfile(player.dataset.alliancePlayerKey,allianceEventActive);return}
   const plan=event.target?.closest?.("[data-alliance-event-plan]");
   if(plan){event.preventDefault();recalculateAllianceEventPlan(allianceEventActive)}
 });
