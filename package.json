@@ -113,6 +113,7 @@
     "test:hero-power-backfill": "node scripts/verify-hero-power-backfill.mjs",
     "test:field-freshness": "node --check lib/field-freshness.js && node --check lib/player-advice-signature.js && node --check scripts/verify-field-freshness.mjs && node scripts/verify-field-freshness.mjs",
     "test:canyon-storm": "node scripts/verify-canyon-storm.mjs",
+    "test:storm-operations": "node scripts/verify-storm-operations.mjs",
     "test:availability-capacity": "node scripts/verify-availability-capacity.mjs",
     "test:event-availability": "node scripts/verify-event-availability.mjs",
     "test:shared-alliance-roster": "node scripts/verify-shared-alliance-roster.mjs",

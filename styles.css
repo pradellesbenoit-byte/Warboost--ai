@@ -615,3 +615,18 @@ html[dir="rtl"] .acqOptionHead{direction:rtl}
 .dsMission .dsPrimary{display:block;color:#eaf6ff;font-size:9px;font-weight:800;overflow-wrap:anywhere}
 .dsMission .dsFollowup{display:block;margin-top:4px;padding-top:4px;border-top:1px dashed #2b4262;color:#9fb3c8;font-size:8px;line-height:1.35;overflow-wrap:anywhere}
 .dsUncovered{margin-top:8px;font-size:9px}
+.dsGroupStrength{display:block;margin-top:4px;color:#99b2c9;font-size:8px;line-height:1.35;overflow-wrap:anywhere}
+.dsOperationDetails{display:grid;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid #26364e;color:#a9bbcf;font-size:8px;line-height:1.4;overflow-wrap:anywhere}
+.stormForceSummaries{display:grid;gap:6px;margin:8px 0}
+.stormForceSummary,.stormOperationCard{min-width:0;padding:8px;border:1px solid #2a3d59;border-radius:10px;background:#0b1625}
+.stormForceSummary b,.stormForceSummary small{display:block}
+.stormForceSummary b,.stormOperationCard h5{color:#e4ecfb;font-size:10px}
+.stormForceSummary small{margin-top:3px;color:#9cafc4;font-size:8px;line-height:1.4;overflow-wrap:anywhere}
+.stormOperationCard{display:grid;gap:6px;margin-top:7px}
+.stormOperationCard h5{margin:0;overflow-wrap:anywhere}
+.stormOperationFacts{display:grid;gap:4px}
+.stormOperationFacts span{color:#a9bbcf;font-size:8px;line-height:1.4;overflow-wrap:anywhere}
+.stormOperationMembers{display:grid;gap:4px;margin:0;padding:6px 0 0 18px;border-top:1px solid #243650}
+.stormOperationMembers li{padding:2px 0;color:#e7eef9;font-size:9px;overflow-wrap:anywhere}
+.stormOperationMembers small{display:block;margin-top:2px;color:#91a3ba;font-size:8px;line-height:1.35}
+@media(max-width:420px){.dsOperationDetails{font-size:8px}.stormOperationCard{padding:7px}.stormOperationFacts span{font-size:8px}}
