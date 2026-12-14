@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
 import {buildEventStrategy} from "../lib/event-strategy.js";
 import {buildDesertStormPlan,DESERT_STORM_RULESET} from "../lib/desert-storm-plan.js";
 import {buildCanyonPlan} from "../lib/canyon-storm-plan.js";
 import {renderDesertStormPlanInto} from "../lib/desert-storm-plan-ui.js";
 import {stormOccupationWindow,stormOperationDisplay,stormStrengthSummary} from "../lib/storm-operations.js";
-import {renderCanyonOccupation} from "../lib/canyon-storm-plan-ui.js";
+import {renderCanyonOccupation,canyonWarSummary} from "../lib/canyon-storm-plan-ui.js";
 import {stormPlanText} from "../lib/storm-plan-copy.js";
 import {PUBLIC_UI_COPY_DATA} from "../lib/public-ui-copy-data.js";
 
@@ -158,16 +160,54 @@ for(const [variant,count] of [[scouts,2],[instigators,1]]){
   const html=renderCanyonOccupation(variant,{locale:"fr",escapeHtml:x=>String(x),objectiveLabel:x=>x});
   const visible=html.replace(/<details\b[^>]*>[\s\S]*?<\/details>/g,"");
   assert.equal((visible.match(/class="dsGroupNames"/g)||[]).length,count,"members shown once per force");
+  assert.match(visible,/Résumé du plan de guerre/);
+  assert.match(visible,/data-canyon-summary-copy/);
+  const summary=canyonWarSummary(variant,{locale:"fr",objectiveLabel:x=>x});
+  assert.equal(summary.split("\n").length,3,"one concise line per phase");
+  for(const op of variant.building_operations){
+    const line=summary.split("\n").find(x=>x.startsWith(`Phase ${op.phase.at(-1)} ·`));
+    assert.ok(line.includes(op.objective),"briefing retains every assigned objective in its phase");
+    assert.ok(line.includes(`Force ${op.force_id}`),"briefing identifies assigned force");
+  }
+  assert.doesNotMatch(summary,/T\+|\d+ min|https?:\/\//);
+  if(count===1)assert.doesNotMatch(summary,/Force 2/);
+  else assert.match(summary,/Force 1 \/ Force 2 : virus_lab/,"shared final objective is only shown once");
   assert.equal((visible.match(/class="stormTime"/g)||[]).length,3*count);
   assert.match(visible,/Phase 1/);assert.match(visible,/Phase 2/);assert.match(visible,/Phase 3/);
   assert.doesNotMatch(visible,/0–10 min|10–20 min|20–30 min|Durée réglementaire|Score et pertes/,"Canyon does not invent a minute clock");
   assert.doesNotMatch(html,/<details\b[^>]*\bopen(?:\s|=|>)/);
 }
 assert.doesNotMatch(renderCanyonOccupation(unconfirmed,{locale:"fr"}),/class="stormTime"/);
+assert.equal(canyonWarSummary(unconfirmed,{locale:"fr"}),"");
+assert.doesNotMatch(renderCanyonOccupation(unconfirmed,{locale:"fr"}),/data-canyon-summary-copy/);
+const tiny=buildCanyonPlan(canyonMembers.slice(0,1),canyonRows.slice(0,1),{faction:"scouts",time:"20:00",nowMs});
+assert.doesNotMatch(canyonWarSummary(tiny,{locale:"fr"}),/Force 2/,"do not imply an empty force covers an objective");
+const legacy={phases:[{phase:"phase_1",assignments:[{name:"A",objective:"data_center_i",force_id:1},{name:"B",objective:"data_center_i",force_id:1}]}]};
+assert.equal(canyonWarSummary(legacy,{locale:"fr"}),"Phase 1 · Force 1 : data_center_i");
+assert.equal(canyonWarSummary({phases:[]},{locale:"fr"}),"");
+// Verify the app's real delegated copy handler, not just the generated markup.
+const app=fs.readFileSync(new URL("../app.js",import.meta.url),"utf8");
+const handlerStart=app.lastIndexOf('document.addEventListener("click",async event=>{',app.indexOf('[data-canyon-summary-copy]'));
+const handlerEnd=app.indexOf('\nasync function getAdvice',handlerStart);
+assert.ok(handlerStart>=0&&handlerEnd>handlerStart);
+let clickHandler,clipboard,fail=false;
+vm.runInNewContext(app.slice(handlerStart,handlerEnd),{
+  document:{addEventListener:(type,fn)=>{assert.equal(type,"click");clickHandler=fn}},
+  navigator:{clipboard:{writeText:async text=>{if(fail)throw Error("blocked");clipboard=text}}},
+  publicUiCopy:(_locale,key)=>key,lang:"fr"
+});
+const sample=canyonWarSummary(scouts,{locale:"fr"});
+const elements={"pre":{textContent:sample},".dsGroupHead b":{textContent:"Résumé du plan"},".stormScheduleNote":{textContent:"Horaires à confirmer en jeu."}};
+const copyButton={textContent:"Copier",hasAttribute:key=>key==="data-canyon-summary-copy",closest:()=>({querySelector:selector=>elements[selector]})};
+await clickHandler({target:{closest:()=>copyButton}});
+assert.equal(clipboard,`Résumé du plan\n${sample}\nHoraires à confirmer en jeu.`);
+assert.equal(copyButton.textContent,"public.copied");
+fail=true;await clickHandler({target:{closest:()=>copyButton}});assert.equal(copyButton.textContent,"public.selectCopy");
+
 
 
 for(const locale of Object.keys(PUBLIC_UI_COPY_DATA)){
-  for(const key of ["captureUnknown","holdReview","reliefReview","sampleWarehouse","defenseSystem","powerPlant","supplyBox","compactDetails","compactDesertNote","compactCanyonNote","compactPhase","compactUnconfirmed"]){
+  for(const key of ["captureUnknown","holdReview","reliefReview","sampleWarehouse","defenseSystem","powerPlant","supplyBox","compactDetails","compactDesertNote","compactCanyonNote","compactPhase","compactUnconfirmed","compactCanyonSummary"]){
     assert.notEqual(stormPlanText(locale,key),key,`${locale} has translated ${key}`);
   }
 }
