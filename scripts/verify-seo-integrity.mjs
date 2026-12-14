@@ -17,8 +17,8 @@ function robotsDirectives(html){
   return oneMeta(html,"name","robots").toLowerCase().split(",").map(value=>value.trim());
 }
 
-const expectedDescription="Compagnon indépendant pour Last War: Survival : scans de progression gratuits, conseils IA d’escouade et de technologie, outils d’alliance R4/R5.";
-const expectedTitle="WarBoost – Coach IA et outils pour Last War: Survival";
+const expectedDescription="Outil compagnon indépendant : scans de progression, conseils IA d’escouade et de technologie, outils d’organisation d’alliance R4/R5.";
+const expectedTitle="WarBoost – Coach IA et outils pour les joueurs";
 const expectedUrls=[
   "https://warboost.fr/",
   "https://warboost.fr/security.html",
@@ -32,6 +32,8 @@ for(const html of [source,output]){
   assert.equal(title.length,1);
   assert.equal(title[0][1],expectedTitle);
   assert.equal(oneMeta(html,"name","description"),expectedDescription);
+  assert.doesNotMatch(title[0][1],/Last War|FUNFLY/i);
+  assert.doesNotMatch(expectedDescription,/Last War|FUNFLY/i);
   const canonical=tags(html,"link").filter(tag=>attr(tag,"rel")?.toLowerCase()==="canonical");
   assert.equal(canonical.length,1);
   assert.equal(attr(canonical[0],"href"),"https://warboost.fr/");
@@ -56,6 +58,7 @@ for(const html of [source,output]){
     url:"https://warboost.fr/",
     description:expectedDescription
   });
+  assert.doesNotMatch(website.description,/Last War|FUNFLY/i);
   assert.match(html,/data-i18n="independent_disclaimer"[^>]*>WarBoost est un outil compagnon indépendant pour les joueurs de Last War: Survival\./);
   assert.match(html,/<meta name="warboost-build" content="2\.5\.32-HF8\.6\.34-shop-observations-r2"/);
   assert.match(html,/<link rel="manifest" href="\/manifest\.webmanifest"/);

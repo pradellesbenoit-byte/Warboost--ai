@@ -105,7 +105,7 @@ for(const locale of locales){
     }finally{globalThis.fetch=originalFetch;}
   });
 }
-test("French official text: translated pages stay intact except approved launch wording; launch pages carry the required facts",async()=>{
+test("French official text: source translation stays synchronized and launch pages carry the required facts",async()=>{
   assert.deepEqual(TRUST_PAGE_SOURCE,sources.messages);
   const strip=html=>html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,"");
   for(const page of TRANSLATED_PAGES){
@@ -116,15 +116,40 @@ test("French official text: translated pages stay intact except approved launch 
     const expected=page==="security"?original.replace(previousStripe,launchStripe):original;
     assert.equal(strip(await readFile(page+".html","utf8")),strip(expected));
   }
-  const legal=await readFile("legal.html","utf8"),privacy=await readFile("privacy.html","utf8");
+  const legal=await readFile("legal.html","utf8"),privacy=await readFile("privacy.html","utf8"),cgv=await readFile("cgv.html","utf8");
+  assert.match(legal,/mise à jour du 14 décembre 2026/);
+  assert.match(privacy,/mise à jour du 14 décembre 2026/);
+  assert.match(legal,/<a href="\/cgv\.html">conditions générales de vente prévues<\/a>/);
+  assert.ok(Object.values(TRUST_PAGE_SOURCE).some(value=>value.includes('href="/cgv.html"')),
+    "the existing CGV link must be included in the synchronized translation source");
+  assert.ok(TRUST_PAGE_COPY.fr.legal_18.includes('href="/cgv.html"'),
+    "the French official page must use the synchronized CGV link");
+  assert.ok(FRENCH_ONLY_PAGES.every(page=>page==="legal"||page==="privacy"));
+  assert.ok(locales.filter(locale=>locale!=="fr").every(locale=>
+    !Object.keys(TRUST_PAGE_COPY[locale]).some(key=>key.startsWith("legal_")||key.startsWith("privacy_"))),
+  "unavailable legal translations must continue to use the complete French fallback");
+  assert.match(cgv,/<meta name="robots" content="noindex"/);
+  const cgvText=cgv.replace(/&#x27;/g,"'");
+  assert.match(cgvText,/mise à jour le 14 décembre 2026/);
+  assert.match(cgvText,/relecture juridique restant à effectuer/);
+  for(const fact of ["uniquement cette compatibilité","ni licencié","aucun achat dans le jeu","ni un outil de triche",
+    "fichiers qu'il est autorisé","données concernant des tiers sont limitées au strict nécessaire","support@warboost.fr",
+    "mesures appropriées","sans limiter les droits et recours"])
+    assert.ok(cgvText.includes(fact),`pre-opening CGV fact missing: ${fact}`);
   for(const fact of ["Benoit Pradelles, entrepreneur individuel (EI), nom commercial WarBoost","SIREN 108855875","SIRET 10885587500010",
     legalOperatorAddressCopy("fr").match(/<bdi dir="ltr">[^<]+<\/bdi>/)[0],"support@warboost.fr","06 08 22 45 27","+33 6 08 22 45 27",
     "Directeur de la publication : Benoit Pradelles","Vercel Inc.","440 N Barranca Ave #4133, Covina, CA 91723","4,99 € TTC par mois",
-    "Aucun paiement réel n’est disponible",mediationCopy("fr").replace(/https:\/\/www\.cm2c\.net\/declarer-un-litige\.php$/,""),"ni affilié, ni sponsorisé, ni approuvé par FUNFLY"])
+    "Aucun paiement réel n’est disponible",mediationCopy("fr").replace(/https:\/\/www\.cm2c\.net\/declarer-un-litige\.php$/,""),"ni affilié, ni sponsorisé, ni approuvé par FUNFLY",
+    "mise à jour du 14 décembre 2026","uniquement cette compatibilité","aucune licence ou approbation n’est revendiquée",
+    "aucune triche","aucun achat dans le jeu","fichiers que l’utilisateur est autorisé à transmettre",
+    "données concernant des tiers doivent être limitées au strict nécessaire","signalement","sans limiter les droits et recours légaux"])
     assert.ok(legal.includes(fact),`legal notice fact missing: ${fact}`);
   for(const fact of ["Responsable du traitement","support@warboost.fr","Bases légales","exécution du contrat","intérêt légitime",
     "Données saisies par les R4/R5 sur les membres","Supabase","Vercel","OpenAI","Durées de conservation","https://www.cnil.fr/fr/plaintes",
-    "portabilité","n’a pas encore vérifié la région effective","indépendant de Last War/FUNFLY"])
+    "portabilité","n’a pas encore vérifié la région effective","indépendant de Last War/FUNFLY",
+    "mise à jour du 14 décembre 2026","recadre ou masque les données privées non nécessaires",
+    "fichiers que tu es autorisé à transmettre","limiter les données de tiers au strict nécessaire",
+    "limiter leur partage au strict nécessaire"])
     assert.ok(privacy.toLowerCase().includes(fact.toLowerCase()),`privacy fact missing: ${fact}`);
   for(const html of [legal,privacy,await readFile("security.html","utf8")])
     assert.doesNotMatch(html,/Stripe TEST|préparation TEST|Checkout · TEST|À COMPLÉTER AVANT LIVE/);
