@@ -630,3 +630,14 @@ html[dir="rtl"] .acqOptionHead{direction:rtl}
 .stormOperationMembers li{padding:2px 0;color:#e7eef9;font-size:9px;overflow-wrap:anywhere}
 .stormOperationMembers small{display:block;margin-top:2px;color:#91a3ba;font-size:8px;line-height:1.35}
 @media(max-width:420px){.dsOperationDetails{font-size:8px}.stormOperationCard{padding:7px}.stormOperationFacts span{font-size:8px}}
+
+/* Storm briefing: a single readable time + objective row on every screen. */
+.dsMission.stormCompactSchedule{grid-template-columns:minmax(0,1fr);gap:5px;margin-top:8px}
+.stormCompactSchedule .dsPhase{display:grid;grid-template-columns:minmax(82px,auto) minmax(0,1fr);gap:10px;align-items:center;padding:8px 10px}
+.stormCompactSchedule .stormTime{margin:0;color:#73dcff;font-size:12px;line-height:1.35;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.stormCompactSchedule .dsPrimary{font-size:12px;line-height:1.35}
+.stormScheduleNote{margin:8px 0 0;font-size:10px;line-height:1.4}
+.stormExtra{margin-top:7px;color:#a9bbcf;font-size:10px;line-height:1.4}
+.stormExtra>summary{cursor:pointer;color:#a3c2de;font-size:10px;padding:4px 0}
+.stormExtra .stormDetailSection{display:grid;gap:3px;margin-top:7px;padding-top:6px;border-top:1px solid #26364e}
+.stormExtra .stormDetailSection small,.stormExtra .dsFollowup{display:block;color:#a9bbcf;overflow-wrap:anywhere}

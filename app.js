@@ -75,7 +75,8 @@ import {createReturnViewController} from "./lib/return-view.js?v=warboost-startu
 import {unlockDesertStormSearchInput} from "./lib/desert-storm-search.js";
 import {desertStormMissionLabel,desertStormFollowupLabel} from "./lib/desert-storm-labels.js";
 import {CANYON_STORM_RULESET,buildCanyonPlan,normalizeCanyonState,mergeCanyonState,clearCanyonPreparationSelection} from "./lib/canyon-storm-plan.js";
-import {stormOperationDisplay,stormStrengthSummary,stormForceSummary} from "./lib/storm-operations.js";
+import {stormOccupationWindow} from "./lib/storm-operations.js";
+import {renderCanyonOccupation} from "./lib/canyon-storm-plan-ui.js";
 import {stormPlanText} from "./lib/storm-plan-copy.js";
 import {normalizeAvailabilityRecord,mergeAvailabilityRecords,countAvailabilitySlots,recommendBestSlot,availabilityCapacityRoster} from "./lib/alliance-availability-planner.js";
 import {appendProgressionSnapshot,mergeProgressionSnapshots,progressionComparison,strongestSquadFromState} from "./lib/progression-history.js";
@@ -3847,10 +3848,20 @@ function dsUncoveredText(plan){
 }
 function desertStormWarningText(w){if(!w)return "";const k=`ds_warning_${w.code}`;return t(k,{count:w.count??0})}
 function desertStormCopyText(plan){
-  if(!plan)return "";const head=[t("ds_copy_title"),`${t("ds_team")} ${plan.team}${plan.battle_time?` · ${plan.battle_time}`:""}`];
-   const groups=(plan.groups||[]).map((g,groupIndex)=>{const names=(g.members||[]).map(x=>x.name).filter(Boolean).join(" / "),missionContext={groupIndex};const line=phase=>{const followup=dsFollowupLabel(g.mission?.followups?.[phase],missionContext);return `${t(`ds_${phase}`)}: ${dsMissionLabel(g.mission?.[phase],missionContext)}${followup?` — ${followup}`:""}`};return `G${g.id} ${names}\n${["opening","center","late"].map(line).join("\n")}`});
-   const subs=(plan.substitutes||[]).map(x=>x.name).filter(Boolean);const rules=[t("ds_order_objectives"),t("ds_order_center"),t("ds_order_help"),t("ds_order_hold"),t("ds_order_harass"),t("ds_order_crates")];
-  return [...head,...groups,dsUncoveredText(plan)||null,subs.length?`${t("ds_substitutes")}: ${subs.join(" / ")}`:null,...rules].filter(Boolean).join("\n");
+  if(!plan)return "";
+  const head=[t("ds_copy_title"),`${t("ds_team")} ${plan.team}${plan.battle_time?` · ${plan.battle_time}`:""}`,stormPlanText(lang,"compactDesertNote")];
+  const groups=(plan.groups||[]).map((g,groupIndex)=>{
+    const names=(g.members||[]).map(x=>x.name).filter(Boolean).join(" / "),missionContext={groupIndex};
+    const lines=["opening","center","late"].map(phase=>{
+      const op=(plan.building_operations||[]).find(row=>row.group_id===g.id&&row.phase===phase);
+      const time=stormOccupationWindow(op||{event_type:"desert_storm",phase},lang);
+      const followup=dsFollowupLabel(g.mission?.followups?.[phase],missionContext);
+      return `${time}: ${dsMissionLabel(g.mission?.[phase],missionContext)}${followup?` — ${followup}`:""}`;
+    });
+    return `G${g.id} ${names}\n${lines.join("\n")}`;
+  });
+  const subs=(plan.substitutes||[]).map(x=>x.name).filter(Boolean);
+  return [...head,...groups,dsUncoveredText(plan)||null,subs.length?`${t("ds_substitutes")}: ${subs.join(" / ")}`:null].filter(Boolean).join("\n");
 }
 function desertStormCurrentSelectionSignature(ds=ensureDesertStormState(),selection=null){
   const selected=selection||desertStormPlanSelection(activeAllianceRosterMembers());
@@ -3943,7 +3954,7 @@ function renderDesertStormPlan(planOverride=null,{scrollIntoView=Boolean(planOve
     const strategy=buildEventStrategy({event_type:"desert_storm",members,nowMs:serverNow.getTime(),
       availability:members.map(m=>({canonical_member_key:allianceEventMemberKey(m),event_type:"desert_storm",status:desertStormMemberKeys(m).some(k=>subs.has(k))?"substitute":"present",source:"alliance_manager_manual",updated_at:serverNow.toISOString()})),
       context:{attendance_basis:"registration_only"}});
-    box.insertAdjacentHTML("beforeend",renderEventStrategy(strategy,{locale:lang,escapeHtml:esc}));
+    box.insertAdjacentHTML("beforeend",`<details class="stormExtra"><summary>${esc(stormPlanText(lang,"compactDetails"))}</summary>${renderEventStrategy(strategy,{locale:lang,escapeHtml:esc})}</details>`);
   }
   if(!rendered.ok)clearDesertStormPlanReadyStatus();
   if(rendered.ok&&copyBtn)copyBtn.onclick=async()=>{try{await navigator.clipboard.writeText(desertStormCopyText(plan));const old=copyBtn.textContent;copyBtn.textContent=t("copy");setTimeout(()=>copyBtn.textContent=old,1200)}catch{}};
@@ -4116,23 +4127,12 @@ function renderCanyonRules(){
 function renderCanyonPlan(){
   const box=$("#canyonPlan"),validate=$("#canyonValidateBtn");if(!box)return;const canyon=ensureCanyonState(),plan=canyon.plan;
   if(!plan){box.innerHTML=`<div class="notice">Renseigne les disponibilités réelles puis génère une proposition. Les données manquantes resteront « à confirmer ».</div>`;validate?.classList.add("hidden");return}
-  const roleWhy={capture:"Proposition : sécuriser les objectifs visibles.",defense_garrison:"Proposition : tenir les structures et la garnison.",mobile_reaction:"Proposition : réagir sans abandonner la défense.",collection_energy:"Collecte conditionnelle aux objectifs visibles.",adjudicator:"Rôle Judicateur proposé, à confirmer en jeu."};
-  const forceSummary=(plan.task_forces||[]).map(force=>`<div class="stormForceSummary"><b>${esc(stormPlanText(lang,"force",{id:force.id}))}</b><small>${esc(stormForceSummary(force,lang))}</small></div>`).join("");
-  const phases=(plan.phases||[]).map((phase,index)=>{
-    const operations=(phase.operations||[]).map(operation=>{
-      const display=stormOperationDisplay(operation,lang,canyonObjectiveLabel);
-      const force=stormPlanText(lang,"force",{id:operation.force_id});
-      const assigned=(operation.members||[]).map(member=>`<li><b>${esc(member.name||"—")}</b><small>${esc(canyonRoleLabel(member.role))} · ${esc(stormStrengthSummary(member,lang))}</small></li>`).join("");
-      return `<article class="stormOperationCard"><h5>${esc(force)} · ${esc(display.objective)}</h5><div class="stormOperationFacts"><span>${esc(display.captureWindow)}</span><span>${esc(display.captureDuration)}</span><span>${esc(display.holdRecommendation)}</span><span>${esc(display.relief)}</span><span>${esc(display.replacement)}</span><span>${esc(display.fallback)}</span><span>${esc(display.backup)}</span><span>${esc(display.conditional)}</span></div>${assigned?`<ul class="stormOperationMembers">${assigned}</ul>`:""}</article>`;
-    }).join("");
-    const legacyAssignments=operations?"":(phase.assignments||[]).map(x=>`<div class="canyonAssignment"><b>${esc(x.name)} · ${esc(canyonRoleLabel(x.role))}</b><small>Pourquoi : ${esc(roleWhy[x.role]||"À confirmer")} · Sources : ${esc((x.sources||[]).map(s=>s==="confirmed_rule"?"observation en jeu datée":s==="player_data"?"donnée joueur":"donnée alliance").join(", "))} · ${esc(stormStrengthSummary({strength:x.strength},lang))}</small></div>`).join("");
-    return `<div class="canyonPhase"><h4>Phase ${index+1}${phase.objectives?.length?` · ${esc(phase.objectives.map(canyonObjectiveLabel).join(" · "))}`:""}</h4>${operations||legacyAssignments||`<div class="notice">Affectations à confirmer.</div>`}</div>`;
-  }).join("");
+  const occupation=renderCanyonOccupation(plan,{locale:lang,escapeHtml:esc,objectiveLabel:canyonObjectiveLabel,roleLabel:canyonRoleLabel});
   const subs=Array.isArray(plan.substitutes)?plan.substitutes:[],confirm=(plan.confirmation||[]).length;
-  box.innerHTML=`<div class="canyonPlanTop"><b>${canyon.validated_at?"Plan validé R4/R5":"Proposition à valider"}</b><small>${plan.participants?.length||0}/20 titulaires · ${subs.length}/10 remplaçants · ${confirm} disponibilités à confirmer${plan.faction_to_confirm?" · faction à confirmer":""}${plan.task_force_count?` · ${plan.task_force_count} force(s) selon la faction`:""}</small></div>${forceSummary?`<div class="stormForceSummaries">${forceSummary}</div>`:""}${subs.length?`<div class="dsSubs"><b>Remplaçants</b><small>${esc(subs.map(row=>row.name||"—").join(" · "))}</small></div>`:""}<div class="canyonPhaseList">${phases}</div>`;
+  box.innerHTML=`<div class="canyonPlanTop"><b>${canyon.validated_at?"Plan validé R4/R5":"Proposition à valider"}</b><small>${plan.participants?.length||0}/20 titulaires · ${subs.length}/10 remplaçants · ${confirm} disponibilités à confirmer${plan.faction_to_confirm?" · faction à confirmer":""}${plan.task_force_count?` · ${plan.task_force_count} force(s) selon la faction`:""}</small></div>${subs.length?`<div class="dsSubs"><b>Remplaçants</b><small>${esc(subs.map(row=>row.name||"—").join(" · "))}</small></div>`:""}${occupation}`;
   if(validate)validate.classList.toggle("hidden",Boolean(canyon.validated_at));
   const strategy=buildEventStrategy({event_type:"canyon_storm",members:activeAllianceRosterMembers(),availability:canyon.availability||[],nowMs:serverNow.getTime(),faction:canyon.faction,slot:plan.selected_slot});
-  box.insertAdjacentHTML("beforeend",renderEventStrategy(strategy,{locale:lang,escapeHtml:esc}));
+  box.insertAdjacentHTML("beforeend",`<details class="stormExtra"><summary>${esc(stormPlanText(lang,"compactDetails"))}</summary>${renderEventStrategy(strategy,{locale:lang,escapeHtml:esc})}</details>`);
 }
 function renderCanyonPlanner(){
    const section=$("#canyonPlanner");if(!section)return;const canyon=ensureCanyonState(),access=desertStormSelectionAccess(),runtime=runtimeAccessState(),disabled=!runtime.privateVisible||!access.allowed;
