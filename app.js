@@ -76,7 +76,7 @@ import {unlockDesertStormSearchInput} from "./lib/desert-storm-search.js";
 import {desertStormMissionLabel,desertStormFollowupLabel} from "./lib/desert-storm-labels.js";
 import {CANYON_STORM_RULESET,buildCanyonPlan,normalizeCanyonState,mergeCanyonState,clearCanyonPreparationSelection} from "./lib/canyon-storm-plan.js";
 import {stormOccupationWindow} from "./lib/storm-operations.js";
-import {renderCanyonOccupation} from "./lib/canyon-storm-plan-ui.js";
+import {renderCanyonOccupation} from "./lib/canyon-storm-plan-ui.js?v=canyon-summary-r1";
 import {stormPlanText} from "./lib/storm-plan-copy.js";
 import {normalizeAvailabilityRecord,mergeAvailabilityRecords,countAvailabilitySlots,recommendBestSlot,availabilityCapacityRoster} from "./lib/alliance-availability-planner.js";
 import {appendProgressionSnapshot,mergeProgressionSnapshots,progressionComparison,strongestSquadFromState} from "./lib/progression-history.js";
@@ -4127,7 +4127,7 @@ function renderCanyonRules(){
 function renderCanyonPlan(){
   const box=$("#canyonPlan"),validate=$("#canyonValidateBtn");if(!box)return;const canyon=ensureCanyonState(),plan=canyon.plan;
   if(!plan){box.innerHTML=`<div class="notice">Renseigne les disponibilités réelles puis génère une proposition. Les données manquantes resteront « à confirmer ».</div>`;validate?.classList.add("hidden");return}
-  const occupation=renderCanyonOccupation(plan,{locale:lang,escapeHtml:esc,objectiveLabel:canyonObjectiveLabel,roleLabel:canyonRoleLabel});
+  const occupation=renderCanyonOccupation(plan,{locale:lang,escapeHtml:esc,objectiveLabel:canyonObjectiveLabel,roleLabel:canyonRoleLabel,copyLabel:t("ds_copy")});
   const subs=Array.isArray(plan.substitutes)?plan.substitutes:[],confirm=(plan.confirmation||[]).length;
   box.innerHTML=`<div class="canyonPlanTop"><b>${canyon.validated_at?"Plan validé R4/R5":"Proposition à valider"}</b><small>${plan.participants?.length||0}/20 titulaires · ${subs.length}/10 remplaçants · ${confirm} disponibilités à confirmer${plan.faction_to_confirm?" · faction à confirmer":""}${plan.task_force_count?` · ${plan.task_force_count} force(s) selon la faction`:""}</small></div>${subs.length?`<div class="dsSubs"><b>Remplaçants</b><small>${esc(subs.map(row=>row.name||"—").join(" · "))}</small></div>`:""}${occupation}`;
   if(validate)validate.classList.toggle("hidden",Boolean(canyon.validated_at));
@@ -5337,8 +5337,12 @@ $("#seasonAdviceBtn").addEventListener("click",async()=>{
   else if(box){box.textContent=reference;box.style.whiteSpace="pre-wrap"};
 });
 document.addEventListener("click",async event=>{
-  const button=event.target.closest?.("[data-event-strategy-copy]");if(!button)return;
-  const text=button.closest(".eventStrategy")?.querySelector("pre")?.textContent||"";
+  const button=event.target.closest?.("[data-event-strategy-copy],[data-canyon-summary-copy]");if(!button)return;
+  const container=button.closest(".eventStrategy,.canyonCompactSummary");
+  const pre=container?.querySelector("pre");if(!pre)return;
+  const text=button.hasAttribute("data-canyon-summary-copy")
+    ?[container.querySelector(".dsGroupHead b")?.textContent,pre.textContent,container.querySelector(".stormScheduleNote")?.textContent].filter(Boolean).join("\n")
+    :pre.textContent||"";
   try{await navigator.clipboard.writeText(text);button.textContent=publicUiCopy(lang,"public.copied")}
   catch{button.textContent=publicUiCopy(lang,"public.selectCopy")}
 });
