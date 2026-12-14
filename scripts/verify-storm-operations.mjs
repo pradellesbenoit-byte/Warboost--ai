@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {buildEventStrategy} from "../lib/event-strategy.js";
-import {buildDesertStormPlan} from "../lib/desert-storm-plan.js";
+import {buildDesertStormPlan,DESERT_STORM_RULESET} from "../lib/desert-storm-plan.js";
 import {buildCanyonPlan} from "../lib/canyon-storm-plan.js";
 import {renderDesertStormPlanInto} from "../lib/desert-storm-plan-ui.js";
 import {stormOccupationWindow,stormOperationDisplay,stormStrengthSummary} from "../lib/storm-operations.js";
@@ -86,11 +86,13 @@ const rendered=renderDesertStormPlanInto(box,button,desert,{
   escapeHtml:value=>String(value??"").replaceAll("&","&amp;").replaceAll("<","&lt;"),
   missionLabel:value=>String(value||"—"),followupLabel:()=>"",
   uncoveredText:()=>"À confirmer",warningText:()=>"",copyText:()=>"Consignes",
-  communityReference:desert.ruleset?{
-    rows:[],url:"",updated_at:""
-  }:null
+  communityReference:DESERT_STORM_RULESET.community_reference
 });
 assert.equal(rendered.ok,true);
+assert.match(box.innerHTML,/Référence communautaire/);
+assert.match(box.innerHTML,/Estimation communautaire/);
+assert.doesNotMatch(box.innerHTML,/https?:\/\/|<a\s/i,"no external link or raw URL in rendered plan");
+assert.ok(DESERT_STORM_RULESET.community_reference.url.startsWith("https://"),"preserve source internally");
 assert.match(box.innerHTML,/0–10 min/);
 assert.match(box.innerHTML,/10–20 min/);
 assert.match(box.innerHTML,/20–30 min/);
