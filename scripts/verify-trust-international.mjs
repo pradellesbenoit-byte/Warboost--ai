@@ -130,8 +130,9 @@ test("French official text: source translation stays synchronized and launch pag
   "unavailable legal translations must continue to use the complete French fallback");
   assert.match(cgv,/<meta name="robots" content="noindex"/);
   const cgvText=cgv.replace(/&#x27;/g,"'");
-  assert.match(cgvText,/mise à jour le 14 décembre 2026/);
+  assert.match(cgvText,/mise à jour le 19 décembre 2026/);
   assert.match(cgvText,/relecture juridique restant à effectuer/);
+  assert.match(cgvText,/déclarer tout changement de pays de résidence avant la prochaine échéance/);
   for(const fact of ["uniquement cette compatibilité","ni licencié","aucun achat dans le jeu","ni un outil de triche",
     "fichiers qu'il est autorisé","données concernant des tiers sont limitées au strict nécessaire","support@warboost.fr",
     "mesures appropriées","sans limiter les droits et recours"])
