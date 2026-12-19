@@ -345,10 +345,13 @@ try{
       "checkout country block and portal lock alone do not establish renewal coverage after Link address changes");
     // Synthetic fixture only: this does not verify or modify the real Stripe support case.
     Object.assign(process.env,{WARBOOST_LIVE_COUNTRY_BLOCK_SUPPORT_CASE_ID:"sco_wrong_fixture",
-      WARBOOST_LIVE_RENEWAL_COUNTRY_CONTROLS_CONFIRMED:"true"});
+      WARBOOST_LIVE_RENEWAL_RISK_OWNER_ACCEPTED:"true"});
     assert.equal(commercialConfig().live_payments_enabled,false,"a different support case cannot satisfy the required case gate");
     Object.assign(process.env,{WARBOOST_LIVE_COUNTRY_BLOCK_SUPPORT_CASE_ID:"sco_Vko05D0liEdFwK",
-      WARBOOST_LIVE_RENEWAL_COUNTRY_CONTROLS_CONFIRMED:"true"});
+      WARBOOST_LIVE_RENEWAL_RISK_OWNER_ACCEPTED:"true"});
+    assert.equal(commercialConfig().activation_requirements.live.renewal_country_controls_confirmed,false,
+      "owner risk acceptance must not claim Stripe confirmed renewal blocking");
+    assert.equal(commercialConfig().activation_requirements.live.renewal_risk_owner_accepted,true);
     assert.equal(commercialConfig().live_payments_enabled,false,"withdrawal readiness independently required");
     Object.assign(process.env,{WARBOOST_LIVE_WITHDRAWAL_READY:"true",WARBOOST_WITHDRAWAL_RESEND_KEY:"fixture_only",WARBOOST_WITHDRAWAL_FROM:"billing@example.test"});
     assert.equal(commercialConfig().live_payments_enabled,true,JSON.stringify(commercialConfig().activation_requirements.live));
