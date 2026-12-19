@@ -1,5 +1,6 @@
 import {cp, mkdir, readFile, readdir, rm, writeFile} from "node:fs/promises";
 import {posix} from "node:path";
+import {INTL_SEO_PAGES, renderIntlSeoHtml} from "../lib/intl-seo-pages.js";
 
 // Publish original browser sources, never the native HTML transformations.
 // API routes remain at repository root for Vercel's serverless discovery.
@@ -22,6 +23,10 @@ for(const file of pages){
   if(isUnpublishedDraft(await readFile(file,"utf8"))){excludedDraftPages.push(file);continue}
   await cp(file,`${out}/${file}`);
   publishedPages.push(file);
+}
+for(const page of INTL_SEO_PAGES){
+  await mkdir(`${out}/${page.code}`,{recursive:true});
+  await writeFile(`${out}/${page.code}/index.html`,renderIntlSeoHtml(page));
 }
 for(const file of ["manifest.webmanifest",...(await readdir(".")).filter(file=>/\.(css|png|jpg|jpeg|webp|svg|ico)$/.test(file))]){
   await cp(file,`${out}/${file}`);
@@ -47,4 +52,4 @@ let sw=await readFile("sw.js","utf8");
 for(const file of excludedDraftPages)sw=sw.replace(new RegExp(`,\\s*["']/${file}["']`,"g"),"");
 await writeFile(`${out}/sw.js`,sw);
 for(const match of sw.matchAll(/["']\/(lib\/[^"'?]+\.js)(?:\?[^"']*)?["']/g))await copyModule(match[1]);
-console.log(`PASS web build: ${publishedPages.length} published pages, ${excludedDraftPages.length} unpublished drafts excluded (${excludedDraftPages.join(",")||"none"}), PWA and ${visited.size} browser modules in ${out}; native/server/private files excluded.`);
+console.log(`PASS web build: ${publishedPages.length} published pages, ${INTL_SEO_PAGES.length} international SEO pages, ${excludedDraftPages.length} unpublished drafts excluded (${excludedDraftPages.join(",")||"none"}), PWA and ${visited.size} browser modules in ${out}; native/server/private files excluded.`);

@@ -822,6 +822,7 @@ async function saveInlineHeroNames(squadId,container,button=null){
 }
 
 if(!localStorage.getItem(LANG_KEY)){for(const key of LEGACY_LANGUAGE_KEYS){const v=localStorage.getItem(key);if(v){localStorage.setItem(LANG_KEY,v);break}}}
+try{const qLang=new URLSearchParams(location.search).get("lang"),mapped=qLang==="en"?"en-GB":qLang;if(mapped&&mapped!=="auto"&&LANGUAGES.some(([code])=>code===mapped))localStorage.setItem(LANG_KEY,mapped)}catch{}
 let languageChoice=localStorage.getItem(LANG_KEY)||"auto",lang=resolveLanguage(languageChoice),locale=localeFor(lang),t=translator(lang);
 profileAvatarCropper=createProfileAvatarCropper({root:document,text:key=>t(key),
   onSelectionStart:()=>{pendingProfileAvatar=null},

@@ -1,6 +1,607 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://warboost.fr/</loc></url>
-  <url><loc>https://warboost.fr/security.html</loc></url>
-  <url><loc>https://warboost.fr/privacy.html</loc></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://warboost.fr/</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/fr</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/en</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/es</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/it</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/de</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/pt</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/nl</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/zh</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/ja</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/ru</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/ar</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/pl</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/tr</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/ko</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/vi</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/th</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/id</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/uk</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/ro</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/el</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/cs</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/sv</loc>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://warboost.fr/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://warboost.fr/fr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://warboost.fr/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://warboost.fr/es" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://warboost.fr/it" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://warboost.fr/de" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://warboost.fr/pt" />
+    <xhtml:link rel="alternate" hreflang="nl" href="https://warboost.fr/nl" />
+    <xhtml:link rel="alternate" hreflang="zh" href="https://warboost.fr/zh" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://warboost.fr/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://warboost.fr/ru" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://warboost.fr/ar" />
+    <xhtml:link rel="alternate" hreflang="pl" href="https://warboost.fr/pl" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://warboost.fr/tr" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://warboost.fr/ko" />
+    <xhtml:link rel="alternate" hreflang="vi" href="https://warboost.fr/vi" />
+    <xhtml:link rel="alternate" hreflang="th" href="https://warboost.fr/th" />
+    <xhtml:link rel="alternate" hreflang="id" href="https://warboost.fr/id" />
+    <xhtml:link rel="alternate" hreflang="uk" href="https://warboost.fr/uk" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://warboost.fr/ro" />
+    <xhtml:link rel="alternate" hreflang="el" href="https://warboost.fr/el" />
+    <xhtml:link rel="alternate" hreflang="cs" href="https://warboost.fr/cs" />
+    <xhtml:link rel="alternate" hreflang="sv" href="https://warboost.fr/sv" />
+  </url>
+  <url>
+    <loc>https://warboost.fr/security.html</loc>
+  </url>
+  <url>
+    <loc>https://warboost.fr/privacy.html</loc>
+  </url>
 </urlset>
