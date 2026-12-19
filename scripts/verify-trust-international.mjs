@@ -117,9 +117,9 @@ test("French official text: source translation stays synchronized and launch pag
     assert.equal(strip(await readFile(page+".html","utf8")),strip(expected));
   }
   const legal=await readFile("legal.html","utf8"),privacy=await readFile("privacy.html","utf8"),cgv=await readFile("cgv.html","utf8");
-  assert.match(legal,/mise à jour du 14 décembre 2026/);
+  assert.match(legal,/mise à jour du 19 décembre 2026/);
   assert.match(privacy,/mise à jour du 14 décembre 2026/);
-  assert.match(legal,/<a href="\/cgv\.html">conditions générales de vente prévues<\/a>/);
+  assert.match(legal,/<a href="\/cgv\.html">conditions générales de vente en vigueur<\/a>/);
   assert.ok(Object.values(TRUST_PAGE_SOURCE).some(value=>value.includes('href="/cgv.html"')),
     "the existing CGV link must be included in the synchronized translation source");
   assert.ok(TRUST_PAGE_COPY.fr.legal_18.includes('href="/cgv.html"'),
@@ -128,20 +128,20 @@ test("French official text: source translation stays synchronized and launch pag
   assert.ok(locales.filter(locale=>locale!=="fr").every(locale=>
     !Object.keys(TRUST_PAGE_COPY[locale]).some(key=>key.startsWith("legal_")||key.startsWith("privacy_"))),
   "unavailable legal translations must continue to use the complete French fallback");
-  assert.match(cgv,/<meta name="robots" content="noindex"/);
+  assert.doesNotMatch(cgv,/<meta name="robots" content="noindex"/);
   const cgvText=cgv.replace(/&#x27;/g,"'");
-  assert.match(cgvText,/mise à jour le 19 décembre 2026/);
-  assert.match(cgvText,/relecture juridique restant à effectuer/);
+  assert.match(cgvText,/en vigueur à compter du 19 décembre 2026/);
+  assert.doesNotMatch(cgvText,/il n’est pas en vigueur|relecture juridique restant à effectuer/);
   assert.match(cgvText,/déclarer tout changement de pays de résidence avant la prochaine échéance/);
   for(const fact of ["uniquement cette compatibilité","ni licencié","aucun achat dans le jeu","ni un outil de triche",
     "fichiers qu'il est autorisé","données concernant des tiers sont limitées au strict nécessaire","support@warboost.fr",
     "mesures appropriées","sans limiter les droits et recours"])
-    assert.ok(cgvText.includes(fact),`pre-opening CGV fact missing: ${fact}`);
+    assert.ok(cgvText.includes(fact),`CGV fact missing: ${fact}`);
   for(const fact of ["Benoit Pradelles, entrepreneur individuel (EI), nom commercial WarBoost","SIREN 108855875","SIRET 10885587500010",
     legalOperatorAddressCopy("fr").match(/<bdi dir="ltr">[^<]+<\/bdi>/)[0],"support@warboost.fr","06 08 22 45 27","+33 6 08 22 45 27",
     "Directeur de la publication : Benoit Pradelles","Vercel Inc.","440 N Barranca Ave #4133, Covina, CA 91723","4,99 € TTC par mois",
-    "Aucun paiement réel n’est disponible",mediationCopy("fr").replace(/https:\/\/www\.cm2c\.net\/declarer-un-litige\.php$/,""),"ni affilié, ni sponsorisé, ni approuvé par FUNFLY",
-    "mise à jour du 14 décembre 2026","uniquement cette compatibilité","aucune licence ou approbation n’est revendiquée",
+    "renouvellement automatique",mediationCopy("fr").replace(/https:\/\/www\.cm2c\.net\/declarer-un-litige\.php$/,""),"ni affilié, ni sponsorisé, ni approuvé par FUNFLY",
+    "mise à jour du 19 décembre 2026","uniquement cette compatibilité","aucune licence ou approbation n’est revendiquée",
     "aucune triche","aucun achat dans le jeu","fichiers que l’utilisateur est autorisé à transmettre",
     "données concernant des tiers doivent être limitées au strict nécessaire","signalement","sans limiter les droits et recours légaux"])
     assert.ok(legal.includes(fact),`legal notice fact missing: ${fact}`);
