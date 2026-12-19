@@ -61,7 +61,7 @@ await test("PRO modal fallback, app rendering path, mediation link and cache bum
   const html=read("index.html"),app=read("app.js"),sw=read("sw.js"),mediation=read("lib/consumer-mediation.js");
   const pro=html.slice(html.indexOf('id="proSection"'),html.indexOf('id="proPortalBtn"')+200);
   assert.ok(!/·\s*TEST|Checkout|Après la bêta/.test(pro),"static PRO section must not show TEST/beta-only wording");
-  assert.match(pro,/4,99 € TTC \/ mois/);assert.match(pro,/Prochainement disponible/);
+  assert.match(pro,/4,99 € TTC \/ mois/);assert.match(pro,/Abonnement mensuel/);assert.doesNotMatch(pro,/Conseils Saison avancés/);
   // The rendering path that overwrote the static fix: free surface returns
   // before any TEST label, portal, country or Checkout control is set.
   const render=app.slice(app.indexOf("function renderPro(){"),app.indexOf("function renderPro(){")+4000);

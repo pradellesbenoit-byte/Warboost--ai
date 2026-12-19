@@ -41,6 +41,13 @@ export async function handleApiRequest(req,res){
       const result=await processWebhook(raw,signature,webhookMode);return res.status(200).json(result);
     }
 
+    if(req.method==="GET"&&String(req.query?.action||"")==="public_status"){
+      return res.status(200).json({
+        ok:true,mode:commerce.mode,plan:commerce.plan,
+        payments_enabled:commerce.live_payments_enabled,
+        live_payments_enabled:commerce.live_payments_enabled
+      });
+    }
     const user=await requireUser(req);
     if(req.method==="GET"&&String(req.query?.action||"").startsWith("contract_test"))
       return commerce.mode==="test"?await handleTestContractRequest(req,res,user):res.status(403).json(testRefused);
