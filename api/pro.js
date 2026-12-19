@@ -5,7 +5,7 @@ import {billingRow} from "../lib/billing-store.js";
 import {handleTestContractRequest} from "../lib/test-contracts.js";
 import {liveWithdrawal} from "../lib/live-withdrawal.js";
 import {isPublicLaunchHost} from "../lib/public-offer.js";
-import {commercialConfig,commercialStatusForUser,createCheckoutForUser,createPortalForUser,processWebhook,readRawBody,paymentWebhookSignature} from "../lib/commercial-pro.js";
+import {reportMove,commercialConfig,commercialStatusForUser,createCheckoutForUser,createPortalForUser,processWebhook,readRawBody,paymentWebhookSignature} from "../lib/commercial-pro.js";
 
 // Safe Launch defaults to OFF. TEST and LIVE use separate credentials and storage.
 // Preserve the exact signed bytes (Vercel and local server).
@@ -50,6 +50,9 @@ export async function handleApiRequest(req,res){
       return commerce.mode==="test"?await handleTestContractRequest(req,res,user,postBody):res.status(403).json(testRefused);
     if(req.method==="GET"&&req.query?.action==="withdrawal_status")return res.status(200).json({ok:true,...await liveWithdrawal.status(user)});
     if(req.method==="POST"&&postBody?.action==="withdrawal_confirm")return res.status(200).json({ok:true,...await liveWithdrawal.submit(user,postBody)});
+    const manageLive=commerce.mode==="live"||commerce.mode==="off"&&commerce.live_webhooks_enabled;
+    if(req.method==="POST"&&postBody?.action==="report_move"&&manageLive)
+      return res.status(200).json({ok:true,...await reportMove(user,postBody)});
     const beta=await betaAccessForUserAsync(user);
     if(req.method==="GET"){
       const entitlement=await entitlementForUser(user,{beta});
@@ -70,7 +73,8 @@ export async function handleApiRequest(req,res){
          test_approved_billing_countries:commerce.test_approved_billing_countries,
          live_approved_billing_countries:commerce.activation_requirements.live.approved_billing_countries,
          pro_included:entitlement.source==="beta",entitlement,subscription:entitlement.subscription,
-         can_manage_billing:Boolean(account?.stripe_customer_id||account?.stripe_live_customer_id),
+         can_manage_live:Boolean(manageLive&&commerce.live_provider_ready&&account?.stripe_live_customer_id),
+         can_manage_billing:Boolean(manageLive?account?.stripe_live_customer_id:account?.stripe_customer_id),
          commercial_preview:commerce.mode!=="test",mode:commerce.mode,activation_requirements:commerce.activation_requirements
       });
     }
@@ -88,7 +92,7 @@ export async function handleApiRequest(req,res){
       }
       if(action==="portal"){
         if(commerce.mode==="test"&&commerce.test_payments_enabled)return res.status(200).json({ok:true,...await createPortalForUser(user,{mode:"test"})});
-        if(commerce.mode==="live"&&commerce.live_provider_ready)return res.status(200).json({ok:true,...await createPortalForUser(user,{mode:"live"})});
+        if(manageLive&&commerce.live_provider_ready)return res.status(200).json({ok:true,...await createPortalForUser(user,{mode:"live"})});
         return res.status(403).json({ok:false,error:"SAFE_LAUNCH_PAYMENT_DISABLED",message:"Le portail de facturation n’est pas configuré pour cet environnement."});
       }
       return res.status(400).json({ok:false,error:"unknown_pro_action"});

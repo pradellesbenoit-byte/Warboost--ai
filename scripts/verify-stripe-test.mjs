@@ -356,8 +356,19 @@ try{
     const invalidConsent=await call(proHandler,userLive,{method:"POST",body:{action:"checkout",commercial_consent_accepted:true,
       commercial_consent_version:"wrong",billing_country:"FR"}});
     assert.equal(invalidConsent.code,428);assert.equal(invalidConsent.data.error,"COMMERCIAL_CONSENT_REQUIRED");
+    const checkout={action:"checkout",commercial_consent_accepted:true,commercial_consent_version:version,billing_country:"FR"};
+    for(const data of [checkout,{...checkout,residence_confirmed:true,residence_country:"MA"}]){
+      const denied=await call(proHandler,userLive,{method:"POST",body:data});
+      assert.equal(denied.data.error,"RESIDENCE_CONFIRMATION_REQUIRED");
+    }
+    process.env.WARBOOST_LIVE_WEBHOOKS_ENABLED="";
+    assert.equal(commercialConfig().live_payments_enabled,false);
+    process.env.WARBOOST_LIVE_WEBHOOKS_ENABLED="true";
+    fixture.cancelMode="immediately";
+    const unsafe=await call(proHandler,userLive,{method:"POST",body:{...checkout,residence_confirmed:true,residence_country:"FR"}});
+    assert.equal(unsafe.data.error,"LIVE_PORTAL_CANCELLATION_REQUIRED");fixture.cancelMode=null;
     const liveCheckout=await call(proHandler,userLive,{method:"POST",body:{action:"checkout",commercial_consent_accepted:true,
-      commercial_consent_version:version,billing_country:"FR"}});
+      commercial_consent_version:version,billing_country:"FR",residence_confirmed:true,residence_country:"FR"}});
     assert.equal(liveCheckout.code,200,JSON.stringify(liveCheckout));
     assert.equal(liveCheckout.data.live,true);
     const liveSessionRequest=fixture.calls.findLast(x=>x.path==="/v1/checkout/sessions");
@@ -376,7 +387,7 @@ try{
     const consents=(await fixture.pg.query("select count(*)::int n from warboost_live_commercial_consents")).rows[0].n;
     fixture.livePriceOverride={tax_behavior:"exclusive"};
     const rejected=await call(proHandler,userLive,{method:"POST",body:{action:"checkout",commercial_consent_accepted:true,
-      commercial_consent_version:commercialConfig().commercial_consent_version,billing_country:"FR"}});
+      commercial_consent_version:commercialConfig().commercial_consent_version,billing_country:"FR",residence_confirmed:true,residence_country:"FR"}});
     assert.equal(rejected.code,503);assert.equal(rejected.data.error,"PRO_LIVE_PRICE_MISMATCH");
     assert.equal(fixture.sessions.size,sessions);assert.equal(fixture.customers.size,customers);
     assert.equal((await fixture.pg.query("select count(*)::int n from warboost_live_commercial_consents")).rows[0].n,consents);
@@ -456,6 +467,7 @@ try{
     const consentVersion=commercialConfig().commercial_consent_version;
     const account=(await fixture.pg.query("select stripe_live_customer_id from warboost_billing_accounts where user_id=$1",[userLive])).rows[0];
     let liveSub=fixture.sub(account.stripe_live_customer_id,"sub_live_fixture","active","live");
+    liveSub.latest_invoice="in_one";
     liveSub.metadata={user_id:userLive,commercial_consent_version:consentVersion,billing_country:"FR",
       warboost_checkout_model:"managed_payments"};
     fixture.subscriptions.set(liveSub.id,liveSub);
@@ -466,16 +478,53 @@ try{
     assert.equal((await entitlementForUser(user(userLive))).active,false);
     assert.equal((await fixture.pg.query("select plan from warboost_subscriptions where user_id=$1",[userLive])).rows[0].plan,"free");
     assert.equal((await processWebhook(raw,signature,"live")).duplicate,true);
-    const paid=fixture.event("invoice.paid",{object:"invoice",status:"paid",paid:true,amount_paid:499,currency:"eur",
+    const paid=fixture.event("invoice.paid",{object:"invoice",id:"in_one",customer_address:{country:"FR"},status:"paid",paid:true,amount_paid:499,currency:"eur",
       customer:account.stripe_live_customer_id,subscription:liveSub.id},Math.floor(Date.now()/1000)+1,"evt_live_invoice_paid_001",true);
+    fixture.paymentType="payment_record";
+    const manual={...paid,id:"evt_manual"};
+    assert.equal((await callWebhook(...fixture.sign(manual),"live")).data.access_granted,false);
+    fixture.paymentType=null;
     const paidResult=await callWebhook(...fixture.sign(paid),"live");
     assert.equal(paidResult.code,200);assert.equal(paidResult.data.access_granted,true);
     assert.equal((await entitlementForUser(user(userLive))).active,true);
+    const end=(await entitlementForUser(user(userLive))).subscription.current_period_end;
+    liveSub={...liveSub,current_period_end:liveSub.current_period_end+2592000,latest_invoice:"in_two"};
+    fixture.subscriptions.set(liveSub.id,liveSub);
+    const update=fixture.event("customer.subscription.updated",liveSub,paid.created+1,"evt_new_period",true);
+    await processWebhook(...fixture.sign(update),"live");
+    assert.equal((await entitlementForUser(user(userLive))).subscription.current_period_end,end);
+    const renewal=fixture.event("invoice.paid",{...paid.data.object,id:"in_two"},paid.created+2,"evt_renewed",true);
+    delete renewal.data.object.paid;
+    const unsupported={...renewal,id:"evt_outside",data:{object:{...renewal.data.object,customer_address:{country:"MA"}}}};
+    await processWebhook(...fixture.sign(unsupported),"live");
+    assert.equal((await entitlementForUser(user(userLive))).subscription.current_period_end,end);
+    await processWebhook(...fixture.sign(renewal),"live");
+    assert.ok(Date.parse((await entitlementForUser(user(userLive))).subscription.current_period_end)>Date.parse(end));
+    const customer=fixture.customers.get(liveSub.customer);
+    customer.address={country:"FR"};
+    const upcoming=fixture.event("invoice.upcoming",{object:"invoice",parent:{subscription_details:{subscription:liveSub.id}},customer:customer.id},paid.created+3,"evt_upcoming",true);
+    assert.equal((await processWebhook(...fixture.sign(upcoming),"live")).ignored,true);
+    customer.address={country:"MA"};
+    assert.equal((await processWebhook(...fixture.sign({...upcoming,id:"evt_upcoming_ma"}),"live")).cancel_at_period_end,true);
+    fixture.subscriptions.set(liveSub.id,liveSub);
+    const move=fixture.event("customer.updated",customer,paid.created+3,"evt_move",true);
+    assert.equal((await processWebhook(...fixture.sign(move),"live")).cancel_at_period_end,true);
+    assert.equal(fixture.subscriptions.get(liveSub.id).cancel_at_period_end,true);
+    assert.equal((await entitlementForUser(user(userLive))).active,true);
+    process.env.WARBOOST_COMMERCIAL_MODE="off";
+    const report={method:"POST",body:{action:"report_move",confirmed:true}};
+    fixture.subscriptions.set(liveSub.id,liveSub);
+    assert.equal((await call(proHandler,userLive,{method:"POST",body:{action:"report_move"}})).code,428);
+    assert.equal((await call(proHandler,userFree,report)).code,404);
+    assert.equal((await call(proHandler,userLive,report)).data.cancel_at_period_end,true);
+    assert.equal(fixture.subscriptions.get(liveSub.id).cancel_at_period_end,true);
+    assert.equal((await callPortal(userLive)).code,200);
+    process.env.WARBOOST_COMMERCIAL_MODE="live";
     const crossModeEvent=fixture.event("customer.subscription.updated",liveSub,undefined,"evt_test_cross_mode",false);
     const [crossModeRaw,crossModeSignature]=fixture.sign(crossModeEvent,true);
     await assert.rejects(processWebhook(crossModeRaw,crossModeSignature,"live"),{code:"STRIPE_TEST_EVENT_REJECTED"});
     liveSub={...liveSub,status:"canceled"};fixture.subscriptions.set(liveSub.id,liveSub);
-    const canceled=fixture.event("customer.subscription.deleted",liveSub,Math.floor(Date.now()/1000)+2,"evt_live_fixture_002",true);
+    const canceled=fixture.event("customer.subscription.deleted",liveSub,paid.created+4,"evt_live_fixture_002",true);
     assert.equal((await processWebhook(...fixture.sign(canceled),"live")).processed,true);
     assert.equal((await entitlementForUser(user(userLive))).active,false);
   });

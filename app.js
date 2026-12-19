@@ -5823,6 +5823,10 @@ function renderProLiveConsent(){
   box?.classList.toggle("hidden",!(live&&ready)&&!testCheckout);blocked?.classList.toggle("hidden",!live||ready);
   box?.querySelector("label.voiceToggle")?.classList.toggle("hidden",!live);
   const country=$("#proLiveBillingCountry");
+  if(country&&!country.dataset.residenceBound){
+    country.dataset.residenceBound="true";
+    country.addEventListener("change",()=>{const consent=$("#proLiveConsentAccepted");if(consent)consent.checked=false});
+  }
   const allowed=live?(Array.isArray(proState.live_approved_billing_countries)?proState.live_approved_billing_countries:[]):
     (Array.isArray(proState.test_approved_billing_countries)?proState.test_approved_billing_countries:[]);
   const countryLabel=box?.querySelector('label[for="proLiveBillingCountry"]');
@@ -5843,9 +5847,37 @@ function renderProLiveConsent(){
   }
 }
 function renderCommercialPreview(){const box=$("#proCommercialPreview"),price=$("#commercialPreviewPrice"),note=$("#commercialPreviewNote");if(!box)return;if(isNativeWarBoost){box.classList.add("hidden");return}box.classList.remove("hidden");const surface=proCommercialSurface();if(surface==="free"){const offer=publicOfferCopy(lang);if(price)price.textContent=offer.price;if(note)note.textContent=offer.note;return}if(price)price.textContent=formatProPrice(proState.plan||{amount:499,currency:"eur"});if(note)note.textContent=surface==="test"?"STRIPE TEST uniquement — aucun paiement réel. Abonnement mensuel, renouvellement automatique, résiliation en fin de période dans le portail client. TVA, factures et CGV à finaliser avant toute vente réelle.":proState.mode==="live"?t("pro_live_note"):t("commercial_preview_note")}
-function resetWithdrawalOwner(){const owner=cloudSession?.user?.id||null;if(owner!==withdrawalOwner){withdrawalOwner=owner;withdrawalContract=null;withdrawalReceipt=null;$("#proWithdrawalPanel")?.classList.add("hidden");$("#proWithdrawalForm")?.classList.add("hidden");$("#proWithdrawalDownload")?.classList.add("hidden");if($("#proWithdrawalName"))$("#proWithdrawalName").value="";showWithdrawalMessage("");}}
+function resetWithdrawalOwner(){const owner=cloudSession?.user?.id||null;if(owner!==withdrawalOwner){withdrawalOwner=owner;for(const el of [$("#proLiveConsentAccepted"),$("#proLiveBillingCountry")])if(el){if(el.type==="checkbox")el.checked=false;else el.value=""}withdrawalContract=null;withdrawalReceipt=null;$("#proWithdrawalPanel")?.classList.add("hidden");$("#proWithdrawalForm")?.classList.add("hidden");$("#proWithdrawalDownload")?.classList.add("hidden");if($("#proWithdrawalName"))$("#proWithdrawalName").value="";showWithdrawalMessage("");}}
 function showWithdrawalMessage(message){const el=$("#proWithdrawalStatus");if(el)el.textContent=message}
+function renderResidenceControls(){
+  const section=$("#proSection");
+  if(!section)return;
+  let panel=$("#proResidence");
+  if(panel)panel.remove();
+  if(isNativeWarBoost||!cloudSession?.user||!proState.can_manage_live)return;
+  const owner=cloudSession.user.id,fr=lang==="fr";
+  panel=document.createElement("div");panel.id="proResidence";panel.className="notice";
+  const message=document.createElement("p");message.setAttribute("role","status");
+  message.textContent=fr?"Vous devez déclarer tout changement de résidence avant la prochaine échéance. Par précaution, la déclaration arrête le renouvellement à la fin de la période déjà payée. Pour mettre à jour votre adresse, contactez support@warboost.fr.":"Report any change of residence before renewal. Reporting stops renewals at the end of the paid period. Contact support@warboost.fr to update your address.";
+  panel.append(message);
+  function button(label,action){const b=document.createElement("button");b.type="button";b.className="secondaryAction";b.textContent=label;b.addEventListener("click",action);panel.append(b)}
+  if(proCommercialSurface()==="free")button(t("pro_live_cancel"),()=>openProAction(true));
+  if(proState.subscription?.status==="active"&&!proState.subscription.cancel_at_period_end){
+    button(fr?"Déclarer un déménagement et arrêter le renouvellement":"Report a move and stop renewal",async e=>{
+      if(owner!==cloudSession?.user?.id||!confirm(fr?"Confirmer le déménagement et arrêter le renouvellement ? Votre accès reste valable jusqu’à la fin de la période payée.":"Report your move and stop renewal? Access continues until the end of the paid period."))return;
+      const btn=e.currentTarget;btn.disabled=true;
+      try{
+        const {response,json}=await fetchJsonBounded("/api/pro",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify({action:"report_move",confirmed:true})},15000);
+        if(owner!==cloudSession?.user?.id)return;
+        if(!response.ok||json.cancel_at_period_end!==true)throw Error();
+        message.textContent=fr?"Renouvellement arrêté. Accès conservé jusqu’à la fin de la période payée. Contact : support@warboost.fr.":"Renewal stopped. Access continues until the paid period ends. Contact support@warboost.fr.";
+      }catch{btn.disabled=false;message.textContent=fr?"Arrêt non confirmé. Contactez immédiatement support@warboost.fr.":"Stop not confirmed. Contact support@warboost.fr immediately."}
+    });
+  }
+  section.append(panel);
+}
 function renderPro(){
+  renderResidenceControls();
   resetWithdrawalOwner();
   const pill=$("#proPill"),btn=$("#proActionBtn"),title=$("#proTitle"),price=$("#proPrice"),section=$("#proSection");
   if(!pill||!btn)return;
@@ -5880,7 +5912,7 @@ function renderPro(){
   if(!logged){title.textContent="WarBoost PRO";price.textContent=t("connect_for_pro");btn.textContent=t("login");btn.disabled=false;return}
   if(included){title.textContent=t("beta_pro_included");price.textContent="Accès PRO gratuit conservé pendant la phase bêta.";btn.textContent=proState.can_manage_billing?(live?t("pro_live_cancel"):"Portail client · TEST"):t("beta_pro_included");btn.disabled=!proState.can_manage_billing||(live?!proState.live_provider_ready:!testEnabled);return}
   title.textContent=proState.active?(live?"WarBoost PRO":"WarBoost PRO · TEST"):"WarBoost PRO — 4,99 € / mois";
-  price.textContent=proState.subscription?.cancel_at_period_end?`Résiliation prévue à l’échéance : ${proState.subscription.current_period_end||"à confirmer"}`:proState.active?(live?t("pro_live_active"):"Abonnement TEST actif — aucun débit réel."):"Abonnement mensuel préparé. Aucun paiement réel disponible.";
+  price.textContent=proState.subscription?.cancel_at_period_end?`Résiliation prévue à l’échéance : ${proState.subscription.current_period_end||"à confirmer"}`:proState.active?(live?t("pro_live_active"):"Abonnement TEST actif — aucun débit réel."):liveEnabled?"4,99 € TTC par mois · renouvellement automatique":"Abonnement mensuel préparé. Aucun paiement réel disponible.";
   const manage=Boolean(proState.subscription);
   btn.textContent=manage?(live?t("pro_live_cancel"):"Portail client · TEST"):live?t("pro_live_checkout"):"Essayer Checkout · TEST";
   btn.disabled=manage?(live?!proState.live_provider_ready:!testEnabled):(live?!liveEnabled:!proState.test_checkout_enabled);
@@ -5911,7 +5943,7 @@ $("#proWithdrawalDownload")?.addEventListener("click",()=>{
   const blob=new Blob([`WarBoost — Accusé de réception\nRéférence : ${r.id}\nNom : ${r.name}\nContrat : ${r.contract}\nDate et heure UTC : ${r.received_at}\nDéclaration : ${r.declaration}\nTraitement du remboursement et de la résiliation à confirmer.\n`],{type:"text/plain;charset=utf-8"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`WarBoost-retractation-${r.id}.txt`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 let proActionBusy=false;
-async function openProAction(portalOnly=false){if(!cloudSession?.user){openDrawer("account");return}if(!["test","live"].includes(proCommercialSurface())){proMessage(t("commercial_payment_not_ready"));return}if(proState.beta!==false&&!proState.can_manage_billing){proMessage(t("beta_payment_disabled"),true);return}if(proActionBusy){proMessage(t("commercial_payment_not_ready"));return}const live=proState.mode==="live",mode=live?"live":"test",action=portalOnly===true||proState.subscription||(safeLaunchBetaMode()&&proState.can_manage_billing)?"portal":"checkout",ready=action==="portal"?(live?Boolean(proState.live_provider_ready):Boolean(proState.test_payments_enabled)):(live?Boolean(proState.live_payments_enabled):Boolean(proState.test_checkout_enabled));if(!ready){proMessage(t("commercial_payment_not_ready"));return}const liveConsent=$("#proLiveConsentAccepted"),billingCountry=$("#proLiveBillingCountry");if(live&&action==="checkout"&&liveConsent?.checked!==true){proMessage(t("pro_live_consent"));return}if(action==="checkout"&&!/^[A-Z]{2}$/.test(String(billingCountry?.value||""))){proMessage(t("pro_country_required"));return}const btn=$("#proActionBtn");proActionBusy=true;if(btn){btn.disabled=true;btn.textContent="…"}try{const payload={action};if(action==="checkout"){payload.billing_country=billingCountry.value;if(live)Object.assign(payload,{commercial_consent_accepted:true,commercial_consent_version:proState.commercial_consent_version})}const {response:r,json:j}=await fetchJsonBounded("/api/pro",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)},15000);const url=new URL(String(j.url||""),"https://invalid.test");if(!r.ok||j.mode!==mode||(live?j.live!==true:j.test!==true)||url.protocol!=="https:"||!["checkout.stripe.com","billing.stripe.com"].includes(url.hostname))throw new Error(j.message||j.error||t("commercial_payment_not_ready"));location.href=url.href}catch(e){proMessage(e.message||t("commercial_payment_not_ready"))}finally{proActionBusy=false;renderPro()}}
+async function openProAction(portalOnly=false){if(!cloudSession?.user){openDrawer("account");return}const manageExisting=portalOnly===true&&proState.can_manage_live&&!isNativeWarBoost;if(!["test","live"].includes(proCommercialSurface())){if(!manageExisting){proMessage(t("commercial_payment_not_ready"));return}}if(proState.beta!==false&&!proState.can_manage_billing){proMessage(t("beta_payment_disabled"),true);return}if(proActionBusy){proMessage(t("commercial_payment_not_ready"));return}const live=manageExisting||proState.mode==="live",mode=live?"live":"test",action=portalOnly===true||proState.subscription||(safeLaunchBetaMode()&&proState.can_manage_billing)?"portal":"checkout",ready=action==="portal"?(live?Boolean(proState.live_provider_ready):Boolean(proState.test_payments_enabled)):(live?Boolean(proState.live_payments_enabled):Boolean(proState.test_checkout_enabled));if(!ready){proMessage(t("commercial_payment_not_ready"));return}const liveConsent=$("#proLiveConsentAccepted"),billingCountry=$("#proLiveBillingCountry");if(live&&action==="checkout"&&liveConsent?.checked!==true){proMessage(t("pro_live_consent"));return}if(action==="checkout"&&!/^[A-Z]{2}$/.test(String(billingCountry?.value||""))){proMessage(t("pro_country_required"));return}const btn=$("#proActionBtn");proActionBusy=true;if(btn){btn.disabled=true;btn.textContent="…"}try{const payload={action};if(action==="checkout"){payload.billing_country=billingCountry.value;if(live)Object.assign(payload,{residence_country:billingCountry.value,residence_confirmed:true,commercial_consent_accepted:true,commercial_consent_version:proState.commercial_consent_version})}const {response:r,json:j}=await fetchJsonBounded("/api/pro",{method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)},15000);const url=new URL(String(j.url||""),"https://invalid.test");if(!r.ok||j.mode!==mode||(live?j.live!==true:j.test!==true)||url.protocol!=="https:"||!["checkout.stripe.com","billing.stripe.com"].includes(url.hostname))throw new Error(j.message||j.error||t("commercial_payment_not_ready"));location.href=url.href}catch(e){proMessage(e.message||t("commercial_payment_not_ready"))}finally{proActionBusy=false;renderPro()}}
 $("#betaConsent")?.addEventListener("change",async e=>{const key=betaConsentStorageKey();if(!key){e.target.checked=false;return}if(e.target.checked){localStorage.setItem(key,"1");if(cloudSession?.access_token){resetBootstrapDiagnostics("consent");const pulled=await restoreAuthenticatedProfile(safeClone(state),{reason:"consent"});/* legacy: await pullServerState(safeClone(state),{fastRestore:true}) */if((pulled?.ok||pulled?.cloud_empty)&&betaAccessAllowed()&&hasMeaningfulCore(state))void pushServerState();void refreshPro()}}else{localStorage.removeItem(key);betaState={...betaState,restore_error:null};render();renderBeta();renderPro()}});
 $("#betaRestoreRetryBtn")?.addEventListener("click",retryCloudProfileRestore);
 $("#betaFeedbackBtn")?.addEventListener("click",()=>{if(!requireBetaAccess())return;openDrawer("feedback")});

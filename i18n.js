@@ -3436,8 +3436,8 @@ Object.assign(FR,UPGRADE_PLAN_COPY.fr);
 for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?UPGRADE_PLAN_COPY.fr:UPGRADE_PLAN_COPY.en);
 
 Object.assign(EN,{
-  pro_live_consent:"I agree to the €4.99 monthly subscription, automatic renewal, and the linked Terms and Privacy Policy. I can cancel through the customer portal.",
-  pro_live_country:"Billing country",
+  pro_live_consent:"I confirm that I live in the selected billing country. I must report any change of residence before renewal. I agree to the €4.99 monthly subscription (tax included), automatic renewal, and the linked Terms and Privacy Policy. I can cancel through the customer portal.",
+  pro_live_country:"Country of residence and billing",
   pro_live_country_placeholder:"Choose a country",
   pro_live_terms:"Terms",
   pro_live_privacy:"Privacy policy",
@@ -3451,8 +3451,8 @@ Object.assign(EN,{
   pro_country_disclaimer:"The selected country is only a prefilter, not verified tax residence. Stripe checks the final billing address; its native block must reject countries outside tax coverage. LIVE stays closed until the block, portal address lock and commercial documents are verified."
 });
 Object.assign(FR,{
-  pro_live_consent:"J’accepte l’abonnement de 4,99 € par mois, son renouvellement automatique, ainsi que les Conditions et la Politique de confidentialité liées. Je peux résilier depuis le portail client.",
-  pro_live_country:"Pays de facturation",
+  pro_live_consent:"Je confirme résider dans le pays de facturation choisi. Je dois déclarer tout changement de résidence avant le renouvellement. J’accepte l’abonnement de 4,99 € TTC par mois, son renouvellement automatique, ainsi que les Conditions et la Politique de confidentialité liées. Je peux résilier depuis le portail client.",
+  pro_live_country:"Pays de résidence et de facturation",
   pro_live_country_placeholder:"Choisir un pays",
   pro_live_terms:"Conditions",
   pro_live_privacy:"Politique de confidentialité",
@@ -3487,10 +3487,33 @@ for(const [code,pack] of Object.entries(packs))Object.assign(pack,code==="fr"?{
 // Highest-precedence layer (see translationEntry): replaces the beta-era
 // "after the beta / invite only" wording in every locale and every earlier
 // copy layer, without touching invitation or beta-grant messages.
+const residenceNotice={
+  de:"Ich wohne im gewählten Rechnungsland und muss jeden Wohnsitzwechsel vor der Verlängerung melden.",
+  es:"Resido en el país de facturación seleccionado y debo declarar cualquier cambio de residencia antes de la renovación.",
+  it:"Risiedo nel paese di fatturazione selezionato e devo segnalare ogni cambio di residenza prima del rinnovo.",
+  pt:"Resido no país de faturação selecionado e devo comunicar qualquer mudança de residência antes da renovação.",
+  nl:"Ik woon in het gekozen factuurland en moet elke verhuizing vóór verlenging melden.",
+  zh:"我居住在所选账单国家或地区，必须在续订前申报居住地变更。",
+  ja:"選択した請求先の国に居住し、転居した場合は更新前に申告します。",
+  ru:"Я проживаю в указанной стране выставления счёта и обязан сообщить о переезде до продления.",
+  ar:"أقيم في بلد الفوترة المختار ويجب عليّ الإبلاغ عن أي تغيير في الإقامة قبل التجديد.",
+  pl:"Mieszkam w wybranym kraju rozliczenia i muszę zgłosić zmianę miejsca zamieszkania przed odnowieniem.",
+  tr:"Seçilen fatura ülkesinde yaşıyorum ve ikamet değişikliğini yenilemeden önce bildirmeliyim.",
+  ko:"선택한 청구 국가에 거주하며 갱신 전에 거주지 변경을 신고해야 합니다.",
+  vi:"Tôi cư trú tại quốc gia thanh toán đã chọn và phải báo thay đổi nơi cư trú trước khi gia hạn.",
+  th:"ฉันอาศัยในประเทศที่เลือกสำหรับเรียกเก็บเงินและต้องแจ้งการย้ายที่อยู่ก่อนต่ออายุ",
+  id:"Saya tinggal di negara penagihan yang dipilih dan wajib melaporkan perubahan domisili sebelum perpanjangan.",
+  uk:"Я проживаю в обраній країні виставлення рахунку та маю повідомити про переїзд до поновлення.",
+  ro:"Locuiesc în țara de facturare aleasă și trebuie să declar schimbarea reședinței înainte de reînnoire.",
+  el:"Κατοικώ στην επιλεγμένη χώρα χρέωσης και πρέπει να δηλώσω αλλαγή κατοικίας πριν από την ανανέωση.",
+  cs:"Bydlím ve zvolené fakturační zemi a musím oznámit změnu bydliště před obnovením.",
+  sv:"Jag bor i det valda faktureringslandet och måste anmäla flytt före förnyelse."
+};
 var PUBLIC_LAUNCH_COPY=Object.fromEntries(Object.keys(packs).filter(code=>PUBLIC_OFFER_COPY[code]).map(code=>{
   const offer=PUBLIC_OFFER_COPY[code];
   const version=String(translationEntry(code,"tagline").text||"").match(/^V[\d.]+(?:\s+HF[\d.]+)?/)?.[0];
   return [code,Object.freeze({
+    ...(residenceNotice[code]?{pro_live_consent:`${residenceNotice[code]} ${translationEntry(code,"pro_live_consent").text}`} : {}),
     commercial_preview_title:`WarBoost PRO · ${offer.status}`,commercial_preview_note:offer.note,
     commercial_payment_not_ready:offer.unavailable,beta_payment_disabled:offer.unavailable,
     beta_release_label:offer.release,beta_pro_short:offer.status,beta_access_title:offer.access,

@@ -90,11 +90,22 @@ export async function billingFixture(){
       fixture.customers.set(id,out);
     }else if(path.startsWith("customers/")){
       out=fixture.customers.get(path.split("/")[1]);
+    }else if(path.startsWith("invoices/")){
+      const id=path.split("/")[1],sub=[...fixture.subscriptions.values()].find(s=>s.latest_invoice===id);
+      out={object:"invoice",id,livemode:true,customer:sub.customer,parent:{subscription_details:{subscription:sub.id}},
+        status:"paid",amount_paid:499,amount_remaining:0,currency:"eur",payments:{has_more:false,data:[
+          {status:"paid",amount_paid:499,currency:"eur",payment:{type:fixture.paymentType||"payment_intent",payment_intent:"pi_mock"}}
+        ]}};
     }else if(path==="subscriptions"){
       out={object:"list",has_more:false,data:[...fixture.subscriptions.values()].filter(s=>s.customer===u.searchParams.get("customer"))};
-    }else if(path.startsWith("subscriptions/"))out=fixture.subscriptions.get(path.split("/")[1]);
+    }else if(path.startsWith("subscriptions/")){
+      out=fixture.subscriptions.get(path.split("/")[1]);
+      if(opts.method==="POST"&&params.get("cancel_at_period_end")==="true"){
+        out={...out,cancel_at_period_end:true};fixture.subscriptions.set(out.id,out);
+      }
+    }
     else if(path==="billing_portal/configurations/bpc_livefixture")
-      out={id:"bpc_livefixture",object:"billing_portal.configuration",livemode:true,features:{customer_update:{enabled:false,allowed_updates:[]}}};
+      out={id:"bpc_livefixture",object:"billing_portal.configuration",livemode:true,active:true,features:{subscription_cancel:{enabled:true,mode:fixture.cancelMode||"at_period_end"},customer_update:{enabled:false,allowed_updates:[]}}};
     else if(path==="checkout/sessions"){
       const id=`cs_${liveRequest?"live":"test"}_${fixture.sessions.size+1}`;out={id,object:"checkout.session",livemode:liveRequest,url:`https://checkout.stripe.com/c/pay/${id}`,
         customer:params.get("customer"),client_reference_id:params.get("client_reference_id"),status:"open"};

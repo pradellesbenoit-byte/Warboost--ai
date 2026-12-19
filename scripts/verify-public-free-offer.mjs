@@ -2,6 +2,7 @@
 // or purchase surface is rendered, and the API refuses every Stripe TEST path
 // on the public hosts while the isolated test host keeps working.
 // Synthetic only: PGlite fixture, mocked fetch, no network, no real account.
+import vm from "node:vm";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {billingFixture,userA,userBeta,userFree} from "./billing-test-fixture.mjs";
@@ -68,7 +69,16 @@ await test("PRO modal fallback, app rendering path, mediation link and cache bum
   assert.ok(free.length>100);assert.ok(!/TEST|Checkout/.test(free));
   assert.match(free,/portalBtn\?\.classList\.add\("hidden"\)/);assert.match(free,/btn\.classList\.add\("hidden"\);btn\.disabled=true/);
   assert.match(free,/BÊTA GRATUITE/,"real beta grants stay visible");
-  assert.match(app,/async function openProAction\(portalOnly=false\)\{if\(!cloudSession\?\.user\)\{openDrawer\("account"\);return\}if\(!\["test","live"\]\.includes\(proCommercialSurface\(\)\)\)/);
+  const source=app.split("\n").find(line=>line.startsWith("async function openProAction("));
+  const ctx={cloudSession:{user:{id:"a"}},proState:{},isNativeWarBoost:false,proCommercialSurface:()=>"free",
+    t:key=>key,proMessage:m=>ctx.message=m,openDrawer:name=>ctx.drawer=name};
+  vm.runInNewContext(source,ctx);
+  for(const portal of [false,true]){
+    ctx.message=null;await ctx.openProAction(portal);assert.equal(ctx.message,"commercial_payment_not_ready");
+  }
+  ctx.proState.can_manage_live=true;ctx.message=null;
+  await ctx.openProAction(false);assert.equal(ctx.message,"commercial_payment_not_ready");
+  ctx.cloudSession=null;await ctx.openProAction(true);assert.equal(ctx.drawer,"account");
   assert.match(app,/result==="test-success"&&surface==="test"/);
   assert.match(app,/host:location\.hostname/);
   assert.match(mediation,/PUBLIC_LEGAL_NOTICE_URL/);assert.equal(PUBLIC_LEGAL_NOTICE_URL,"/legal.html?lang=fr&official=1");
@@ -145,3 +155,20 @@ try{
   });
 }finally{await fixture.restore?.()}
 console.log(`PASS public free offer: ${passed} checks`);
+
+// Execute the actual management handlers without a Stripe account or navigation.
+const appSource=read('app.js');
+const residenceSource=appSource.slice(appSource.indexOf('function renderResidenceControls()'),appSource.indexOf('function renderPro(){'));
+const elements=[],requests=[];
+const ctx={cloudSession:{user:{id:'owner'}},isNativeWarBoost:false,lang:'fr',proCommercialSurface:()=> 'free',
+  proState:{can_manage_live:true,subscription:{status:'active'}},t:x=>x,authHeaders:x=>x,confirm:()=>false,
+  $:id=>id==='#proSection'?{append:node=>elements.push(node)}:null,
+  document:{createElement:()=>({children:[],append(n){this.children.push(n)},setAttribute(){},addEventListener(k,f){this[k]=f}})},
+  fetchJsonBounded:async(path,options)=>{requests.push(JSON.parse(options.body));return {response:{ok:true},json:{cancel_at_period_end:true}}}};
+vm.runInNewContext(residenceSource,ctx);ctx.renderResidenceControls();
+const [notice,portal,move]=elements[0].children;
+assert.match(notice.textContent,/déclarer tout changement/);assert.equal(portal.textContent,'pro_live_cancel');
+await move.click({currentTarget:move});assert.equal(requests.length,0);
+ctx.confirm=()=>true;await move.click({currentTarget:move});
+assert.deepEqual(requests,[{action:'report_move',confirmed:true}]);assert.match(notice.textContent,/Renouvellement arrêté/);
+assert.equal(move.disabled,true);console.log('PASS residence declaration UI, explicit confirmation and acknowledgement');
