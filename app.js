@@ -43,6 +43,7 @@ import {repairSeasonState,seasonLifecycle,seasonIsActive,activeSeasonProgress} f
 import {selectSeasonProfile,saveSeasonProfile,mergeSeasonProfileState} from "./lib/season-manual-state.js";
 import {legacySeasonReference} from "./lib/season-legacy-reference.js";
 import {buildSeasonManualGuidance} from "./lib/season-manual-guidance.js";
+import {parseServerGroupingCapture,applyServerGroupingCorrections,buildS7DiplomacyBrief} from "./lib/season7-server-grouping.js";
 import {createWarBoostSupabaseAuthClient} from "./lib/browser-auth.js";
 import {isNativeWarBoost,mobileSessionStorage,configureMobileAuth} from "./lib/mobile-runtime.js";
 import {commercialSurface,publicOfferCopy} from "./lib/public-offer.js";
@@ -2525,12 +2526,12 @@ function renderPlayerCoreSummary(p,d){if($("#pName"))$("#pName").textContent=can
 function renderAllianceCoreSummary(p,a){if($("#aTag"))$("#aTag").textContent=a?.tag||"—";if($("#aCount"))$("#aCount").textContent=String(a?.members?.length||0);if($("#aRole"))$("#aRole").textContent=a?.role||"R1";const access=allianceCommandAccess(),cloudAlliance=Boolean(a.id||a.invite_code),canShareAllianceInvite=access.allowed&&(!cloudAlliance||access.cloudAvailable);if($("#inviteCode"))$("#inviteCode").textContent=canShareAllianceInvite?(a?.invite_code||"—"):"—";const inviteNote=$("#inviteNote");if(inviteNote)inviteNote.textContent=t("invite_note_scoped",{server:p?.server_id||"—",alliance:a?.tag||"—"});const shareInvite=$("#shareInviteBtn");if(shareInvite)shareInvite.disabled=!canShareAllianceInvite;if($("#rosterFresh"))$("#rosterFresh").textContent=a?.updated_at?updatedLabel(a.updated_at):t("sync_needed")}
 function writeSeasonManualFields(s={}){
   const set=(id,value)=>{const input=$(id);if(input)input.value=value===null||value===undefined?"":String(value)};
-  const number=Number(s.number),knownNumber=Number.isSafeInteger(number)&&number>=1;
+  const rawNum=s.number,hasNum=rawNum!==null&&rawNum!==undefined&&String(rawNum).trim()!=="",number=hasNum?Number(rawNum):NaN,knownNumber=Number.isSafeInteger(number)&&number>=0;
   set("#seasonProfileNumber",knownNumber?(number<=7?String(number):"future"):"");
   set("#seasonManualFutureNumber",knownNumber&&number>7?number:"");
   syncSeasonFutureNumberField();
   set("#seasonLifecycleSelect",s.lifecycle||"unknown");
-  set("#seasonManualDay",s.day);set("#seasonManualProgress",s.progress_pct);
+  set("#seasonManualDay",s.day);set("#seasonManualStartDate",s.server_start_date||"");set("#seasonManualProgress",s.progress_pct);
   set("#seasonManualProfession",s.profession||"");set("#seasonManualResistance",s.resistance);
 }
 function syncSeasonFutureNumberField(){
@@ -2539,26 +2540,28 @@ function syncSeasonFutureNumberField(){
   if(input){input.required=future;input.disabled=!future}
 }
 function manualSeasonNumberValue(){
-  const selection=$("#seasonProfileNumber")?.value||"";
+  const selection=$("#seasonProfileNumber")?.value??"";
   if(selection==="future"){
     const raw=String($("#seasonManualFutureNumber")?.value||"").trim(),number=raw===""?null:Number(raw);
     return Number.isSafeInteger(number)&&number>=8?number:null;
   }
   const number=selection===""?null:Number(selection);
-  return Number.isSafeInteger(number)&&number>=1&&number<=7?number:null;
+  return Number.isSafeInteger(number)&&number>=0&&number<=7?number:null;
 }
 function seasonEditorRecord(s={},serverId,number=s?.number){
   const selected=selectSeasonProfile(s,serverId,number);
   const current=String(serverId||""),legacyServer=String(s?.server_id||"");
-  const legacyNumber=Number.isSafeInteger(Number(s?.number))&&Number(s.number)>=1?Number(s.number):null;
-  const requestedNumber=Number.isSafeInteger(Number(number))&&Number(number)>=1?Number(number):null;
+  const parseN=v=>v!==null&&v!==undefined&&String(v).trim()!==""&&Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):null;
+  const legacyNumber=parseN(s?.number);
+  const requestedNumber=parseN(number);
   if(!selected.updated_at&&legacyNumber===requestedNumber&&(!legacyServer||legacyServer===current))return {...s,server_id:current||null};
   return selected;
 }
 function seasonManualDraft(){
   const readNumber=id=>{const raw=String($(id)?.value??"").trim();return raw===""?null:Number(raw)};
   return {number:manualSeasonNumberValue(),lifecycle:$("#seasonLifecycleSelect")?.value||"unknown",
-    day:readNumber("#seasonManualDay"),progress_pct:readNumber("#seasonManualProgress"),
+    day:readNumber("#seasonManualDay"),server_start_date:String($("#seasonManualStartDate")?.value||"").trim()||null,
+    progress_pct:readNumber("#seasonManualProgress"),
     profession:$("#seasonManualProfession")?.value||"",resistance:readNumber("#seasonManualResistance"),
     server_id:state.player?.server_id||"",lifecycle_source:"manual",updated_at:new Date().toISOString()};
 }
@@ -2580,6 +2583,19 @@ function renderSeasonManualCoach(s={}){
   if(priorities)priorities.innerHTML=`<strong>${esc(t("season_manual_priorities"))}</strong><ol>${model.priorities.map(text=>`<li>${esc(text)}</li>`).join("")}</ol>`;
   const avoid=$("#seasonManualAvoid");
   if(avoid)avoid.innerHTML=`<strong>${esc(t("season_manual_avoid"))}</strong><ul>${model.avoid.map(text=>`<li>${esc(text)}</li>`).join("")}</ul>`;
+  const canonicalEl=$("#seasonCanonicalPlan");
+  if(canonicalEl){
+    const cp=model.canonical_season;
+    if(cp&&Array.isArray(cp.seven_day_plan)&&cp.seven_day_plan.length){
+      const relDay=cp.relative_schedule?.relative_day;
+      const dayLine=relDay?`<p class="privacyText" style="margin:4px 0"><strong>${esc(t("season_relative_day_label"))}:</strong> ${esc(String(relDay))}/${esc(String(cp.relative_schedule.max_days||56))}</p>`:(cp.start_date_hint?`<p class="privacyText" style="margin:4px 0">${esc(cp.start_date_hint)}</p>`:"");
+      canonicalEl.innerHTML=`<strong>${esc(t("season_seven_day_title"))} (${esc(cp.season_code)})</strong>${dayLine}<ol>${cp.seven_day_plan.map(step=>`<li><strong>${esc(step.day_label)}</strong> — ${esc(step.guidance_text)}</li>`).join("")}</ol><p class="privacyText" style="margin:6px 0 0">${esc(t("season_in_game_priority_note"))}</p>`;
+      canonicalEl.classList.remove("hidden");
+    }else{
+      canonicalEl.innerHTML="";
+      canonicalEl.classList.add("hidden");
+    }
+  }
   const answer=$("#seasonManualTopicAnswer"),topic=$("#seasonManualTopic")?.value||"";
   if(answer){
     if(!topic)answer.textContent="";
@@ -2596,7 +2612,7 @@ function renderSeasonManualForm(s={}){
   if(!seasonManualDirty)writeSeasonManualFields(seasonEditorRecord(s,state.player?.server_id));
   renderSeasonManualCoach(s);
 }
-function renderSeasonCoreSummary(s){const seasonLife=seasonLifecycle(s||{}),seasonActive=seasonIsActive(s||{}),pct=activeSeasonProgress(s||{}),baseSeasonName=s?.number?`S${s.number}`:(s?.name||"—"),seasonHistorical=(seasonLife==="ended"||seasonLife==="interseason");renderSeasonAccess();if($("#seasonMeta"))$("#seasonMeta").textContent=seasonLife==="interseason"?t("season_interseason"):seasonLife==="ended"?t("season_ended_short"):baseSeasonName;const seasonDesc=$("#seasonDesc");if(seasonDesc)seasonDesc.textContent=seasonLife==="interseason"?`${t("season_ended_short")} · ${t("season_interseason")}`:seasonLife==="ended"?t("season_ended_short"):t("season_desc");if($("#sName"))$("#sName").textContent=seasonHistorical?`${baseSeasonName} · ${t("season_ended_short")}`:baseSeasonName;if($("#sDay"))$("#sDay").textContent=seasonActive?(s?.day??"—"):"—";if($("#sProfession"))$("#sProfession").textContent=s?.profession||"—";const professionLabel=$("#seasonProfessionLabel"),seasonSectionTitle=$("#seasonSectionTitle");if(professionLabel)professionLabel.textContent=seasonHistorical?t("season_last_profession_short"):t("profession");if(seasonSectionTitle)seasonSectionTitle.textContent=seasonHistorical?t("season_state"):t("season_progress");const bar=$("#seasonProgressBar"),label=$("#seasonProgressLabel"),progressWrap=bar?.closest(".progress");if(progressWrap)progressWrap.classList.toggle("hidden",!seasonActive||pct===null);if(bar)bar.style.width=`${pct??0}%`;if(label)label.textContent=seasonLife==="interseason"?t("season_interseason"):seasonLife==="ended"?t("season_ended_short"):pct===null?t("season_unknown"):`${pct}%`;const lifeStatus=seasonLife==="interseason"?t("season_interseason_note",{name:baseSeasonName,profession:s?.profession||"—"}):seasonLife==="ended"?t("season_ended_note",{name:baseSeasonName,profession:s?.profession||"—"}):seasonLife==="unknown"?t("season_unknown_note"):s?.updated_at?`${t("last_update",{ago:fmtAgo(s.updated_at)})} · ${s?.resistance??"—"}`:t("season_wait");if($("#seasonStatus"))$("#seasonStatus").textContent=lifeStatus;renderSeasonManualForm(s)}
+function renderSeasonCoreSummary(s){const seasonLife=seasonLifecycle(s||{}),seasonActive=seasonIsActive(s||{}),pct=activeSeasonProgress(s||{}),baseSeasonName=(s?.number!==null&&s?.number!==undefined&&String(s.number).trim()!=="")?`S${s.number}`:(s?.name||"—"),seasonHistorical=(seasonLife==="ended"||seasonLife==="interseason");renderSeasonAccess();if($("#seasonMeta"))$("#seasonMeta").textContent=seasonLife==="interseason"?t("season_interseason"):seasonLife==="ended"?t("season_ended_short"):baseSeasonName;const seasonDesc=$("#seasonDesc");if(seasonDesc)seasonDesc.textContent=seasonLife==="interseason"?`${t("season_ended_short")} · ${t("season_interseason")}`:seasonLife==="ended"?t("season_ended_short"):t("season_desc");if($("#sName"))$("#sName").textContent=seasonHistorical?`${baseSeasonName} · ${t("season_ended_short")}`:baseSeasonName;if($("#sDay"))$("#sDay").textContent=seasonActive?(s?.day??"—"):"—";if($("#sProfession"))$("#sProfession").textContent=s?.profession||"—";const professionLabel=$("#seasonProfessionLabel"),seasonSectionTitle=$("#seasonSectionTitle");if(professionLabel)professionLabel.textContent=seasonHistorical?t("season_last_profession_short"):t("profession");if(seasonSectionTitle)seasonSectionTitle.textContent=seasonHistorical?t("season_state"):t("season_progress");const bar=$("#seasonProgressBar"),label=$("#seasonProgressLabel"),progressWrap=bar?.closest(".progress");if(progressWrap)progressWrap.classList.toggle("hidden",!seasonActive||pct===null);if(bar)bar.style.width=`${pct??0}%`;if(label)label.textContent=seasonLife==="interseason"?t("season_interseason"):seasonLife==="ended"?t("season_ended_short"):pct===null?t("season_unknown"):`${pct}%`;const lifeStatus=seasonLife==="interseason"?t("season_interseason_note",{name:baseSeasonName,profession:s?.profession||"—"}):seasonLife==="ended"?t("season_ended_note",{name:baseSeasonName,profession:s?.profession||"—"}):seasonLife==="unknown"?t("season_unknown_note"):s?.updated_at?`${t("last_update",{ago:fmtAgo(s.updated_at)})} · ${s?.resistance??"—"}`:t("season_wait");if($("#seasonStatus"))$("#seasonStatus").textContent=lifeStatus;renderSeasonManualForm(s)}
 function maskHomePrivateMeta(){if($("#playerMeta"))$("#playerMeta").textContent=t("to_connect");if($("#playerHomeName"))$("#playerHomeName").textContent="";clearHomePlayerAvatar();if($("#allianceHomeName"))$("#allianceHomeName").textContent="🛡️";const allianceIcon=$("#allianceHomeIcon");if(allianceIcon){allianceIcon.title="";allianceIcon.setAttribute("aria-label",t("alliance_needs_confirmation"))}if($("#allianceMeta"))$("#allianceMeta").textContent="—";if($("#seasonMeta"))$("#seasonMeta").textContent="—"}
 function maskPlayerPrivateSummary(){if($("#pName"))$("#pName").textContent="—";if($("#pHq"))$("#pHq").textContent="—";if($("#pPower"))$("#pPower").textContent="—";if($("#pDrone"))$("#pDrone").textContent="—";const squadList=$("#squadList");if(squadList)squadList.innerHTML="";$("#playerOnboarding")?.classList.add("hidden")}
 function maskAlliancePrivateSummary(){if($("#aTag"))$("#aTag").textContent="—";if($("#aCount"))$("#aCount").textContent="0";if($("#aRole"))$("#aRole").textContent="—";if($("#inviteCode"))$("#inviteCode").textContent="—";if($("#shareInviteBtn"))$("#shareInviteBtn").disabled=true}
@@ -5297,7 +5313,7 @@ $("#seasonProfileNumber")?.addEventListener("change",()=>{
     else{
       $("#seasonManualFutureNumber").value="";
       $("#seasonLifecycleSelect").value="unknown";
-      for(const id of ["#seasonManualDay","#seasonManualProgress","#seasonManualProfession","#seasonManualResistance"])$(id).value="";
+      for(const id of ["#seasonManualDay","#seasonManualStartDate","#seasonManualProgress","#seasonManualProfession","#seasonManualResistance"]){const el=$(id);if(el)el.value=""}
       syncSeasonFutureNumberField();
     }
   }else{
@@ -5313,6 +5329,36 @@ $("#seasonManualFutureNumber")?.addEventListener("change",()=>{
 });
 $("#seasonManualTopic")?.addEventListener("change",()=>renderSeasonManualCoach(state.season));
 $("#seasonManualForm")?.addEventListener("submit",event=>{event.preventDefault();const form=$("#seasonManualForm");if(!form?.reportValidity())return;const draft=seasonManualDraft();state.season=saveSeasonProfile(state.season,draft,state.player?.server_id);seasonManualDirty=false;const saved=saveState();const status=$("#seasonManualStatus");if(status){status.className=`notice${saved?"":" warn"}`;status.textContent=saved?t("season_manual_saved"):t("sync_needed");status.classList.remove("hidden")}renderSeasonManualCoach(state.season)});
+let s7GroupingDraft=null;
+function renderS7GroupingBrief(){
+  const out=$("#s7GroupingOutput");if(!out)return;
+  const access=allianceCommandAccess();
+  if(!access.allowed){out.textContent=t("s7_grouping_restricted");return}
+  if(!s7GroupingDraft){out.textContent="";return}
+  const brief=buildS7DiplomacyBrief(s7GroupingDraft,{own_server:state.player?.server_id||null,own_alliance:state.alliance?.tag||null,locale:lang,canonicalRoleVerified:true});
+  const warnHtml=(s7GroupingDraft.ocr_warnings?.length||brief.warnings?.length)?`<p class="privacyText"><strong>${esc(t("s7_grouping_warnings_heading"))}:</strong> ${esc([...(s7GroupingDraft.ocr_warnings||[]),...(brief.warnings||[])].join(", "))}</p>`:"";
+  const reviewHtml=s7GroupingDraft.needs_manual_review?`<p class="notice warn">${esc(t("s7_grouping_review_needed"))}</p>`:"";
+  out.innerHTML=`${reviewHtml}<p style="margin:0 0 6px">${esc(brief.overview)}</p>${warnHtml}<p style="margin:6px 0 2px"><strong>${esc(t("s7_grouping_diplomacy_heading"))}</strong></p><ul>${(brief.diplomacy_options||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul><p style="margin:6px 0 2px"><strong>${esc(t("s7_grouping_scenarios_heading"))}</strong></p><ul>${(brief.faction_scenarios||[]).map(s=>`<li><strong>${esc(s.heading)}:</strong> ${esc(s.guidance_text)}</li>`).join("")}</ul><p style="margin:6px 0 0"><strong>${esc(t("s7_grouping_defense_heading"))}:</strong> ${esc(brief.defense_posture||"")}</p>`;
+}
+$("#s7GroupingParseBtn")?.addEventListener("click",()=>{
+  if(!allianceCommandAccess().allowed){renderS7GroupingBrief();return}
+  const text=String($("#s7GroupingInput")?.value||"");
+  const metric=String($("#s7GroupingMetric")?.value||"top10_power_b");
+  s7GroupingDraft=parseServerGroupingCapture({source:"player_capture",metric_kind:metric,ocr_text:text});
+  state.season_grouping=s7GroupingDraft;
+  renderS7GroupingBrief();
+});
+$("#s7GroupingApplyBtn")?.addEventListener("click",()=>{
+  if(!allianceCommandAccess().allowed){renderS7GroupingBrief();return}
+  const srv=String($("#s7GroupingCorrServer")?.value||"").trim();
+  if(!srv)return;
+  const pwrRaw=String($("#s7GroupingCorrPower")?.value||"").trim();
+  const rnkRaw=String($("#s7GroupingCorrRank")?.value||"").trim();
+  const metric=String($("#s7GroupingMetric")?.value||"top10_power_b");
+  s7GroupingDraft=applyServerGroupingCorrections(s7GroupingDraft||{servers:[]},[{server:srv,power:pwrRaw===""?null:Number(pwrRaw),rank:rnkRaw===""?null:Number(rnkRaw),metric_kind:metric,source:"manual_entry"}]);
+  state.season_grouping=s7GroupingDraft;
+  renderS7GroupingBrief();
+});
 function seasonAdviceContextKey(){return JSON.stringify([state.player_id,state.player?.server_id,lang,state.season?.number,state.season?.lifecycle,state.season?.updated_at,state.season?.day,state.season?.progress_pct,state.season?.profession,state.season?.resistance])}
 $("#seasonAdviceBtn").addEventListener("click",async()=>{
   if(!requirePro())return;

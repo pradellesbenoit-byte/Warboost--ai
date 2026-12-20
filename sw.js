@@ -25,7 +25,7 @@ SHELL.push("/lib/pending-account-cache.js","/lib/desert-storm-plan-ui.js?v=storm
 SHELL.push("/lib/loading-screen.js?v=warboost-startup-screen-r2","/lib/return-view.js?v=warboost-startup-screen-r1","/lib/idle-lifecycle.js?v=warboost-startup-screen-r1","/loading-screen.css?v=warboost-startup-screen-r2","/app.js?v=warboost-startup-screen-r2","/publisher-ui.js?v=hf8630-desert-storm-plan-r2");
 SHELL.push("/lib/scan-review.js","/lib/scan-review-presentation.js","/lib/scan-review-markup.js","/lib/squad-freshness.js");
 SHELL.push("/lib/player-hq.js","/app.js?v=player-hq-confirmation-r1");
-SHELL.push("/lib/season-manual-state.js","/lib/season-manual-copy.js","/lib/season-manual-guidance.js","/lib/season-legacy-reference.js","/lib/season-coach-quality-copy.js","/lib/season-lifecycle.js","/lib/season7-guidance.js","/lib/field-freshness.js");
+SHELL.push("/lib/season-manual-state.js","/lib/season-manual-copy.js","/lib/season-manual-guidance.js","/lib/season-legacy-reference.js","/lib/season-coach-quality-copy.js","/lib/season-lifecycle.js","/lib/season7-guidance.js","/lib/season7-knowledge.js","/lib/season7-server-grouping.js","/lib/season-canonical-i18n.js","/lib/season-canonical-registry.js","/lib/field-freshness.js");
 SHELL.push("/lib/player-scan-types.js");
 SHELL.push("/lib/technology-scan.js","/lib/technology-advisor.js","/lib/ai-advice-reliability.js","/technology-advice.css");
 SHELL.push("/assets/warboost-loading-scene.webp");
