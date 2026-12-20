@@ -84,7 +84,7 @@ test("strict season isolation: S0-S6 never leak S7, and interseason/ended/unknow
 });
 
 test("all 4 coaches (Player, Alliance, Shop, QG35+) and Season manual guidance integrate S0-S7 cleanly with missing-data safety", () => {
-  const liveStamp = new Date().toISOString();
+  const liveStamp = new Date(now).toISOString();
   const s5State = {
     player:{name:"Commander", server:"1001", alliance:"TAG1", role:"R4", hq_level:35, hq_level_source:"manual_profile", hq_level_confirmed_at:liveStamp},
     season:{number:5, lifecycle:"active", lifecycle_source:"manual", server_start_date:"2026-12-05", updated_at:liveStamp, profession:"Engineer"},
@@ -178,7 +178,7 @@ test("mobile brief: all 8 seasons S0-S7 x preseason/active/unknown, S7 preseason
   });
   assert.equal(soloS7Pre.priorities.length, 3);
   assert.equal(new Set(soloS7Pre.priorities).size, 3);
-  assert.match(soloS7Pre.priorities[0], /Tank · 36\.2M/);
+  assert.match(soloS7Pre.priorities[0], /chars · 36\.2M/);
   assert.match(soloS7Pre.priorities[1], /endurance.*accélérateurs/i);
   assert.match(soloS7Pre.priorities[2], /Murphy/);
   assert.equal(soloS7Pre.next_milestone_heading, "Dès le lancement confirmé");
