@@ -324,7 +324,7 @@
     </details>
     <div id="s7GroupingSection" class="section allianceManagerOnly">
       <div class="sectionTitle"><h3>🧭 <span data-i18n="s7_grouping_title">Regroupement S7 (8 serveurs · R4/R5)</span></h3><span class="pill">R5/R4</span></div>
-      <p class="privacyText" data-i18n="s7_grouping_help">Facultatif et réservé aux R4/R5 vérifiés : colle une capture OCR ou une liste de serveurs, corrige les lignes incertaines, puis génère un brief diplomatie / factions / défense sans présumer d’accords.</p>
+      <p class="privacyText" data-i18n="s7_grouping_help">Facultatif (R4/R5 vérifiés) : colle une capture ou une liste de serveurs, corrige les lignes incertaines, puis consulte les options diplomatie, factions et défense.</p>
       <div class="field"><label for="s7GroupingMetric" data-i18n="s7_grouping_metric_label">Métrique comparée</label><select id="s7GroupingMetric" class="fieldSelect"><option value="top10_power_b" data-i18n="s7_grouping_metric_top10">Puissance Top 10 (B)</option><option value="server_power_b" data-i18n="s7_grouping_metric_server">Puissance serveur (B)</option><option value="alliance_power_b" data-i18n="s7_grouping_metric_alliance">Puissance alliance (B)</option></select></div>
       <div class="field"><label for="s7GroupingInput" data-i18n="s7_grouping_input_label">Capture OCR ou liste des serveurs</label><textarea id="s7GroupingInput" class="rosterImportText" rows="5" data-i18n-placeholder="s7_grouping_input_placeholder" placeholder="Exemple : Server 1001 - 40.5B Rank 1 (une ligne par serveur)"></textarea></div>
       <button id="s7GroupingParseBtn" class="secondaryBtn wideBtn" type="button" data-i18n="s7_grouping_parse_btn">Analyser la capture</button>
@@ -340,45 +340,63 @@
     <div class="drawerHandle"></div><div class="drawerHeader"><h2>🌍 <span data-i18n="season">Saison</span></h2><button class="closeBtn" type="button" data-close data-i18n-aria="close" aria-label="Fermer">×</button></div>
     <div class="summaryBar"><div class="stat"><span data-i18n="season">Saison</span><b id="sName">—</b></div><div class="stat"><span data-i18n="day_label">Jour</span><b id="sDay">—</b></div><div class="stat"><span id="seasonProfessionLabel" data-i18n="profession">Profession</span><b id="sProfession">—</b></div></div>
     <div id="seasonAccessNotice" class="notice warn" style="margin-top:10px"></div>
-    <div class="section">
-      <div class="sectionTitle"><h3 data-i18n="season_manual_title">Confirmer ta saison</h3></div>
-      <p class="heroText" data-i18n="season_manual_help">Renseigne seulement ce que tu peux confirmer dans ton jeu. Aucun scan ni numéro de serveur n’est requis.</p>
-      <p class="privacyText" data-i18n="season_manual_server_optional">Cette déclaration est enregistrée sur ton profil et le serveur actuel s’il est connu.</p>
-      <form class="settingsForm" id="seasonManualForm">
-        <div class="field"><label for="seasonProfileNumber" data-i18n="season">Saison</label><select id="seasonProfileNumber" class="fieldSelect"><option value="" data-i18n="season_manual_number_unknown">Autre / indéterminée</option><option value="0" data-i18n="season_s0_option">S0 (Pré-saison)</option><option value="1">S1</option><option value="2">S2</option><option value="3">S3</option><option value="4">S4</option><option value="5">S5</option><option value="6">S6</option><option value="7">S7</option><option value="future">S8+</option></select></div>
-        <div id="seasonManualFutureNumberWrap" class="field hidden"><label for="seasonManualFutureNumber" data-i18n="season">Saison</label><input id="seasonManualFutureNumber" class="fieldInput" type="number" min="8" max="9007199254740991" step="1" inputmode="numeric" disabled></div>
-        <div class="field"><label for="seasonLifecycleSelect" data-i18n="season_state">État de saison</label><select id="seasonLifecycleSelect" class="fieldSelect"><option value="unknown" data-i18n="season_unknown">Inconnu</option><option value="preseason" data-i18n="season_manual_preseason">Pré-saison</option><option value="active" data-i18n="season_state_active">Active</option><option value="ended" data-i18n="season_state_ended">Terminée</option><option value="interseason" data-i18n="season_state_interseason">Entre-saisons</option></select></div>
-        <div class="field"><label for="seasonManualDay" data-i18n="day_label">Jour</label><input id="seasonManualDay" class="fieldInput" type="number" min="0" step="1" inputmode="numeric"></div>
-        <div class="field"><label for="seasonManualStartDate" data-i18n="season_start_date_label">Date locale de début (serveur)</label><input id="seasonManualStartDate" class="fieldInput" type="date"><small class="privacyText" data-i18n="season_start_date_help">Facultatif : calcule le jour relatif (J1–J56) de ton serveur sans calendrier global.</small></div>
-        <div class="field"><label for="seasonManualProgress" data-i18n="season_progress">Progression</label><input id="seasonManualProgress" class="fieldInput" type="number" min="0" max="100" step="any" inputmode="decimal"></div>
-        <div class="field"><label for="seasonManualProfession" data-i18n="profession">Profession</label><input id="seasonManualProfession" class="fieldInput" type="text" maxlength="60"></div>
-        <div class="field"><label for="seasonManualResistance" data-i18n="season7_domain_curse_resistance">Résistance à la malédiction</label><input id="seasonManualResistance" class="fieldInput" type="number" min="0" step="any" inputmode="decimal"></div>
-        <button id="seasonManualSaveBtn" class="primaryAction wideBtn" type="submit" data-i18n="save">Enregistrer</button>
-        <div id="seasonManualStatus" class="notice hidden" role="status" aria-live="polite"></div>
-      </form>
-    </div>
-    <div class="section">
+    <div id="seasonAdviceSection" class="section">
       <div class="sectionTitle"><h3 data-i18n="season_advice">Conseil de saison</h3><button id="seasonAdviceBtn" class="smallBtn">💎 <span data-i18n="pro_feature4">Conseils Saison avancés</span></button></div>
-      <p id="seasonAdviceText" class="heroText" style="margin:0" data-i18n="season_manual_general">Les conseils généraux restent disponibles. Confirme la saison uniquement pour personnaliser les conseils.</p>
+      <p id="seasonAdviceText" class="heroText seasonCompactBadge" style="margin:0" data-i18n="season_manual_general">Les conseils généraux restent disponibles. Confirme la saison uniquement pour personnaliser les conseils.</p>
       <div id="seasonManualPriorities" class="seasonManualPriorities"></div>
+      <div id="seasonTodayAndNext" class="seasonManualPriorities"></div>
+      <div id="seasonAllianceAdvice" class="seasonManualPriorities hidden"></div>
       <div id="seasonManualAvoid" class="seasonManualAvoid"></div>
-      <div id="seasonCanonicalPlan" class="seasonManualPriorities hidden"></div>
+      <details id="seasonDetailsCollapsible" class="seasonCollapsible">
+        <summary data-i18n="season_details_heading">Détails & plan sur 7 jours</summary>
+        <div id="seasonCanonicalPlan" class="seasonManualPriorities hidden"></div>
+      </details>
+      <details id="seasonSourcesCollapsible" class="seasonCollapsible">
+        <summary data-i18n="season_sources_caveats_heading">Sources & réserves</summary>
+        <div id="seasonSourcesCaveats" class="seasonCollapsibleBody"></div>
+      </details>
     </div>
     <div class="section">
-      <div class="sectionTitle"><h3 data-i18n="season_manual_topics_title">Questions par thème</h3></div>
-      <label for="seasonManualTopic" class="privacyText" data-i18n="season_manual_topic_question">Choisis un thème pour consulter les références de jeu vérifiées.</label>
-      <select id="seasonManualTopic" class="fieldSelect">
-        <option value="" data-i18n="season_manual_topic_question">Choisir un thème</option>
-        <option value="resources" data-i18n="season_manual_topic_resources">Ressources et bâtiments</option>
-        <option value="curses" data-i18n="season_manual_topic_curses">Recherche des malédictions</option>
-        <option value="worms" data-i18n="season_manual_topic_worms">Vers des sables</option>
-        <option value="battle" data-i18n="season_manual_topic_battle">Plans de combat et protecteurs</option>
-        <option value="alliance" data-i18n="season_manual_topic_alliance">Alliance</option>
-        <option value="boosts" data-i18n="season_manual_topic_boosts">Bonus</option>
-        <option value="profession_shop" data-i18n="season_manual_topic_profession">Profession et boutique</option>
-      </select>
-      <div id="seasonManualTopicAnswer" class="seasonManualTopicAnswer" aria-live="polite"></div>
-      <p class="privacyText" data-i18n="season_manual_no_free_answer">Choisis un thème ; les réponses IA libres ne sont pas disponibles dans cette rubrique.</p>
+      <details id="seasonManualFormDetails" class="seasonCollapsible">
+        <summary data-i18n="season_edit_declaration_heading">Modifier ta saison</summary>
+        <div class="seasonCollapsibleBody">
+          <div class="sectionTitle"><h3 data-i18n="season_manual_title">Confirmer ta saison</h3></div>
+          <p class="heroText" data-i18n="season_manual_help">Renseigne seulement ce que tu peux confirmer dans ton jeu. Aucun scan ni numéro de serveur n’est requis.</p>
+          <p class="privacyText" data-i18n="season_manual_server_optional">Cette déclaration est enregistrée sur ton profil et le serveur actuel s’il est connu.</p>
+          <form class="settingsForm" id="seasonManualForm">
+            <div class="field"><label for="seasonProfileNumber" data-i18n="season">Saison</label><select id="seasonProfileNumber" class="fieldSelect"><option value="" data-i18n="season_manual_number_unknown">Autre / indéterminée</option><option value="0" data-i18n="season_s0_option">S0 · Fondation</option><option value="1">S1</option><option value="2">S2</option><option value="3">S3</option><option value="4">S4</option><option value="5">S5</option><option value="6">S6</option><option value="7">S7</option><option value="future">S8+</option></select></div>
+            <div id="seasonManualFutureNumberWrap" class="field hidden"><label for="seasonManualFutureNumber" data-i18n="season">Saison</label><input id="seasonManualFutureNumber" class="fieldInput" type="number" min="8" max="9007199254740991" step="1" inputmode="numeric" disabled></div>
+            <div class="field"><label for="seasonLifecycleSelect" data-i18n="season_state">État de saison</label><select id="seasonLifecycleSelect" class="fieldSelect"><option value="unknown" data-i18n="season_unknown">Inconnu</option><option value="preseason" data-i18n="season_manual_preseason">Pré-saison</option><option value="active" data-i18n="season_state_active">Active</option><option value="ended" data-i18n="season_state_ended">Terminée</option><option value="interseason" data-i18n="season_state_interseason">Entre-saisons</option></select></div>
+            <div class="field"><label for="seasonManualDay" data-i18n="day_label">Jour</label><input id="seasonManualDay" class="fieldInput" type="number" min="0" step="1" inputmode="numeric"></div>
+            <div class="field"><label for="seasonManualStartDate" data-i18n="season_start_date_label">Date locale de début (serveur)</label><input id="seasonManualStartDate" class="fieldInput" type="date"><small class="privacyText" data-i18n="season_start_date_help">Facultatif : calcule le jour relatif (J1–J56) de ton serveur sans calendrier global.</small></div>
+            <div class="field"><label for="seasonManualProgress" data-i18n="season_progress">Progression</label><input id="seasonManualProgress" class="fieldInput" type="number" min="0" max="100" step="any" inputmode="decimal"></div>
+            <div class="field"><label for="seasonManualProfession" data-i18n="profession">Profession</label><input id="seasonManualProfession" class="fieldInput" type="text" maxlength="60"></div>
+            <div class="field"><label for="seasonManualResistance" data-i18n="season7_domain_curse_resistance">Résistance à la malédiction</label><input id="seasonManualResistance" class="fieldInput" type="number" min="0" step="any" inputmode="decimal"></div>
+            <button id="seasonManualSaveBtn" class="primaryAction wideBtn" type="submit" data-i18n="save">Enregistrer</button>
+            <div id="seasonManualStatus" class="notice hidden" role="status" aria-live="polite"></div>
+          </form>
+        </div>
+      </details>
+    </div>
+    <div class="section">
+      <details id="seasonTopicsCollapsible" class="seasonCollapsible">
+        <summary data-i18n="season_manual_topics_title">Questions par thème</summary>
+        <div class="seasonCollapsibleBody">
+          <label for="seasonManualTopic" class="privacyText" data-i18n="season_manual_topic_question">Choisis un thème pour consulter les références de jeu vérifiées.</label>
+          <select id="seasonManualTopic" class="fieldSelect">
+            <option value="" data-i18n="season_manual_topic_question">Choisir un thème</option>
+            <option value="resources" data-i18n="season_manual_topic_resources">Ressources et bâtiments</option>
+            <option value="curses" data-i18n="season_manual_topic_curses">Recherche des malédictions</option>
+            <option value="worms" data-i18n="season_manual_topic_worms">Vers des sables</option>
+            <option value="battle" data-i18n="season_manual_topic_battle">Plans de combat et protecteurs</option>
+            <option value="alliance" data-i18n="season_manual_topic_alliance">Alliance</option>
+            <option value="boosts" data-i18n="season_manual_topic_boosts">Bonus</option>
+            <option value="profession_shop" data-i18n="season_manual_topic_profession">Profession et boutique</option>
+          </select>
+          <div id="seasonManualTopicAnswer" class="seasonManualTopicAnswer" aria-live="polite"></div>
+          <p class="privacyText" data-i18n="season_manual_no_free_answer">Choisis un thème ; les réponses IA libres ne sont pas disponibles dans cette rubrique.</p>
+        </div>
+      </details>
     </div>
   </section>
 

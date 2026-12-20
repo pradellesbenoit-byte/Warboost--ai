@@ -2567,7 +2567,9 @@ function seasonManualDraft(){
 }
 function renderSeasonManualCoach(s={}){
   const adviceAccess=safeLaunchBetaMode()?betaPrivateDataVisible():Boolean(proState.active);
-  const model=buildSeasonManualGuidance(adviceAccess?s:{number:null,lifecycle:"unknown"},lang);
+  const roleVerified=Boolean(allianceCommandAccess().allowed);
+  const model=buildSeasonManualGuidance(adviceAccess?s:{number:null,lifecycle:"unknown"},lang,{state:adviceAccess?state:null,canonicalRoleVerified:roleVerified});
+  const brief=model.mobile_brief;
   const alternateLabels=legacySeasonReference(1,resolveLanguage(lang))?.labels||legacySeasonReference(1,"en-GB").labels;
   const labels=Number(model.season_number)===7?null:model.topic_labels||alternateLabels;
   for(const [key,i18nKey] of [["curses","season_manual_topic_curses"],["worms","season_manual_topic_worms"],["battle","season_manual_topic_battle"]]){
@@ -2580,21 +2582,58 @@ function renderSeasonManualCoach(s={}){
   const advice=$("#seasonAdviceText");
   if(advice){advice.textContent=model.advice;advice.style.whiteSpace="normal"}
   const priorities=$("#seasonManualPriorities");
-  if(priorities)priorities.innerHTML=`<strong>${esc(t("season_manual_priorities"))}</strong><ol>${model.priorities.map(text=>`<li>${esc(text)}</li>`).join("")}</ol>`;
+  const prioList=brief?.priorities?.length?brief.priorities:model.priorities;
+  if(priorities)priorities.innerHTML=`<strong>${esc(t("season_manual_priorities"))}</strong><ol>${prioList.map(text=>`<li>${esc(text)}</li>`).join("")}</ol>`;
+  const todayNext=$("#seasonTodayAndNext");
+  if(todayNext){
+    if(brief&&(brief.today_actions?.length||brief.next_milestone_actions?.length)){
+      const todayHtml=brief.today_actions?.length?`<strong>${esc(brief.today_heading)}</strong><ul>${brief.today_actions.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
+      const nextHtml=brief.next_milestone_actions?.length?`<strong style="display:block;margin-top:8px">${esc(brief.next_milestone_heading)}</strong><ul>${brief.next_milestone_actions.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
+      todayNext.innerHTML=todayHtml+nextHtml;
+      todayNext.classList.remove("hidden");
+    }else{todayNext.innerHTML="";todayNext.classList.add("hidden")}
+  }
+  const allianceEl=$("#seasonAllianceAdvice");
+  if(allianceEl){
+    if(brief?.alliance_actions?.length){
+      allianceEl.innerHTML=`<strong>${esc(brief.alliance_heading)}</strong><ul>${brief.alliance_actions.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
+      allianceEl.classList.remove("hidden");
+    }else{allianceEl.innerHTML="";allianceEl.classList.add("hidden")}
+  }
   const avoid=$("#seasonManualAvoid");
-  if(avoid)avoid.innerHTML=`<strong>${esc(t("season_manual_avoid"))}</strong><ul>${model.avoid.map(text=>`<li>${esc(text)}</li>`).join("")}</ul>`;
+  const avoidList=brief?.avoid?.length?brief.avoid:model.avoid;
+  if(avoid)avoid.innerHTML=`<strong>${esc(t("season_manual_avoid"))}</strong><ul>${avoidList.map(text=>`<li>${esc(text)}</li>`).join("")}</ul>`;
   const canonicalEl=$("#seasonCanonicalPlan");
+  const detailsWrap=$("#seasonDetailsCollapsible");
   if(canonicalEl){
     const cp=model.canonical_season;
     if(cp&&Array.isArray(cp.seven_day_plan)&&cp.seven_day_plan.length){
       const relDay=cp.relative_schedule?.relative_day;
       const dayLine=relDay?`<p class="privacyText" style="margin:4px 0"><strong>${esc(t("season_relative_day_label"))}:</strong> ${esc(String(relDay))}/${esc(String(cp.relative_schedule.max_days||56))}</p>`:(cp.start_date_hint?`<p class="privacyText" style="margin:4px 0">${esc(cp.start_date_hint)}</p>`:"");
-      canonicalEl.innerHTML=`<strong>${esc(t("season_seven_day_title"))} (${esc(cp.season_code)})</strong>${dayLine}<ol>${cp.seven_day_plan.map(step=>`<li><strong>${esc(step.day_label)}</strong> — ${esc(step.guidance_text)}</li>`).join("")}</ol><p class="privacyText" style="margin:6px 0 0">${esc(t("season_in_game_priority_note"))}</p>`;
+      canonicalEl.innerHTML=`<strong>${esc(t("season_seven_day_title"))} (${esc(cp.season_code)})</strong>${dayLine}<ol>${cp.seven_day_plan.map(step=>`<li><strong>${esc(step.day_label)}</strong> — ${esc(step.guidance_text)}</li>`).join("")}</ol>`;
       canonicalEl.classList.remove("hidden");
+      detailsWrap?.classList.remove("hidden");
     }else{
       canonicalEl.innerHTML="";
       canonicalEl.classList.add("hidden");
+      detailsWrap?.classList.add("hidden");
     }
+  }
+  const sourcesEl=$("#seasonSourcesCaveats");
+  const sourcesWrap=$("#seasonSourcesCollapsible");
+  if(sourcesEl){
+    const noteHtml=`<p style="margin:0 0 6px">${esc(brief?.in_game_note||t("season_in_game_priority_note"))}</p>`;
+    const caveatsHtml=brief?.caveats?.length?`<ul>${brief.caveats.map(c=>`<li>${esc(c)}</li>`).join("")}</ul>`:"";
+    const srcRows=brief?.sources?.length?brief.sources:(model.sources||[]);
+    const linksHtml=srcRows.length?`<p style="margin:8px 0 0"><strong>${esc(t("technology_advice_source"))}:</strong> ${srcRows.map(src=>{const u=src.url||"";const label=src.source_name||src.title||(u?new URL(u).hostname.replace(/^www\./,""):"");return u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`:esc(label)}).join(" · ")}</p>`:"";
+    sourcesEl.innerHTML=noteHtml+caveatsHtml+linksHtml;
+    sourcesWrap?.classList.remove("hidden");
+  }
+  const formDetails=$("#seasonManualFormDetails");
+  if(formDetails&&!seasonManualDirty){
+    const unconfirmed=model.status==="unknown"||model.status==="general_only";
+    if(unconfirmed)formDetails.setAttribute("open","");
+    else formDetails.removeAttribute("open");
   }
   const answer=$("#seasonManualTopicAnswer"),topic=$("#seasonManualTopic")?.value||"";
   if(answer){

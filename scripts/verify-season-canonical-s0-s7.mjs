@@ -3,7 +3,7 @@ import fs from "node:fs";
 import {translationEntry} from "../i18n.js";
 import {SUPPORTED_22_LOCALES, SEASON_CANONICAL_UI_I18N} from "../lib/season-canonical-i18n.js";
 import {
-  SEASON_CANONICAL_REGISTRY, getCanonicalSeason, computeCanonicalRelativeDay, buildCanonicalSeasonPlan
+  SEASON_CANONICAL_REGISTRY, getCanonicalSeason, computeCanonicalRelativeDay, buildCanonicalSeasonPlan, buildSeasonMobileBrief
 } from "../lib/season-canonical-registry.js";
 import {saveSeasonProfile, selectSeasonProfile} from "../lib/season-manual-state.js";
 import {buildSeasonManualGuidance} from "../lib/season-manual-guidance.js";
@@ -150,6 +150,97 @@ test("UI exposes S0-S7, optional server_start_date, 7-day plan, and R4/R5-only S
   for (const token of ["ALL4", "864", "823", "850", "889", "898", "841", "923", "884"]) {
     const re = new RegExp(`\\b${token}\\b`);
     assert.equal(re.test(regSrc), false, `canonical registry must not hardcode ${token}`);
+  }
+});
+
+test("mobile brief: all 8 seasons S0-S7 x preseason/active/unknown, S7 preseason accuracy, alliance relevance, collapsible UI, zero AI warnings, FR tutoiement", () => {
+  const html = fs.readFileSync("index.html", "utf8");
+  // Mobile layout order: advice section appears BEFORE manual form; collapsibles are closed by default
+  assert.ok(html.indexOf('id="seasonAdviceSection"') < html.indexOf('id="seasonManualForm"'), "advice must appear before form on mobile");
+  assert.match(html, /<details id="seasonDetailsCollapsible" class="seasonCollapsible">/);
+  assert.match(html, /<details id="seasonSourcesCollapsible" class="seasonCollapsible">/);
+  assert.match(html, /<details id="seasonTopicsCollapsible" class="seasonCollapsible">/);
+  assert.doesNotMatch(html, /<details id="seasonDetailsCollapsible"[^>]*\bopen\b/);
+  assert.doesNotMatch(html, /<details id="seasonSourcesCollapsible"[^>]*\bopen\b/);
+  assert.doesNotMatch(html, /<details id="seasonTopicsCollapsible"[^>]*\bopen\b/);
+
+  // S7 preseason exact behavior (stamina/speedups + main squad today; Blessing Fountains/Sacred Water/resistance ONLY at confirmed launch)
+  const soloS7Pre = buildSeasonMobileBrief({
+    seasonNumber: 7,
+    lifecycle: "preseason",
+    state: {
+      player: { hq_level: 34 },
+      squads: [{ id: 1, type: "Tank", power: 36.2 }],
+      season: { number: 7, lifecycle: "preseason", lifecycle_source: "manual", updated_at: stamp }
+    },
+    locale: "fr",
+    now
+  });
+  assert.equal(soloS7Pre.priorities.length, 3);
+  assert.equal(new Set(soloS7Pre.priorities).size, 3);
+  assert.match(soloS7Pre.priorities[0], /Tank · 36\.2M/);
+  assert.match(soloS7Pre.priorities[1], /endurance.*accélérateurs/i);
+  assert.match(soloS7Pre.priorities[2], /Murphy/);
+  assert.equal(soloS7Pre.next_milestone_heading, "Dès le lancement confirmé");
+  assert.match(soloS7Pre.today_actions.join(" "), /endurance|escouade/i);
+  assert.doesNotMatch(soloS7Pre.today_actions.join(" "), /Fontaines|Eau sacrée|Mithril/i);
+  assert.match(soloS7Pre.next_milestone_actions.join(" "), /Fontaines de bénédiction.*Eau sacrée.*résistance/i);
+  assert.deepEqual(soloS7Pre.alliance_actions, [], "solo player must not see alliance advice");
+
+  // Alliance member vs verified R4/R5
+  const allyMember = buildSeasonMobileBrief({
+    seasonNumber: 7,
+    lifecycle: "preseason",
+    state: { player: { alliance: "TAG1", role: "R4" }, season: { number: 7, lifecycle: "preseason" } },
+    locale: "fr",
+    now,
+    canonicalRoleVerified: false
+  });
+  const allyLeader = buildSeasonMobileBrief({
+    seasonNumber: 7,
+    lifecycle: "preseason",
+    state: { player: { alliance: "TAG1", role: "R4" }, season: { number: 7, lifecycle: "preseason" } },
+    locale: "fr",
+    now,
+    canonicalRoleVerified: true
+  });
+  assert.equal(allyMember.alliance_actions.length, 1);
+  assert.equal(allyLeader.alliance_actions.length, 1);
+  assert.notEqual(allyMember.alliance_actions[0], allyLeader.alliance_actions[0], "unverified R4 must not get R4/R5 leader advice");
+
+  // All 8 seasons S0-S7 x preseason/active + unknown: non-redundant, zero AI warnings, zero FR vouvoiement, no repeated Pré-saison
+  for (let n = 0; n <= 7; n++) {
+    for (const phase of ["preseason", "active"]) {
+      const b = buildSeasonMobileBrief({
+        seasonNumber: n,
+        lifecycle: phase,
+        state: { player: { alliance: "TAG1", hq_level: 32 }, squads: [{ id: 1, type: "Aircraft", power: 28 }], season: { number: n, lifecycle: phase, server_start_date: "2026-12-10", profession: "Engineer", resistance: 120 } },
+        locale: "fr",
+        now,
+        canonicalRoleVerified: true
+      });
+      assert.equal(b.priorities.length, 3, `S${n}/${phase} 3 priorities`);
+      assert.equal(new Set(b.priorities).size, 3, `S${n}/${phase} unique priorities`);
+      assert.ok(b.today_actions.length >= 1, `S${n}/${phase} today actions`);
+      assert.ok(b.next_milestone_actions.length >= 1, `S${n}/${phase} next milestone actions`);
+      assert.ok(b.avoid.length >= 2 && new Set(b.avoid).size === b.avoid.length, `S${n}/${phase} unique avoid`);
+      const allFrText = [...b.priorities, ...b.today_actions, ...b.next_milestone_actions, ...b.alliance_actions, ...b.avoid, b.in_game_note].join(" ");
+      assert.doesNotMatch(allFrText, /n[’']invente pas|aucun coût ni date fixe n[’']est inventé|sans inventer/i, `S${n}/${phase} no AI warnings`);
+      assert.doesNotMatch(allFrText, /\b(vous|votre|vos)\b/i, `S${n}/${phase} FR tutoiement`);
+      const manual = buildSeasonManualGuidance({ number: n, lifecycle: phase, lifecycle_source: "manual", updated_at: stamp }, "fr", { now });
+      const preMatches = (manual.advice.match(/pré-saison/gi) || []).length;
+      assert.ok(preMatches <= 1, `S${n}/${phase} advice must not repeat Pré-saison: ${manual.advice}`);
+    }
+  }
+  const unk = buildSeasonMobileBrief({ seasonNumber: null, lifecycle: "unknown", state: {}, locale: "fr", now });
+  assert.equal(unk.priorities.length, 3);
+  assert.deepEqual(unk.alliance_actions, []);
+  for (const locale of SUPPORTED_22_LOCALES) {
+    const b22 = buildSeasonMobileBrief({ seasonNumber: 7, lifecycle: "preseason", state: { player: { alliance: "TAG1" } }, locale, now });
+    assert.equal(b22.priorities.length, 3, locale);
+    assert.ok(b22.today_actions.length >= 1, locale);
+    assert.ok(b22.next_milestone_actions.length >= 1, locale);
+    assert.ok(b22.avoid.length >= 2, locale);
   }
 });
 

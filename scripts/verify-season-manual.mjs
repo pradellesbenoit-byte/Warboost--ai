@@ -136,7 +136,7 @@ test("S7 preseason and active advice has distinct priorities, cautions and topic
   assert.match(m.advice,/S7.*Pré-saison/i);
   assert.doesNotMatch(m.priorities.join(" "),/aucune règle vérifiée/i);
   assert.match(m.avoid[0],/^Ne considère pas/);
-  assert.match(m.avoid[1],/^N.invente pas/);
+  assert.match(m.avoid[1],/^Ne te fie pas/);
   assert.match(m.avoid[2],/^Ne dépense pas/);
   assert.match(m.topics.worms,/vers géants.*mines/);
   assert.match(m.topics.boosts,/Miaou-lodie/);
