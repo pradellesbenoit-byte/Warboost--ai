@@ -118,7 +118,8 @@ test("personalized S7 coach produces 3 priorities, 7-day plan, QG35+ and Shop en
   assert.equal(plan.relative_schedule.relative_day, 15);
   assert.equal(plan.exact_prices_invented, false);
   assert.equal(plan.in_game_rules_priority, true);
-  assert.equal(plan.awakening_guidance.recommended_hero, "Carlie");
+  assert.equal(plan.awakening_guidance.recommended_hero, null);
+  assert.equal(plan.awakening_guidance.status,"squad_type_unknown");
 
   const liveNowIso = new Date().toISOString();
   const endgame = createEndgameCoachReport({...activeState, locale:"fr", player:{...activeState.player, hq_level:35, hq_level_source:"manual_profile", hq_level_confirmed_at:liveNowIso}, squads:[{...activeState.squads[0], confirmed_composition:["Carlie","DVA","Lucius","Morrison","Schuyler"], composition_confirmed_at:liveNowIso, composition_source:"explicit_confirmation"}], season:{...activeState.season, updated_at:liveNowIso}});

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {buildSeason7Guidance} from "../lib/season7-guidance.js";
+import {S7_HERO_AND_TACTICS_REFERENCE,s7AwakeningForSquadType} from "../lib/season7-knowledge.js";
+import {getSeasonAdviceLocaleCopy,SEASON7_ADVANCED_COPY} from "../lib/season-advice-copy.js";
 import {buildPlayerAnalysis,buildShopAdvice,buildAllianceAdvice,buildSeasonAdvice,buildSevenDayPlan} from "../api/advice.js";
 import {buildTechnologyAdvice} from "../lib/technology-advisor.js";
 
@@ -12,6 +14,19 @@ const active={
   player_context:{objective:"vs"},
   shop:{store_type:"Season Shop",currency:"Gold Dust",currency_balance:25,offers:[{name:"sample"}],updated_at:stamp}
 };
+const confirmedNames={
+  aircraft:["Carlie","Lucius","Morrison","DVA","Schuyler"],
+  tank:["Kimberly","Murphy","Marshall","Williams","Stetmann"],
+  missile:["McGregor","Fiona","Swift","Tesla","Venom"]
+};
+const withConfirmedSquad=(type,source="explicit_confirmation")=>({
+  ...active,
+  squads:[{
+    id:1,composition_source:source,composition_confirmed_at:stamp,
+    confirmed_composition:[...confirmedNames[type]],
+    heroes:confirmedNames[type].map(name=>({name,stars:5,level:150}))
+  }]
+});
 
 test("fresh explicit S7 state enables guidance without changing input",()=>{
   const before=JSON.stringify(active),out=buildSeason7Guidance(active,"fr-FR",now);
@@ -153,6 +168,74 @@ test("all supported locale values keep a safe guidance shape",()=>{
     const out=buildSeason7Guidance(active,locale,now);
     assert.equal(out.domains.length,6);
     assert.ok(out.summary);
+    assert.equal(out.personalized_s7.profile_factors.objective_focus,"pvp");
+    assert.ok(out.personalized_s7.objective_guidance,locale);
+  }
+});
+test("confirmed Aircraft, Tank and Missile squads receive the matching S7 Awakening candidate",()=>{
+  for(const [type,hero] of [["aircraft","Carlie"],["tank","Murphy"],["missile","McGregor"]]){
+    const out=buildSeason7Guidance(withConfirmedSquad(type),"en-GB",now);
+    assert.equal(out.personalized_s7.awakening_guidance.status,"matched_main_squad",type);
+    assert.equal(out.personalized_s7.awakening_guidance.recommended_hero,hero,type);
+    assert.equal(out.personalized_s7.profile_factors.confirmed_main_squad_type,type);
+    assert.match(out.personalized_s7.top_three_priorities[2].guidance_text,new RegExp(hero));
+  }
+});
+test("missing or legacy-inferred composition cannot personalize or trigger an S7 swap",()=>{
+  const unconfirmed=withConfirmedSquad("aircraft","manual_confirmation");
+  const out=buildSeason7Guidance(unconfirmed,"en-GB",now);
+  assert.equal(out.personalized_s7.awakening_guidance.status,"squad_type_unknown");
+  assert.equal(out.personalized_s7.awakening_guidance.recommended_hero,null);
+  assert.match(out.personalized_s7.awakening_guidance.guidance_text,/not reliably confirmed/i);
+  assert.equal(out.personalized_s7.profile_factors.main_squad_investment_recorded,true);
+  assert.equal(out.personalized_s7.profile_factors.opponent_and_battle_reports_available,false);
+  assert.equal(out.personalized_s7.profile_factors.verified_diplomatic_partner_data_available,false);
+  assert.equal(out.personalized_s7.profile_factors.confirmed_faction_grouping_data_available,false);
+});
+test("S7 formation, awakening and tactics-card references stay conditional and sourced",()=>{
+  const out=buildSeason7Guidance(withConfirmedSquad("aircraft"),"en-GB",now);
+  const tactics=out.personalized_s7.hero_tactics_guidance;
+  assert.match(tactics,/Carlie and Lucius in front/i);
+  assert.match(tactics,/Morrison, DVA and Schuyler behind/i);
+  assert.match(tactics,/4\+1 card removed/i);
+  assert.match(tactics,/two front-row Aircraft/i);
+  assert.match(tactics,/two front-row Missiles/i);
+  assert.match(tactics,/all Tanks/i);
+  assert.match(tactics,/not a guarantee/i);
+  assert.match(tactics,/does not analyse opponents or battle reports/i);
+  assert.deepEqual(S7_HERO_AND_TACTICS_REFERENCE.sources,[
+    "cpt-s7-awakenings","lastwartutorial-w1","cpt-s7-tactics-cards",
+    "lastwarrank-s7-tactics-cards","lastwarhub-squads"
+  ]);
+  assert.equal(out.personalized_s7.profile_factors.verified_diplomatic_partner_data_available,false);
+  assert.equal(out.personalized_s7.profile_factors.confirmed_faction_grouping_data_available,false);
+});
+test("PvP and PvE focus follows only a recorded objective, without claiming report analysis",()=>{
+  const pvp=buildSeason7Guidance({...withConfirmedSquad("aircraft"),player_context:{objective:"pvp"}},"en-GB",now);
+  const pve=buildSeason7Guidance({...withConfirmedSquad("aircraft"),player_context:{objective:"pve"}},"en-GB",now);
+  const unknown=buildSeason7Guidance({...withConfirmedSquad("aircraft"),player_context:{objective:""}}, "en-GB",now);
+  assert.equal(pvp.personalized_s7.profile_factors.objective_focus,"pvp");
+  assert.match(pvp.personalized_s7.objective_guidance,/PvP focus/);
+  assert.equal(pve.personalized_s7.profile_factors.objective_focus,"pve");
+  assert.match(pve.personalized_s7.objective_guidance,/PvE focus/);
+  assert.equal(unknown.personalized_s7.profile_factors.objective_focus,null);
+  assert.equal(unknown.personalized_s7.objective_guidance,null);
+  assert.match(pvp.domains.find(row=>row.id==="combat_plans").guidance,/receives no opponent or report data/i);
+});
+test("new hero advice is localized in all 22 supported locales with no unresolved templates",()=>{
+  const locales=["fr","en-GB","es","it","de","pt","nl","zh","ja","ru","ar","pl","tr","ko","vi","th","id","uk","ro","el","cs","sv"];
+  for(const locale of locales){
+    const out=buildSeason7Guidance(withConfirmedSquad("aircraft"),locale,now);
+    const advice=out.personalized_s7.awakening_guidance.guidance_text+" "+out.personalized_s7.hero_tactics_guidance;
+    assert.match(advice,/Carlie/);
+    assert.doesNotMatch(advice,/\{(?:type|hero)\}/,locale);
+    assert.ok(out.personalized_s7.hero_tactics_guidance.length>100,locale);
+    const direct=s7AwakeningForSquadType("aircraft",locale);
+    const expected=SEASON7_ADVANCED_COPY[locale].awakening_matched
+      .replaceAll("{type}",getSeasonAdviceLocaleCopy(locale).troops.aircraft)
+      .replaceAll("{hero}","Carlie");
+    assert.equal(direct.guidance_text,expected,locale);
+    assert.ok(out.domains.find(row=>row.id==="alliance").guidance.includes(SEASON7_ADVANCED_COPY[locale].diplomacy_unavailable),locale);
   }
 });
 test("player analysis keeps S7 separate from TOP priorities",()=>{

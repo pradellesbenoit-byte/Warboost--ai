@@ -4,11 +4,22 @@ import {buildSeasonAdvice} from "../api/advice.js";
 import {translationEntry} from "../i18n.js";
 import {SEASON_MANUAL_LOCALES} from "../lib/season-manual-copy.js";
 import {buildSeasonManualGuidance} from "../lib/season-manual-guidance.js";
+import {SEASON7_ADVANCED_COPY,getSeasonAdviceLocaleCopy} from "../lib/season-advice-copy.js";
 import {mergeNewest,normalizeState} from "../lib/normalize.js";
 import {saveSeasonProfile,selectSeasonProfile} from "../lib/season-manual-state.js";
 import {buildSeason7Guidance} from "../lib/season7-guidance.js";
 
 const now=Date.now(),stamp=new Date(now).toISOString();
+const squadNames={
+  aircraft:["Carlie","Lucius","Morrison","DVA","Schuyler"],
+  tank:["Kimberly","Murphy","Marshall","Williams","Stetmann"],
+  missile:["McGregor","Fiona","Swift","Tesla","Venom"]
+};
+const confirmedSquads=type=>[{
+  id:1,composition_source:"explicit_confirmation",composition_confirmed_at:stamp,
+  confirmed_composition:[...squadNames[type]],
+  heroes:squadNames[type].map(name=>({name,stars:5,level:150}))
+}];
 const save=(server,number,lifecycle,fields={})=>saveSeasonProfile({},{
   number,lifecycle,day:null,progress_pct:null,profession:"",resistance:null,...fields
 },server,{at:stamp});
@@ -48,6 +59,34 @@ test("active S7 keeps valid zeros and gives conditional references",()=>{
   assert.equal(advice.season7_guidance.numeric_upgrade_advice,false);
   assert.match(guidance.topics.resources,/Fontaine de bénédiction.*eau sacrée.*Labo.*Champ du protecteur/i);
   assert.match(guidance.topics.resources,/vérifie les coûts actuels/i);
+});
+
+test("existing Season coach uses only the confirmed main squad for the S7 awakening priority",()=>{
+  const season=save("1001",7,"active",{day:4,progress_pct:10,profession:"Engineer",resistance:0});
+  for(const [type,hero] of [["aircraft","Carlie"],["tank","Murphy"],["missile","McGregor"]]){
+    const state={season,squads:confirmedSquads(type)};
+    const model=buildSeasonManualGuidance(season,"en-GB",{now,state});
+    assert.equal(model.mobile_brief.priorities[2].includes(hero),true,type);
+    assert.match(model.topics.battle,/tactics card|Tactics Defense|Counter Boost/i);
+  }
+  const unconfirmed=buildSeasonManualGuidance(season,"en-GB",{
+    now,state:{season,squads:[{id:1,composition_source:"manual_confirmation",composition_confirmed_at:stamp,
+      confirmed_composition:squadNames.aircraft,heroes:confirmedSquads("aircraft")[0].heroes}]}
+  });
+  assert.match(unconfirmed.mobile_brief.priorities[2],/not reliably confirmed/i);
+  assert.doesNotMatch(unconfirmed.mobile_brief.priorities[2],/review Carlie|Carlie.*matching/i);
+});
+
+test("the existing Season coach carries all 22 localized S7 references without English fallback",()=>{
+  const season=save("1001",7,"active",{day:4,profession:"Engineer"});
+  for(const locale of SEASON_MANUAL_LOCALES){
+    const model=buildSeasonManualGuidance(season,locale,{now,state:{season,squads:confirmedSquads("aircraft")}});
+    assert.ok(model.topics.battle.includes(SEASON7_ADVANCED_COPY[locale].hero_tactics),locale);
+    const troop=getSeasonAdviceLocaleCopy(locale).troops.aircraft;
+    const expected=SEASON7_ADVANCED_COPY[locale].awakening_matched
+      .replaceAll("{type}",troop).replaceAll("{hero}","Carlie");
+    assert.equal(model.mobile_brief.priorities[2],expected,locale);
+  }
 });
 
 test("servers retain independent season phase and progression after reload",()=>{
