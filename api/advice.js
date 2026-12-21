@@ -28,6 +28,7 @@ import {researchForAllianceManager} from "../lib/event-research-api.js";
 import {buildSeason7Guidance} from "../lib/season7-guidance.js";
 import {S7_PROFESSIONS_AND_SHOPS} from "../lib/season7-knowledge.js";
 import {buildS7DiplomacyBrief} from "../lib/season7-server-grouping.js";
+import {validateS7GroupingImages,runS7GroupingVisionOcr} from "../lib/season7-grouping-ocr.js";
 import {buildCanonicalSeasonPlan} from "../lib/season-canonical-registry.js";
 import {apiCopy,apiInline,apiSupplement,apiJoin,apiPublicCopy,adviceCopyScope,hasAdviceCopyScope,withAdviceCopyScope,
   localizedFreshnessInfo as freshnessInfo} from "../server/advice-copy-context.js";
@@ -1883,9 +1884,32 @@ function adviceLanguageDiagnostic(error,locale,family){
     }).join("."):familyPaths[family]||null};
 }
 export function createAdviceHandler({authenticate=requireProductUser,allianceServices=allianceAdviceAuthServices,
+  s7GroupingOcr=runS7GroupingVisionOcr,
   reportLanguageFailure=diagnostic=>console.warn("advice_language_diagnostic",JSON.stringify(diagnostic))}={}){
 return async function handler(req,res){
   if(req.method!=="POST")return res.status(405).json({error:"method_not_allowed"});
+  if(req.query?.action==="s7_grouping_ocr"){
+    res.setHeader("Cache-Control","no-store");
+    let ocrUser=null;
+    try{({user:ocrUser}=await authenticate(req,{consent:true}));}catch(e){return res.status(e?.status||401).json({ok:false,error:e?.code||"auth_required"})}
+    const authorized=await resolveAuthorizedAllianceAdviceContext(ocrUser?.id,allianceServices);
+    if(!authorized.ok)return res.status(authorized.status).json({ok:false,error:authorized.error});
+    const cloudAlliance=authorized.alliance;
+    const reqAllianceId=String(req.body?.alliance_id||"").trim();
+    if(reqAllianceId&&reqAllianceId!==String(cloudAlliance.id||""))return res.status(403).json({ok:false,error:"alliance_scope_mismatch"});
+    const reqAllianceTag=String(req.body?.alliance_tag||"").trim();
+    if(reqAllianceTag&&normalizeAllianceTag(reqAllianceTag)!==normalizeAllianceTag(cloudAlliance.tag))return res.status(403).json({ok:false,error:"alliance_scope_mismatch"});
+    const batch=validateS7GroupingImages(req.body);
+    if(!batch.ok)return res.status(batch.status).json({ok:false,error:batch.error});
+    try{
+      const result=await s7GroupingOcr({images:batch.images,selectedMetric:String(req.body?.metric_kind||"unknown")});
+      return res.status(200).json({ok:true,access_basis:"canonical_cloud_alliance_membership",scanned_at:new Date().toISOString(),rows:result.rows||[],ocr_warnings:result.ocr_warnings||[],needs_manual_review:Boolean(result.needs_manual_review)});
+    }catch(error){
+      const code=String(error?.code||"VISION_UNAVAILABLE");
+      const status=Number(error?.status)||503;
+      return res.status(status).json({ok:false,error:code});
+    }
+  }
   let betaUser=null;try{({user:betaUser}=await authenticate(req,{consent:true,pro:true}));}catch(e){return res.status(e?.status||500).json({ok:false,error:e?.code||"beta_access_failed",message:e?.message||"Access failed"});}
   if(req.query?.action==="event_research"){
     res.setHeader("Cache-Control","no-store");

@@ -44,6 +44,8 @@ import {selectSeasonProfile,saveSeasonProfile,mergeSeasonProfileState} from "./l
 import {legacySeasonReference} from "./lib/season-legacy-reference.js";
 import {buildSeasonManualGuidance} from "./lib/season-manual-guidance.js";
 import {parseServerGroupingCapture,applyServerGroupingCorrections,buildS7DiplomacyBrief} from "./lib/season7-server-grouping.js";
+import {mergeS7GroupingDraft,finalizeConfirmedS7Grouping,parseLocalizedNumber,MAX_S7_GROUPING_IMAGES,MAX_S7_GROUPING_IMAGE_LENGTH} from "./lib/season7-grouping-ocr.js";
+import {formatS7GroupingWarning} from "./lib/season7-grouping-i18n.js";
 import {createWarBoostSupabaseAuthClient} from "./lib/browser-auth.js";
 import {isNativeWarBoost,mobileSessionStorage,configureMobileAuth} from "./lib/mobile-runtime.js";
 import {commercialSurface,publicOfferCopy} from "./lib/public-offer.js";
@@ -5369,23 +5371,202 @@ $("#seasonManualFutureNumber")?.addEventListener("change",()=>{
 $("#seasonManualTopic")?.addEventListener("change",()=>renderSeasonManualCoach(state.season));
 $("#seasonManualForm")?.addEventListener("submit",event=>{event.preventDefault();const form=$("#seasonManualForm");if(!form?.reportValidity())return;const draft=seasonManualDraft();state.season=saveSeasonProfile(state.season,draft,state.player?.server_id);seasonManualDirty=false;const saved=saveState();const status=$("#seasonManualStatus");if(status){status.className=`notice${saved?"":" warn"}`;status.textContent=saved?t("season_manual_saved"):t("sync_needed");status.classList.remove("hidden")}renderSeasonManualCoach(state.season)});
 let s7GroupingDraft=null;
+let s7GroupingStaging=[];
+let s7GroupingStagingWarnings=[];
+let s7GroupingPendingImages=[];
+function setS7GroupingProgress(msg,isWarn=false){
+  const el=$("#s7GroupingProgress");if(!el)return;
+  if(!msg){el.textContent="";el.classList.add("hidden");return}
+  el.className=isWarn?"notice warn":"notice";
+  el.textContent=msg;
+  el.classList.remove("hidden");
+}
+function renderS7GroupingImageSelection(){
+  const preview=$("#s7GroupingImagePreview"),actions=$("#s7GroupingImageActions");
+  if(!preview||!actions)return;
+  if(!s7GroupingPendingImages.length){
+    preview.innerHTML="";preview.classList.add("hidden");actions.classList.add("hidden");return;
+  }
+  preview.innerHTML=`<p class="privacyText" style="margin:0">${esc(t("s7_grouping_selected_count",{count:s7GroupingPendingImages.length}))}</p>`+
+    s7GroupingPendingImages.map((img,idx)=>`<div style="display:flex;align-items:center;gap:8px;padding:6px;border:1px solid rgba(255,255,255,.12);border-radius:8px"><img src="${esc(img.data_url)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:6px;flex:0 0 auto"><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem">${esc(img.name)}</span><button type="button" class="smallBtn" data-s7-rm-img="${idx}">${esc(t("s7_grouping_remove_image_btn"))}</button></div>`).join("");
+  preview.classList.remove("hidden");
+  actions.classList.remove("hidden");
+  preview.querySelectorAll("[data-s7-rm-img]").forEach(btn=>btn.addEventListener("click",()=>{
+    const idx=Number(btn.dataset.s7RmImg);
+    s7GroupingPendingImages.splice(idx,1);
+    renderS7GroupingImageSelection();
+  }));
+}
+function renderS7GroupingReviewList(){
+  const wrap=$("#s7GroupingReviewWrap"),list=$("#s7GroupingReviewList"),overEl=$("#s7GroupingOver8Notice"),pill=$("#s7GroupingCountPill");
+  const count=s7GroupingStaging.length||(s7GroupingDraft?.servers?.length||0);
+  if(pill)pill.textContent=`${count}/8`;
+  if(!wrap||!list)return;
+  if(!s7GroupingStaging.length){wrap.classList.add("hidden");list.innerHTML="";return}
+  wrap.classList.remove("hidden");
+  if(overEl){
+    const over=s7GroupingStaging.length>8;
+    overEl.classList.toggle("hidden",!over);
+    if(over)overEl.textContent=t("s7_grouping_over_8_notice",{count:s7GroupingStaging.length});
+  }
+  const metrics=[
+    ["unknown",t("s7_grouping_metric_unknown")],
+    ["top10_power_b",t("s7_grouping_metric_top10")],
+    ["server_power_b",t("s7_grouping_metric_server")],
+    ["alliance_power_b",t("s7_grouping_metric_alliance")]
+  ];
+  list.innerHTML=s7GroupingStaging.map((row,idx)=>{
+    const badges=[];
+    if(row.has_conflict)badges.push(`<span class="pill" style="background:#b45309;color:#fff">${esc(t("s7_grouping_conflict_badge"))}</span>`);
+    if(row.needs_manual_review&&row.power===null&&row.rank===null)badges.push(`<span class="pill">${esc(t("s7_grouping_unreadable_badge"))}</span>`);
+    if(row.metric_needs_confirm||row.metric_kind==="unknown")badges.push(`<span class="pill">${esc(t("s7_grouping_metric_confirm_badge"))}</span>`);
+    const rawParts=row.original_reading?[row.original_reading.server_raw,row.original_reading.power_raw?`${row.original_reading.power_raw}${row.original_reading.power_unit_raw||""}`:null,row.original_reading.rank_raw?`#${row.original_reading.rank_raw}`:null].filter(Boolean).join(" · "):"";
+    return `<div style="padding:8px;border:1px solid rgba(255,255,255,.12);border-radius:10px;display:grid;gap:6px" data-s7-row="${idx}">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:4px;font-size:.85rem"><input type="checkbox" data-s7-field="selected"${row.selected!==false?" checked":""}><span>${esc(t("s7_grouping_keep_label"))}</span></label>
+        ${badges.join(" ")}
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <input class="fieldInput" type="number" min="1" step="1" data-s7-field="server" value="${esc(row.server||"")}" placeholder="${esc(t("s7_grouping_corr_server_placeholder"))}" style="flex:1;min-width:75px">
+        <input class="fieldInput" type="text" inputmode="decimal" data-s7-field="power" value="${row.power!==null&&row.power!==undefined?esc(String(row.power)):""}" placeholder="${esc(t("s7_grouping_corr_power_placeholder"))}" style="flex:1;min-width:105px">
+        <input class="fieldInput" type="number" min="1" step="1" data-s7-field="rank" value="${row.rank!==null&&row.rank!==undefined?esc(String(row.rank)):""}" placeholder="${esc(t("s7_grouping_corr_rank_placeholder"))}" style="flex:1;min-width:65px">
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <select class="fieldSelect" data-s7-field="metric_kind" style="flex:2;min-width:140px">${metrics.map(([v,lbl])=>`<option value="${v}"${(row.metric_kind||"unknown")===v?" selected":""}>${esc(lbl)}</option>`).join("")}</select>
+        <input class="fieldInput" type="text" maxlength="16" data-s7-field="alliance_tag" value="${esc(row.alliance_tag||"")}" placeholder="${esc(t("s7_grouping_corr_tag_placeholder"))}" style="flex:1;min-width:95px">
+      </div>
+      ${rawParts?`<small class="privacyText">${esc(t("s7_grouping_original_label"))}: ${esc(rawParts)}</small>`:""}
+    </div>`;
+  }).join("");
+  list.querySelectorAll("[data-s7-row]").forEach(card=>{
+    const idx=Number(card.dataset.s7Row);
+    card.querySelectorAll("[data-s7-field]").forEach(inp=>{
+      const sync=()=>{
+        const f=inp.dataset.s7Field,row=s7GroupingStaging[idx];if(!row)return;
+        if(f==="selected")row.selected=inp.checked;
+        else if(f==="server")row.server=String(inp.value||"").replace(/[^\d]/g,"");
+        else if(f==="power")row.power=parseLocalizedNumber(inp.value);
+        else if(f==="rank"){const n=Number(inp.value);row.rank=Number.isInteger(n)&&n>=1?n:null}
+        else if(f==="metric_kind"){row.metric_kind=inp.value;row.metric_needs_confirm=inp.value==="unknown"}
+        else if(f==="alliance_tag")row.alliance_tag=String(inp.value||"").trim().slice(0,16)||null;
+      };
+      inp.addEventListener("change",sync);
+      if(inp.type==="text"||inp.type==="number")inp.addEventListener("input",sync);
+    });
+  });
+}
 function renderS7GroupingBrief(){
   const out=$("#s7GroupingOutput");if(!out)return;
   const access=allianceCommandAccess();
   if(!access.allowed){out.textContent=t("s7_grouping_restricted");return}
-  if(!s7GroupingDraft){out.textContent="";return}
-  const brief=buildS7DiplomacyBrief(s7GroupingDraft,{own_server:state.player?.server_id||null,own_alliance:state.alliance?.tag||null,locale:lang,canonicalRoleVerified:true});
-  const warnHtml=(s7GroupingDraft.ocr_warnings?.length||brief.warnings?.length)?`<p class="privacyText"><strong>${esc(t("s7_grouping_warnings_heading"))}:</strong> ${esc([...(s7GroupingDraft.ocr_warnings||[]),...(brief.warnings||[])].join(", "))}</p>`:"";
-  const reviewHtml=s7GroupingDraft.needs_manual_review?`<p class="notice warn">${esc(t("s7_grouping_review_needed"))}</p>`:"";
+  const activeDraft=s7GroupingDraft||state.season_grouping||null;
+  const pill=$("#s7GroupingCountPill");
+  if(pill)pill.textContent=`${s7GroupingStaging.length||(activeDraft?.servers?.length||0)}/8`;
+  if(!activeDraft||!activeDraft.servers?.length){
+    out.innerHTML=`<p class="privacyText" style="margin:0">${esc(t("s7_grouping_empty_state"))}</p>`;
+    return;
+  }
+  const brief=buildS7DiplomacyBrief(activeDraft,{own_server:state.player?.server_id||null,own_alliance:state.alliance?.tag||null,locale:lang,canonicalRoleVerified:true});
+  const allWarnCodes=[...new Set([...(activeDraft.ocr_warnings||[]),...(s7GroupingStagingWarnings||[]),...(brief.warnings||[])])];
+  const localizedWarns=allWarnCodes.map(code=>formatS7GroupingWarning(code,lang)).filter(Boolean);
+  const warnHtml=localizedWarns.length?`<p class="privacyText"><strong>${esc(t("s7_grouping_warnings_heading"))}:</strong></p><ul style="margin:4px 0 6px">${localizedWarns.map(w=>`<li>${esc(w)}</li>`).join("")}</ul>`:"";
+  const reviewHtml=activeDraft.needs_manual_review?`<p class="notice warn">${esc(t("s7_grouping_review_needed"))}</p>`:"";
   out.innerHTML=`${reviewHtml}<p style="margin:0 0 6px">${esc(brief.overview)}</p>${warnHtml}<p style="margin:6px 0 2px"><strong>${esc(t("s7_grouping_diplomacy_heading"))}</strong></p><ul>${(brief.diplomacy_options||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul><p style="margin:6px 0 2px"><strong>${esc(t("s7_grouping_scenarios_heading"))}</strong></p><ul>${(brief.faction_scenarios||[]).map(s=>`<li><strong>${esc(s.heading)}:</strong> ${esc(s.guidance_text)}</li>`).join("")}</ul><p style="margin:6px 0 0"><strong>${esc(t("s7_grouping_defense_heading"))}:</strong> ${esc(brief.defense_posture||"")}</p>`;
 }
+$("#s7GroupingUploadBtn")?.addEventListener("click",()=>{
+  if(!allianceCommandAccess().allowed){setS7GroupingProgress(t("s7_grouping_error_unauthorized"),true);return}
+  $("#s7GroupingFiles")?.click();
+});
+$("#s7GroupingFiles")?.addEventListener("change",async e=>{
+  const files=[...(e.target?.files||[])];
+  e.target.value="";
+  if(!files.length)return;
+  setS7GroupingProgress("");
+  for(const file of files){
+    if(s7GroupingPendingImages.length>=MAX_S7_GROUPING_IMAGES){setS7GroupingProgress(t("s7_grouping_error_too_large"),true);break}
+    if(!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type||"")){setS7GroupingProgress(t("s7_grouping_error_invalid_format"),true);continue}
+    try{
+      const dataUrl=await imageToDataUrl(file);
+      const total=s7GroupingPendingImages.reduce((s,i)=>s+i.data_url.length,0)+dataUrl.length;
+      if(total>MAX_S7_GROUPING_IMAGE_LENGTH){setS7GroupingProgress(t("s7_grouping_error_too_large"),true);break}
+      s7GroupingPendingImages.push({name:String(file.name||"capture.jpg").slice(0,80),data_url:dataUrl});
+    }catch{
+      setS7GroupingProgress(t("s7_grouping_error_invalid_format"),true);
+    }
+  }
+  renderS7GroupingImageSelection();
+});
+$("#s7GroupingClearImagesBtn")?.addEventListener("click",()=>{
+  s7GroupingPendingImages=[];
+  renderS7GroupingImageSelection();
+  setS7GroupingProgress("");
+});
+$("#s7GroupingAnalyzeBtn")?.addEventListener("click",async()=>{
+  if(!allianceCommandAccess().allowed){setS7GroupingProgress(t("s7_grouping_error_unauthorized"),true);return}
+  if(!s7GroupingPendingImages.length)return;
+  const btn=$("#s7GroupingAnalyzeBtn");
+  if(btn)btn.disabled=true;
+  setS7GroupingProgress(t("s7_grouping_progress"));
+  try{
+    const {response:r,json:j}=await fetchJsonBounded("/api/advice?action=s7_grouping_ocr",{
+      method:"POST",
+      headers:authHeaders({"content-type":"application/json"}),
+      body:JSON.stringify({
+        image_data_urls:s7GroupingPendingImages.map(i=>i.data_url),
+        metric_kind:String($("#s7GroupingMetric")?.value||"unknown"),
+        alliance_id:state.alliance?.id||"",
+        alliance_tag:state.alliance?.tag||""
+      })
+    },48000);
+    if(!r.ok||!j?.ok){
+      const code=String(j?.error||"");
+      const msg=r.status===401||r.status===403?t("s7_grouping_error_unauthorized"):
+        code==="invalid_image_format"?t("s7_grouping_error_invalid_format"):
+        code==="image_too_large"||code==="image_batch_too_large"?t("s7_grouping_error_too_large"):
+        code==="VISION_TIMEOUT"?t("s7_grouping_error_timeout"):
+        t("s7_grouping_error_provider");
+      setS7GroupingProgress(msg,true);
+      return;
+    }
+    if(!j.rows?.length){setS7GroupingProgress(t("s7_grouping_error_no_rows"),true);return}
+    const baseRows=s7GroupingStaging.length?s7GroupingStaging:(s7GroupingDraft?.servers||state.season_grouping?.servers||[]);
+    const merged=mergeS7GroupingDraft(baseRows,j.rows);
+    s7GroupingStaging=merged.servers;
+    s7GroupingStagingWarnings=[...(j.ocr_warnings||[]),...(merged.ocr_warnings||[])];
+    s7GroupingPendingImages=[];
+    renderS7GroupingImageSelection();
+    renderS7GroupingReviewList();
+    setS7GroupingProgress(t("s7_grouping_progress_count",{count:s7GroupingStaging.length}));
+  }catch(err){
+    const isTimeout=err?.name==="AbortError"||/timeout/i.test(String(err?.message||""));
+    setS7GroupingProgress(isTimeout?t("s7_grouping_error_timeout"):t("s7_grouping_error_network"),true);
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+});
+$("#s7GroupingConfirmBtn")?.addEventListener("click",()=>{
+  if(!allianceCommandAccess().allowed){renderS7GroupingBrief();return}
+  const finalized=finalizeConfirmedS7Grouping(s7GroupingStaging);
+  s7GroupingDraft=finalized;
+  state.season_grouping=finalized;
+  saveState();
+  s7GroupingStaging=[];
+  s7GroupingStagingWarnings=[];
+  renderS7GroupingReviewList();
+  setS7GroupingProgress(t("s7_grouping_saved_notice",{count:finalized.servers.length}));
+  renderS7GroupingBrief();
+});
 $("#s7GroupingParseBtn")?.addEventListener("click",()=>{
   if(!allianceCommandAccess().allowed){renderS7GroupingBrief();return}
   const text=String($("#s7GroupingInput")?.value||"");
   const metric=String($("#s7GroupingMetric")?.value||"top10_power_b");
-  s7GroupingDraft=parseServerGroupingCapture({source:"player_capture",metric_kind:metric,ocr_text:text});
-  state.season_grouping=s7GroupingDraft;
-  renderS7GroupingBrief();
+  const parsed=parseServerGroupingCapture({source:"player_capture",metric_kind:metric,ocr_text:text});
+  const baseRows=s7GroupingStaging.length?s7GroupingStaging:(s7GroupingDraft?.servers||state.season_grouping?.servers||[]);
+  const merged=mergeS7GroupingDraft(baseRows,parsed.servers);
+  s7GroupingStaging=merged.servers;
+  s7GroupingStagingWarnings=[...(parsed.ocr_warnings||[]),...(merged.ocr_warnings||[])];
+  renderS7GroupingReviewList();
+  setS7GroupingProgress(t("s7_grouping_progress_count",{count:s7GroupingStaging.length}));
 });
 $("#s7GroupingApplyBtn")?.addEventListener("click",()=>{
   if(!allianceCommandAccess().allowed){renderS7GroupingBrief();return}
@@ -5393,9 +5574,13 @@ $("#s7GroupingApplyBtn")?.addEventListener("click",()=>{
   if(!srv)return;
   const pwrRaw=String($("#s7GroupingCorrPower")?.value||"").trim();
   const rnkRaw=String($("#s7GroupingCorrRank")?.value||"").trim();
+  const tagRaw=String($("#s7GroupingCorrTag")?.value||"").trim();
   const metric=String($("#s7GroupingMetric")?.value||"top10_power_b");
-  s7GroupingDraft=applyServerGroupingCorrections(s7GroupingDraft||{servers:[]},[{server:srv,power:pwrRaw===""?null:Number(pwrRaw),rank:rnkRaw===""?null:Number(rnkRaw),metric_kind:metric,source:"manual_entry"}]);
+  const pwrVal=pwrRaw===""?null:parseLocalizedNumber(pwrRaw);
+  const current=s7GroupingDraft||state.season_grouping||{servers:[]};
+  s7GroupingDraft=applyServerGroupingCorrections(current,[{server:srv,power:pwrVal,rank:rnkRaw===""?null:Number(rnkRaw),alliance_tag:tagRaw||null,metric_kind:metric,source:"manual_entry"}]);
   state.season_grouping=s7GroupingDraft;
+  saveState();
   renderS7GroupingBrief();
 });
 function seasonAdviceContextKey(){return JSON.stringify([state.player_id,state.player?.server_id,lang,state.season?.number,state.season?.lifecycle,state.season?.updated_at,state.season?.day,state.season?.progress_pct,state.season?.profession,state.season?.resistance])}
