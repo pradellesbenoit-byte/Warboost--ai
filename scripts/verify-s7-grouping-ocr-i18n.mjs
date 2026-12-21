@@ -9,12 +9,14 @@ import {
   finalizeConfirmedS7Grouping,
   runS7GroupingVisionOcr,
   MAX_S7_GROUPING_IMAGES,
+  MAX_S7_GROUPING_IMAGES_PER_REQUEST,
   MAX_S7_GROUPING_IMAGE_LENGTH
 } from "../lib/season7-grouping-ocr.js";
 import {S7_GROUPING_I18N, formatS7GroupingWarning} from "../lib/season7-grouping-i18n.js";
 import {parseServerGroupingCapture, compareServerGroup, buildS7DiplomacyBrief} from "../lib/season7-server-grouping.js";
 import {createAdviceHandler} from "../api/advice.js";
 import {LANGUAGES, translationEntry, dirFor} from "../i18n.js";
+import {processS7OcrCaptureQueue} from "../lib/s7-ocr-capture-queue.js";
 
 const NOW = Date.now();
 const FRESH_TS = new Date(NOW - 3600 * 1000).toISOString();
@@ -61,9 +63,12 @@ function mockRes() {
   assert.equal(parsed.servers[1].power, 38.5);
 }
 
-// 2. Image batch validation (PNG/JPEG/WebP, count limit, Vercel size limit)
+// 2. Per-capture image validation (PNG/JPEG/WebP and safe Vercel request size)
 {
-  assert.equal(validateS7GroupingImages({ image_data_urls: [TINY_PNG, TINY_JPEG, TINY_WEBP] }).ok, true);
+  assert.equal(MAX_S7_GROUPING_IMAGES,6,"player/server mode can queue six captures");
+  assert.equal(MAX_S7_GROUPING_IMAGES_PER_REQUEST,1,"player/server OCR sends one capture per request");
+  assert.equal(validateS7GroupingImages({ image_data_urls: [TINY_PNG] }).ok, true);
+  assert.equal(validateS7GroupingImages({ image_data_urls: [TINY_PNG,TINY_JPEG] }).error, "image_batch_too_large");
   assert.equal(validateS7GroupingImages({ image_data_urls: [] }).error, "invalid_image_format");
   assert.equal(validateS7GroupingImages({ image_data_url: "data:image/gif;base64,R0lGODlh" }).error, "invalid_image_format");
   assert.equal(validateS7GroupingImages({ image_data_urls: Array(MAX_S7_GROUPING_IMAGES + 1).fill(TINY_PNG) }).error, "image_batch_too_large");
@@ -170,6 +175,47 @@ function mockRes() {
   const brief = buildS7DiplomacyBrief(confirmed, { own_server: "1004", own_alliance: "ALL4", locale: "fr", canonicalRoleVerified: true, now: NOW });
   assert.equal(brief.ok, true);
   assert.equal(brief.server_count, 8);
+
+  // Each selected Top-10 capture is an independent request; a third-image failure
+  // does not erase successful captures or replace previously confirmed rows.
+  const oldModeCaptures=Array.from({length:6},(_,index)=>({
+    capture_index:index+1,status:"pending",attempts:0,retryable:true,data_url:`private-top-${index+1}`
+  }));
+  let topThirdFailed=false;
+  let oldModeStaging=step2.servers;
+  let oldModeCalls=0;
+  const mergeOldMode=({json})=>{
+    const merged=mergeS7GroupingDraft(oldModeStaging,json.rows,{now:NOW});
+    oldModeStaging=merged.servers;
+  };
+  const oldModeFirst=await processS7OcrCaptureQueue(oldModeCaptures,{
+    request:async(capture)=>{
+      oldModeCalls+=1;
+      if(capture.capture_index===3&&!topThirdFailed){topThirdFailed=true;throw new TypeError("network")}
+      const row=capture.capture_index===1
+        ?{server:"1001",power:12,rank:2,metric_kind:"top10_power_b",observed_at:FRESH_TS}
+        :{server:String(2000+capture.capture_index),power:30-capture.capture_index,rank:capture.capture_index,metric_kind:"top10_power_b",observed_at:FRESH_TS};
+      return {response:{ok:true,status:200},json:{ok:true,rows:[row]}};
+    },
+    onSuccess:mergeOldMode
+  });
+  assert.equal(oldModeFirst.succeeded,5);
+  assert.equal(oldModeFirst.failures[0].capture.capture_index,3);
+  assert.equal(oldModeStaging.find(row=>row.server==="1001").power,40,"existing Top-10 value is preserved during progressive merge");
+  assert.equal(oldModeStaging.find(row=>row.server==="1001").has_conflict,true,"conflicting old-mode OCR stays marked for review");
+  assert.equal(oldModeCaptures[2].data_url,"private-top-3","failed player capture remains available for retry");
+  const oldModeRetry=await processS7OcrCaptureQueue(oldModeCaptures,{
+    retryFailed:true,
+    request:async(capture)=>{
+      oldModeCalls+=1;
+      return {response:{ok:true,status:200},json:{ok:true,rows:[{server:String(2000+capture.capture_index),power:30-capture.capture_index,rank:capture.capture_index,metric_kind:"top10_power_b",observed_at:FRESH_TS}]}};
+    },
+    onSuccess:mergeOldMode
+  });
+  assert.equal(oldModeRetry.attempted,1,"player retry sends only its failed screenshot");
+  assert.equal(oldModeCalls,7,"six captures plus one failed-capture retry");
+  assert.equal(oldModeStaging.filter(row=>row.server==="1001").length,1,"player merge does not duplicate an existing server");
+  assert.equal(oldModeStaging.find(row=>row.server==="1001").power,40,"retry still preserves the confirmed existing value");
 }
 
 // 5. Server endpoint api/advice.js?action=s7_grouping_ocr (FREE R4/R5, cross-alliance blocked, R3 blocked, errors safe, PRO untouched)
@@ -207,6 +253,14 @@ function mockRes() {
   assert.equal(resOk.body.ok, true);
   assert.equal(authOptsSeen?.pro, undefined, "s7_grouping_ocr must NOT add a PRO paywall");
   assert.equal(authOptsSeen?.consent, true);
+
+  const resMulti = mockRes();
+  await handlerOk({
+    method: "POST", query: { action: "s7_grouping_ocr" },
+    body: { image_data_urls: [TINY_PNG,TINY_JPEG], metric_kind: "top10_power_b" }
+  }, resMulti);
+  assert.equal(resMulti.statusCode, 413, "player-mode API rejects multi-image request bodies");
+  assert.equal(resMulti.body.error, "image_batch_too_large");
 
   // 5b. Cross-alliance rejected -> 403
   const resCross = mockRes();
@@ -290,11 +344,18 @@ function mockRes() {
   assert.ok(appJs.includes('if(!finalized.ok){'), "app.js must refuse saving when finalizeConfirmedS7Grouping returns ok:false");
   assert.ok(appJs.includes('too_many_servers_selected'), "app.js must display localized over-8 notice on refused save");
   const html = fs.readFileSync("index.html", "utf8");
+  assert.ok(html.includes('<option value="" selected>Choisir un classement…</option>'),"S7 mode requires an explicit choice");
+  assert.ok(html.includes('id="s7GroupingModeHelp"'),"mode help separates player and alliance rankings");
   assert.ok(html.includes('id="s7GroupingUploadBtn"'));
   assert.ok(html.includes('id="s7GroupingFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple'));
   assert.ok(html.includes('id="s7GroupingAnalyzeBtn"'));
+  assert.ok(html.includes('id="s7GroupingRetryFailedBtn"'),"player mode retries only failed screenshots");
+  assert.ok(html.includes('id="s7AllianceRankingRetryFailedBtn"'),"alliance mode retries only failed screenshots");
   assert.ok(html.includes('id="s7GroupingReviewList"'));
   assert.ok(html.includes('id="s7GroupingConfirmBtn"'));
+  assert.ok(appJs.includes("image_data_urls:[capture.data_url]"),"frontend sends one capture per request");
+  assert.ok(appJs.includes("s7OcrCaptureCandidates(captures,{retryFailed})"),"retry path selects only failed captures");
+  assert.ok(appJs.includes('s7AllianceText("progressCapture"'),"S7 shows per-capture progress");
   assert.equal(html.includes('placeholder="Server"'), false, "Hardcoded English placeholder Server removed");
   assert.equal(html.includes('placeholder="Power B"'), false, "Hardcoded English placeholder Power B removed");
   assert.equal(html.includes('placeholder="Rank"'), false, "Hardcoded English placeholder Rank removed");

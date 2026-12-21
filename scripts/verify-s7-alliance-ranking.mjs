@@ -17,9 +17,16 @@ import {mergeNewest, normalizeState} from "../lib/normalize.js";
 import {
   extractS7AllianceRankingRowsFromVision,
   MAX_S7_ALLIANCE_RANKING_IMAGES,
+  MAX_S7_ALLIANCE_RANKING_IMAGES_PER_REQUEST,
   runS7AllianceRankingVisionOcr,
   validateS7AllianceRankingImages
 } from "../lib/season7-alliance-ranking-ocr.js";
+import {
+  MAX_S7_OCR_CAPTURE_ATTEMPTS,
+  classifyS7OcrFailure,
+  processS7OcrCaptureQueue,
+  s7OcrCaptureCandidates
+} from "../lib/s7-ocr-capture-queue.js";
 import {
   S7_ALLIANCE_RANKING_KEYS,
   S7_ALLIANCE_RANKING_LOCALE_AUDIT,
@@ -115,8 +122,10 @@ equal(duplicateCaptureRows.rows[1].server, null, "mismatched server is not silen
 trueEnough(duplicateCaptureRows.warnings.some((warning) => warning.includes("server_mismatch")), "server mismatch produces warning");
 
 const oneImage = "data:image/png;base64,AQID";
-equal(validateS7AllianceRankingImages({image_data_urls:Array(MAX_S7_ALLIANCE_RANKING_IMAGES).fill(oneImage)}).ok, true, "eight image batch accepted");
-equal(validateS7AllianceRankingImages({image_data_urls:Array(MAX_S7_ALLIANCE_RANKING_IMAGES+1).fill(oneImage)}).error, "image_batch_too_large", "over-eight batch rejected");
+equal(MAX_S7_ALLIANCE_RANKING_IMAGES,8,"alliance mode can queue eight images client-side");
+equal(MAX_S7_ALLIANCE_RANKING_IMAGES_PER_REQUEST,1,"server accepts one image per OCR request");
+equal(validateS7AllianceRankingImages({image_data_urls:[oneImage]}).ok, true, "single screenshot request accepted");
+equal(validateS7AllianceRankingImages({image_data_urls:Array(2).fill(oneImage)}).error, "image_batch_too_large", "multiple images per request rejected");
 equal(validateS7AllianceRankingImages({image_data_urls:["data:image/gif;base64,AQID"]}).error, "invalid_image_format", "unsupported image format rejected");
 const tooLarge = "data:image/png;base64," + "A".repeat(3_800_000);
 equal(validateS7AllianceRankingImages({image_data_urls:[tooLarge]}).error, "image_too_large", "aggregate image payload limit enforced");
@@ -204,13 +213,15 @@ const servicesForRole=(role="R4")=>({
   })
 });
 let authOptions=null,ocrBatchCount=0;
+const apiLogs=[];
 const apiHandler=createAdviceHandler({
   authenticate:async(_req,options)=>{authOptions=options;return {user:{id:"u1"}}},
   allianceServices:servicesForRole("R4"),
+  ocrLogger:{info:(...args)=>apiLogs.push(args)},
   s7AllianceRankingOcr:async({images,captureServers})=>{
     ocrBatchCount=images.length;
-    equal(captureServers[7].server,"884","eighth capture keeps its manually confirmed server");
-    equal(captureServers[7].expected_rows,9,"eighth capture uses selected Top 9");
+    equal(captureServers[0].server,"884","single request keeps the manually confirmed #884 hint");
+    equal(captureServers[0].expected_rows,9,"single request keeps the selected Top 9 hint");
     return {rows:duplicateCaptureRows.rows,warnings:duplicateCaptureRows.warnings};
   }
 });
@@ -218,16 +229,19 @@ const batchResponse=responseMock();
 await apiHandler({
   method:"POST",query:{action:"s7_alliance_ranking_ocr"},
   body:{
-    image_data_urls:Array(8).fill(oneImage),
-    capture_servers:[...Array(7)].map((_,index)=>({server:String(800+index),expected_rows:10}))
-      .concat([{server:"884",expected_rows:9}]),
+    image_data_urls:[oneImage],capture_index:8,
+    capture_servers:[{server:"884",expected_rows:9}],
     alliance_id:"alliance-syn-1",alliance_tag:"SYN4"
   }
 },batchResponse);
-equal(batchResponse.statusCode,200,"verified R4 may run eight-capture alliance OCR");
-equal(ocrBatchCount,8,"eight-capture batch reaches OCR service together");
+equal(batchResponse.statusCode,200,"verified R4 may run a single-image alliance OCR request");
+equal(ocrBatchCount,1,"one screenshot reaches Vision per request");
 equal(authOptions.pro,undefined,"alliance ranking OCR is free and has no PRO auth flag");
 equal(batchResponse.headers["Cache-Control"],"no-store","OCR response is not cached");
+const serializedApiLogs=apiLogs.map(([label,record])=>`${label} ${record}`).join("\n");
+trueEnough(apiLogs.some(([,record])=>JSON.parse(record).capture_index===8),"logs include the safe capture ordinal");
+for(const privateValue of ["alliance-syn-1","SYN4","LeaderOne",oneImage,"ALL4"])
+  equal(serializedApiLogs.includes(privateValue),false,`S7 logs exclude private value ${privateValue}`);
 const crossedResponse=responseMock();
 await apiHandler({method:"POST",query:{action:"s7_alliance_ranking_ocr"},body:{image_data_urls:[oneImage],alliance_id:"other"}},crossedResponse);
 equal(crossedResponse.statusCode,403,"cross-alliance OCR scope is denied");
@@ -236,7 +250,7 @@ await apiHandler({method:"POST",query:{action:"s7_alliance_ranking_ocr"},body:{i
 equal(invalidImageResponse.statusCode,400,"unsupported format fails before OCR provider");
 const tooManyImagesResponse=responseMock();
 await apiHandler({method:"POST",query:{action:"s7_alliance_ranking_ocr"},body:{image_data_urls:Array(9).fill(oneImage)}},tooManyImagesResponse);
-equal(tooManyImagesResponse.statusCode,413,"more than eight screenshots is rejected");
+equal(tooManyImagesResponse.statusCode,413,"more than one screenshot per request is rejected");
 const timeoutHandler=createAdviceHandler({
   authenticate:async()=>({user:{id:"u1"}}),allianceServices:servicesForRole("R5"),
   s7AllianceRankingOcr:async()=>{const error=new Error("private upstream details");error.status=504;error.code="VISION_TIMEOUT";throw error}
@@ -249,5 +263,78 @@ const r3Handler=createAdviceHandler({authenticate:async()=>({user:{id:"u1"}}),al
 const r3Response=responseMock();
 await r3Handler({method:"POST",query:{action:"s7_alliance_ranking_ocr"},body:{image_data_urls:[oneImage]}},r3Response);
 equal(r3Response.statusCode,403,"R3 cannot run alliance OCR");
+
+const queueCaptures=FIXTURE.servers.map((spec,index)=>({
+  capture_index:index+1,status:"pending",attempts:0,retryable:true,data_url:`private-image-${index+1}`,
+  server:spec.server,server_confirmed:true,expected_rows:spec.expected_rows
+}));
+let thirdCaptureAttempts=0;
+const queueRows=[];
+const progress=[];
+const queueRequestCalls=[];
+let activeRequests=0,maxActiveRequests=0;
+const onQueueSuccess=({json},capture)=>queueRows.push(...json.rows.map(row=>({...row,capture_index:capture.capture_index})));
+const initialQueue=await processS7OcrCaptureQueue(queueCaptures,{
+  request:async(capture,index)=>{
+    activeRequests+=1;maxActiveRequests=Math.max(maxActiveRequests,activeRequests);
+    try{
+      queueRequestCalls.push(capture.capture_index);
+      equal(index+1,capture.capture_index,"queue index stays aligned to selected image ordinal");
+      equal(queueCaptures.length,8,"all eight selected captures remain visible in the queue");
+      equal(capture.expected_rows,capture.server==="884"?9:10,"per-capture Top 9 hint remains attached");
+      if(capture.capture_index===8)equal(capture.server,"884","eighth image stays mapped to #884");
+      await Promise.resolve();
+      if(capture.capture_index===3&&thirdCaptureAttempts++===0)
+        return {response:{ok:false,status:502},json:{}};
+      return {response:{ok:true,status:200},json:{ok:true,rows:FIXTURE.rows.filter(row=>row.server===capture.server),warnings:[]}};
+    }finally{activeRequests-=1}
+  },
+  onProgress:event=>progress.push([event.phase,event.current,event.total]),
+  onSuccess:onQueueSuccess
+});
+equal(initialQueue.succeeded,7,"one failed screenshot does not discard the other seven results");
+equal(maxActiveRequests,1,"OCR requests are strictly sequential");
+equal(initialQueue.failures.length,1,"only the third screenshot is marked failed");
+equal(initialQueue.failures[0].capture.capture_index,3,"third capture is preserved for retry");
+equal(queueCaptures[2].data_url,"private-image-3","failed screenshot content remains available for retry");
+equal(queueRows.length,69,"seven successful server screenshots merge progressively");
+equal(queueCaptures[7].status,"succeeded","#884 Top 9 screenshot remains processable after another image fails");
+trueEnough(progress.some(([phase,current,total])=>phase==="start"&&current===1&&total===8),"progress starts at 1/8");
+trueEnough(progress.some(([phase,current,total])=>phase==="start"&&current===8&&total===8),"progress reaches 8/8");
+const callsBeforeRetry=queueRequestCalls.length;
+const retryQueue=await processS7OcrCaptureQueue(queueCaptures,{
+  retryFailed:true,
+  request:async(capture)=>{
+    queueRequestCalls.push(capture.capture_index);
+    return {response:{ok:true,status:200},json:{ok:true,rows:FIXTURE.rows.filter(row=>row.server===capture.server),warnings:[]}};
+  },
+  onSuccess:onQueueSuccess
+});
+equal(retryQueue.attempted,1,"retry submits only the failed capture");
+equal(queueRequestCalls.length-callsBeforeRetry,1,"retry does not resubmit seven successful screenshots");
+equal(queueRequestCalls.at(-1),3,"retry request targets only screenshot three");
+equal(queueRows.length,79,"retry merges the 79 fixture rank rows");
+equal(new Set(queueRows.map(row=>`${row.server}:${row.rank}:${row.alliance_tag||""}`)).size,79,"retry merge creates no duplicate ranks");
+equal(queueCaptures[2].data_url,"","successful retry releases the in-memory image");
+equal(queueCaptures[7].expected_rows,9,"#884 remains Top 9 after retry");
+equal(queueCaptures[7].status,"succeeded","#884 stays successfully analyzed");
+equal(s7OcrCaptureCandidates(queueCaptures,{retryFailed:true}).length,0,"no successful capture appears in retry list");
+equal(MAX_S7_OCR_CAPTURE_ATTEMPTS,3,"manual retries are bounded");
+equal(s7OcrCaptureCandidates([{status:"failed",attempts:MAX_S7_OCR_CAPTURE_ATTEMPTS,retryable:true}],{retryFailed:true}).length,0,"retry limit prevents repeated requests");
+const authStopCaptures=Array.from({length:3},(_,index)=>({capture_index:index+1,status:"pending",attempts:0,retryable:true}));
+let authStopCalls=0;
+const authStop=await processS7OcrCaptureQueue(authStopCaptures,{
+  request:async()=>{authStopCalls+=1;return {response:{ok:false,status:403},json:{error:"auth_required"}}}
+});
+equal(authStop.stopped,true,"authentication failure stops the queue");
+equal(authStopCalls,1,"authentication failure does not fan out duplicate requests");
+equal(authStopCaptures[1].status,"pending","later captures remain available after auth failure");
+equal(classifyS7OcrFailure({response:{status:429,ok:false},json:{}}),"rate_limit","429 is distinguished");
+equal(classifyS7OcrFailure({response:{status:413,ok:false},json:{}}),"too_large","413 is distinguished");
+equal(classifyS7OcrFailure({response:{status:502,ok:false},json:{}}),"http","proxy/HTTP failure is distinguished");
+equal(classifyS7OcrFailure({response:{status:503,ok:false},json:{error:"VISION_HTTP_ERROR"}}),"provider","Vision provider failure is distinguished");
+equal(classifyS7OcrFailure({error:Object.assign(new Error("timeout"),{name:"TimeoutError"})}),"timeout","timeout is distinguished");
+equal(classifyS7OcrFailure({error:Object.assign(new TypeError("network"),{})}),"network","network failure is distinguished");
+equal(classifyS7OcrFailure({response:{status:200,ok:true},json:{ok:true,rows:[]}}),"no_rows","empty provider response is distinguished");
 
 console.log(`PASS verify-s7-alliance-ranking: 79 rows / 77 confirmed; #864=232154340648; #884=96531128534 Top 9; ${locales.length} locales; OCR provider mocked`);

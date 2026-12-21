@@ -325,8 +325,9 @@
     <div id="s7GroupingSection" class="section allianceManagerOnly">
       <div class="sectionTitle"><h3>🧭 <span data-i18n="s7_grouping_title">Regroupement S7 (8 serveurs · R4/R5)</span></h3><span id="s7GroupingCountPill" class="pill">0/8</span></div>
       <p class="privacyText" data-i18n="s7_grouping_help">Facultatif (R4/R5 vérifiés) : importe une ou plusieurs captures des 8 serveurs ou saisis la liste manuellement, vérifie chaque ligne puis confirme avant de consulter les options diplomatie, factions et défense.</p>
-      <div class="field"><label for="s7GroupingMode" id="s7GroupingModeLabel">Mode de classement</label><select id="s7GroupingMode" class="fieldSelect"><option value="top_players">Classement Top 10 joueurs</option><option value="alliances">Classement des alliances</option></select></div>
-      <div id="s7GroupingTopMode">
+       <div class="field"><label for="s7GroupingMode" id="s7GroupingModeLabel">Type de classement</label><select id="s7GroupingMode" class="fieldSelect"><option value="" selected>Choisir un classement…</option><option value="top_players">Classement Top 10 joueurs</option><option value="alliances">Classement des alliances</option></select></div>
+       <p id="s7GroupingModeHelp" class="privacyText" aria-live="polite">Choisis un classement avant d’ajouter des captures. Les deux modes restent séparés.</p>
+       <div id="s7GroupingTopMode" class="hidden">
       <div class="field"><label for="s7GroupingMetric" data-i18n="s7_grouping_metric_label">Métrique comparée</label><select id="s7GroupingMetric" class="fieldSelect"><option value="top10_power_b" data-i18n="s7_grouping_metric_top10">Puissance Top 10 (milliards)</option><option value="server_power_b" data-i18n="s7_grouping_metric_server">Puissance serveur (milliards)</option><option value="alliance_power_b" data-i18n="s7_grouping_metric_alliance">Puissance alliance (milliards)</option></select></div>
       <div class="field" style="margin-top:8px">
         <input id="s7GroupingFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden">
@@ -334,6 +335,7 @@
         <div id="s7GroupingImagePreview" class="hidden" style="margin-top:8px;display:grid;gap:6px"></div>
         <div id="s7GroupingImageActions" class="hidden" style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
           <button id="s7GroupingAnalyzeBtn" class="primaryAction" type="button" style="flex:1" data-i18n="s7_grouping_analyze_images_btn">Analyser les captures</button>
+           <button id="s7GroupingRetryFailedBtn" class="secondaryBtn hidden" type="button" style="flex:1">Réessayer les captures échouées</button>
           <button id="s7GroupingClearImagesBtn" class="secondaryBtn" type="button" data-i18n="s7_grouping_clear_images_btn">Retirer tout</button>
         </div>
         <div id="s7GroupingProgress" class="notice hidden" role="status" aria-live="polite" style="margin-top:8px"></div>
@@ -362,6 +364,7 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button id="s7AllianceRankingUploadBtn" class="primaryAction" type="button" style="flex:1;min-width:160px"></button>
           <button id="s7AllianceRankingAnalyzeBtn" class="secondaryBtn" type="button" style="flex:1;min-width:150px" disabled></button>
+           <button id="s7AllianceRankingRetryFailedBtn" class="secondaryBtn hidden" type="button" style="flex:1;min-width:150px"></button>
           <button id="s7AllianceRankingClearBtn" class="secondaryBtn" type="button"></button>
         </div>
         <div id="s7AllianceRankingImagePreview" style="display:grid;gap:8px;margin-top:8px"></div>

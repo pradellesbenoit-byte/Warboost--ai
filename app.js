@@ -47,7 +47,8 @@ import {parseServerGroupingCapture,applyServerGroupingCorrections,buildS7Diploma
 import {mergeS7GroupingDraft,finalizeConfirmedS7Grouping,parseLocalizedNumber,MAX_S7_GROUPING_IMAGES,MAX_S7_GROUPING_IMAGE_LENGTH} from "./lib/season7-grouping-ocr.js";
 import {mergeS7AllianceRankingRows,createS7AllianceRankingSnapshot,appendS7AllianceRankingSnapshot,analyzeS7AllianceRankingSnapshot,calculateS7AllianceGrouping,compareS7AllianceRankingSnapshots,confirmS7AllianceRankingRow,parseS7AlliancePower,MAX_S7_ALLIANCE_SNAPSHOTS} from "./lib/season7-alliance-ranking.js";
 import {s7AllianceRankingText} from "./lib/season7-alliance-ranking-i18n.js";
-import {formatS7GroupingWarning} from "./lib/season7-grouping-i18n.js";
+import {formatS7GroupingWarning,s7GroupingCopy} from "./lib/season7-grouping-i18n.js";
+import {processS7OcrCaptureQueue,s7OcrCaptureCandidates} from "./lib/s7-ocr-capture-queue.js";
 import {createWarBoostSupabaseAuthClient} from "./lib/browser-auth.js";
 import {isNativeWarBoost,mobileSessionStorage,configureMobileAuth} from "./lib/mobile-runtime.js";
 import {commercialSurface,publicOfferCopy} from "./lib/public-offer.js";
@@ -5382,6 +5383,105 @@ let s7AllianceRankingStaging=null;
 let s7AllianceRankingServerSpecs=[];
 let s7AllianceRankingWarnings=[];
 let s7AllianceRankingRulesConfirmed=false;
+let s7OcrBusy=false;
+async function s7OcrImageToDataUrl(file){
+  return new Promise((resolve,reject)=>{
+    const image=new Image(),url=URL.createObjectURL(file);
+    const finish=(error,value)=>{
+      URL.revokeObjectURL(url);
+      error?reject(error):resolve(value);
+    };
+    image.onload=()=>{
+      try{
+        const sourceMax=Math.max(image.width,image.height);
+        if(!sourceMax)throw Object.assign(new Error("invalid_image"),{code:"S7_IMAGE_INVALID"});
+        const edges=[2048,1840,1600].map(edge=>Math.min(edge,sourceMax));
+        const uniqueEdges=[...new Set(edges)];
+        for(const edge of uniqueEdges){
+          const scale=edge/sourceMax,width=Math.max(1,Math.round(image.width*scale)),height=Math.max(1,Math.round(image.height*scale));
+          const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+          const context=canvas.getContext("2d");
+          if(!context)throw Object.assign(new Error("canvas_unavailable"),{code:"S7_IMAGE_INVALID"});
+          context.drawImage(image,0,0,width,height);
+          for(const quality of [.9,.86,.82,.78]){
+            const dataUrl=canvas.toDataURL("image/jpeg",quality);
+            if(dataUrl.length<=MAX_S7_GROUPING_IMAGE_LENGTH)return finish(null,dataUrl);
+          }
+        }
+        throw Object.assign(new Error("image_too_large_to_prepare_legibly"),{code:"S7_IMAGE_PREPARE_FAILED"});
+      }catch(error){finish(error?.code?error:Object.assign(new Error("image_prepare_failed"),{code:"S7_IMAGE_INVALID"}))}
+    };
+    image.onerror=()=>finish(Object.assign(new Error("invalid_image"),{code:"S7_IMAGE_INVALID"}));
+    image.src=url;
+  });
+}
+function s7OcrFailureMessage(kind,status=0){
+  const copy=s7GroupingCopy(lang).ui;
+  if(kind==="auth")return copy.s7_grouping_error_unauthorized;
+  if(kind==="network")return copy.s7_grouping_error_network;
+  if(kind==="timeout")return copy.s7_grouping_error_timeout;
+  if(kind==="provider")return copy.s7_grouping_error_provider;
+  if(kind==="no_rows")return copy.s7_grouping_error_no_rows;
+  if(kind==="invalid_format")return copy.s7_grouping_error_invalid_format;
+  if(kind==="rate_limit")return s7AllianceText("requestRateLimit");
+  if(kind==="http")return s7AllianceText("requestHttp",{status:String(status||"—")});
+  if(kind==="image_prepare_failed")return s7AllianceText("imagePrepareFailed");
+  if(kind==="too_large")return s7AllianceText("requestTooLarge");
+  return copy.s7_grouping_error_provider;
+}
+function s7NextCaptureIndex(captures=[]){
+  return Math.max(0,...captures.map(capture=>Number(capture?.capture_index)||0))+1;
+}
+function s7CaptureStatusText(capture){
+  if(capture.status==="succeeded")return s7AllianceText("captureDone");
+  if(capture.status==="failed")return s7AllianceText("captureFailed");
+  if(capture.status==="processing")return s7AllianceText("progressCapture",{current:capture.queue_current||capture.capture_index,total:capture.queue_total||1});
+  return s7AllianceText("captureQueued");
+}
+async function addS7CaptureFiles({files,captures,limit,render,setStatus,allianceMode=false}){
+  if(s7OcrBusy||!files.length)return;
+  if(!allianceCommandAccess().allowed){setStatus(s7OcrFailureMessage("auth"),true);return}
+  if(captures.length+files.length>limit){
+    setStatus(s7AllianceText("selectionLimit",{limit}),true);
+    return;
+  }
+  const queueTotal=captures.length+files.length;
+  s7OcrBusy=true;
+  renderS7AllianceRanking();
+  try{
+    for(const file of files){
+      const capture={
+        name:String(file?.name||"capture.jpg").slice(0,80),
+        data_url:"",file,capture_index:s7NextCaptureIndex(captures),
+        status:"pending",attempts:0,retryable:true,
+        ...(allianceMode?{server:null,server_confirmed:false,expected_rows:10,expected_rows_touched:false}:{})
+      };
+      capture.queue_total=queueTotal;
+      captures.push(capture);
+      render();
+      if(!/^image\/(png|jpeg|jpg|webp)$/i.test(file?.type||"")){
+        capture.status="failed";capture.errorKind="invalid_format";capture.retryable=false;
+        setStatus(s7OcrFailureMessage("invalid_format"),true);render();continue;
+      }
+      try{
+        capture.data_url=await s7OcrImageToDataUrl(file);
+      }catch(error){
+        capture.status="failed";capture.errorKind=error?.code==="S7_IMAGE_PREPARE_FAILED"?"image_prepare_failed":"invalid_format";
+        capture.retryable=Boolean(capture.file);
+        setStatus(s7OcrFailureMessage(capture.errorKind),true);render();continue;
+      }
+      capture.status="pending";
+      render();
+    }
+  }finally{
+    s7OcrBusy=false;
+    render();
+  }
+}
+function s7OcrScopeIsCurrent(scope){
+  return Boolean(scope&&scope.owner===String(state?.player_id||cloudSession?.user?.id||"")&&
+    scope.alliance===String(state?.alliance?.id||"")&&scope.tag===String(state?.alliance?.tag||"")&&allianceCommandAccess().allowed);
+}
 function setS7GroupingProgress(msg,isWarn=false){
   const el=$("#s7GroupingProgress");if(!el)return;
   if(!msg){el.textContent="";el.classList.add("hidden");return}
@@ -5396,10 +5496,17 @@ function renderS7GroupingImageSelection(){
     preview.innerHTML="";preview.classList.add("hidden");actions.classList.add("hidden");return;
   }
   preview.innerHTML=`<p class="privacyText" style="margin:0">${esc(t("s7_grouping_selected_count",{count:s7GroupingPendingImages.length}))}</p>`+
-    s7GroupingPendingImages.map((img,idx)=>`<div style="display:flex;align-items:center;gap:8px;padding:6px;border:1px solid rgba(255,255,255,.12);border-radius:8px"><img src="${esc(img.data_url)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:6px;flex:0 0 auto"><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem">${esc(img.name)}</span><button type="button" class="smallBtn" data-s7-rm-img="${idx}">${esc(t("s7_grouping_remove_image_btn"))}</button></div>`).join("");
+    s7GroupingPendingImages.map((img,idx)=>`<div style="display:flex;align-items:center;gap:8px;padding:6px;border:1px solid rgba(255,255,255,.12);border-radius:8px">${img.data_url?`<img src="${esc(img.data_url)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:6px;flex:0 0 auto">`:`<span aria-hidden="true" style="width:44px;flex:0 0 auto">▧</span>`}<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem">${esc(img.name)} <small>${esc(s7CaptureStatusText(img))}</small></span><button type="button" class="smallBtn" data-s7-rm-img="${idx}"${s7OcrBusy?" disabled":""}>${esc(t("s7_grouping_remove_image_btn"))}</button></div>`).join("");
   preview.classList.remove("hidden");
   actions.classList.remove("hidden");
+  const pending=s7OcrCaptureCandidates(s7GroupingPendingImages).length;
+  const retry=s7OcrCaptureCandidates(s7GroupingPendingImages,{retryFailed:true}).length;
+  const analyze=$("#s7GroupingAnalyzeBtn"),retryButton=$("#s7GroupingRetryFailedBtn"),clear=$("#s7GroupingClearImagesBtn");
+  if(analyze)analyze.disabled=s7OcrBusy||!pending;
+  if(retryButton){retryButton.classList.toggle("hidden",!retry);retryButton.disabled=s7OcrBusy||!retry}
+  if(clear)clear.disabled=s7OcrBusy;
   preview.querySelectorAll("[data-s7-rm-img]").forEach(btn=>btn.addEventListener("click",()=>{
+    if(s7OcrBusy)return;
     const idx=Number(btn.dataset.s7RmImg);
     s7GroupingPendingImages.splice(idx,1);
     renderS7GroupingImageSelection();
@@ -5489,76 +5596,123 @@ function renderS7GroupingBrief(){
 }
 $("#s7GroupingUploadBtn")?.addEventListener("click",()=>{
   if(!allianceCommandAccess().allowed){setS7GroupingProgress(t("s7_grouping_error_unauthorized"),true);return}
+  if($("#s7GroupingMode")?.value!=="top_players")return;
   $("#s7GroupingFiles")?.click();
 });
 $("#s7GroupingFiles")?.addEventListener("change",async e=>{
+  if($("#s7GroupingMode")?.value!=="top_players"){e.target.value="";return}
   const files=[...(e.target?.files||[])];
   e.target.value="";
   if(!files.length)return;
   setS7GroupingProgress("");
-  for(const file of files){
-    if(s7GroupingPendingImages.length>=MAX_S7_GROUPING_IMAGES){setS7GroupingProgress(t("s7_grouping_error_too_large"),true);break}
-    if(!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type||"")){setS7GroupingProgress(t("s7_grouping_error_invalid_format"),true);continue}
-    try{
-      const dataUrl=await imageToDataUrl(file);
-      const total=s7GroupingPendingImages.reduce((s,i)=>s+i.data_url.length,0)+dataUrl.length;
-      if(total>MAX_S7_GROUPING_IMAGE_LENGTH){setS7GroupingProgress(t("s7_grouping_error_too_large"),true);break}
-      s7GroupingPendingImages.push({name:String(file.name||"capture.jpg").slice(0,80),data_url:dataUrl});
-    }catch{
-      setS7GroupingProgress(t("s7_grouping_error_invalid_format"),true);
-    }
-  }
-  renderS7GroupingImageSelection();
+  await addS7CaptureFiles({
+    files,captures:s7GroupingPendingImages,limit:MAX_S7_GROUPING_IMAGES,
+    render:renderS7GroupingImageSelection,setStatus:setS7GroupingProgress
+  });
 });
 $("#s7GroupingClearImagesBtn")?.addEventListener("click",()=>{
+  if(s7OcrBusy)return;
   s7GroupingPendingImages=[];
   renderS7GroupingImageSelection();
   setS7GroupingProgress("");
 });
-$("#s7GroupingAnalyzeBtn")?.addEventListener("click",async()=>{
-  if(!allianceCommandAccess().allowed){setS7GroupingProgress(t("s7_grouping_error_unauthorized"),true);return}
-  if(!s7GroupingPendingImages.length)return;
-  const btn=$("#s7GroupingAnalyzeBtn");
-  if(btn)btn.disabled=true;
-  setS7GroupingProgress(t("s7_grouping_progress"));
-  try{
-    const {response:r,json:j}=await fetchJsonBounded("/api/advice?action=s7_grouping_ocr",{
-      method:"POST",
-      headers:authHeaders({"content-type":"application/json"}),
-      body:JSON.stringify({
-        image_data_urls:s7GroupingPendingImages.map(i=>i.data_url),
-        metric_kind:String($("#s7GroupingMetric")?.value||"unknown"),
-        alliance_id:state.alliance?.id||"",
-        alliance_tag:state.alliance?.tag||""
-      })
-    },48000);
-    if(!r.ok||!j?.ok){
-      const code=String(j?.error||"");
-      const msg=r.status===401||r.status===403?t("s7_grouping_error_unauthorized"):
-        code==="invalid_image_format"?t("s7_grouping_error_invalid_format"):
-        code==="image_too_large"||code==="image_batch_too_large"?t("s7_grouping_error_too_large"):
-        code==="VISION_TIMEOUT"?t("s7_grouping_error_timeout"):
-        t("s7_grouping_error_provider");
-      setS7GroupingProgress(msg,true);
-      return;
-    }
-    if(!j.rows?.length){setS7GroupingProgress(t("s7_grouping_error_no_rows"),true);return}
-    const baseRows=s7GroupingStaging.length?s7GroupingStaging:(s7GroupingDraft?.servers||state.season_grouping?.servers||[]);
-    const merged=mergeS7GroupingDraft(baseRows,j.rows);
-    s7GroupingStaging=merged.servers;
-    s7GroupingStagingWarnings=[...(j.ocr_warnings||[]),...(merged.ocr_warnings||[])];
-    s7GroupingPendingImages=[];
-    renderS7GroupingImageSelection();
-    renderS7GroupingReviewList();
-    setS7GroupingProgress(t("s7_grouping_progress_count",{count:s7GroupingStaging.length}));
-  }catch(err){
-    const isTimeout=err?.name==="AbortError"||/timeout/i.test(String(err?.message||""));
-    setS7GroupingProgress(isTimeout?t("s7_grouping_error_timeout"):t("s7_grouping_error_network"),true);
-  }finally{
-    if(btn)btn.disabled=false;
+async function runS7CaptureAnalysis(mode,{retryFailed=false}={}){
+  if(s7OcrBusy)return;
+  if(!allianceCommandAccess().allowed){
+    const message=s7OcrFailureMessage("auth");
+    mode==="alliances"?s7AllianceSetStatus(message,true):setS7GroupingProgress(message,true);
+    return;
   }
-});
+  const captures=mode==="alliances"?s7AllianceRankingPendingImages:s7GroupingPendingImages;
+  const candidates=s7OcrCaptureCandidates(captures,{retryFailed});
+  if(!candidates.length)return;
+  const scope={owner:String(state?.player_id||cloudSession?.user?.id||""),alliance:String(state?.alliance?.id||""),tag:String(state?.alliance?.tag||"")};
+  const setStatus=(message,warn=false)=>mode==="alliances"?s7AllianceSetStatus(message,warn):setS7GroupingProgress(message,warn);
+  const renderQueue=()=>mode==="alliances"?renderS7AllianceRanking({renderReview:true}):renderS7GroupingImageSelection();
+  const updateReview=()=>mode==="alliances"?renderS7AllianceReviewRows():renderS7GroupingReviewList();
+  s7OcrBusy=true;
+  renderS7AllianceRanking({renderReview:true});
+  try{
+    const result=await processS7OcrCaptureQueue(captures,{
+      retryFailed,
+      request:async capture=>{
+        if(!s7OcrScopeIsCurrent(scope))throw Object.assign(new Error("auth_required"),{code:"auth_required",status:403});
+        if(!capture.data_url){
+          if(!capture.file)throw Object.assign(new Error("image_invalid"),{code:"S7_IMAGE_INVALID"});
+          capture.data_url=await s7OcrImageToDataUrl(capture.file);
+        }
+        const body=mode==="alliances"
+          ?{
+            image_data_urls:[capture.data_url],
+            capture_index:capture.capture_index,
+            capture_servers:[{server:capture.server_confirmed?capture.server:null,expected_rows:capture.expected_rows}],
+            alliance_id:state.alliance?.id||"",alliance_tag:state.alliance?.tag||""
+          }
+          :{
+            image_data_urls:[capture.data_url],
+            capture_index:capture.capture_index,
+            metric_kind:String($("#s7GroupingMetric")?.value||"unknown"),
+            alliance_id:state.alliance?.id||"",alliance_tag:state.alliance?.tag||""
+          };
+        return fetchJsonBounded(`/api/advice?action=${mode==="alliances"?"s7_alliance_ranking_ocr":"s7_grouping_ocr"}`,{
+          method:"POST",headers:authHeaders({"content-type":"application/json"}),body:JSON.stringify(body)
+        },mode==="alliances"?65000:48000);
+      },
+      onProgress:({current,total,capture,phase})=>{
+        capture.queue_total=total;
+        capture.queue_current=current;
+        if(phase==="start")setStatus(s7AllianceText("progressCapture",{current,total}));
+        else if(phase==="done")setStatus(`${s7AllianceText("captureDone")} ${current}/${total}`);
+        renderQueue();
+      },
+      onSuccess:({json},capture)=>{
+        if(!s7OcrScopeIsCurrent(scope))throw Object.assign(new Error("auth_required"),{code:"auth_required",status:403});
+        if(mode==="alliances"){
+          const rows=(json.rows||[]).map(row=>({...row,capture_index:capture.capture_index}));
+          const currentSaved=s7AllianceLatestSnapshot();
+          if(!Array.isArray(s7AllianceRankingStaging)){
+            s7AllianceRankingStaging=s7AllianceFlattenSnapshot(currentSaved);
+            s7AllianceRankingServerSpecs=(currentSaved?.servers||[]).map(server=>({server:String(server.server),expected_rows:Number(server.expected_rows||10)}));
+          }
+          const merged=mergeS7AllianceRankingRows(s7AllianceRankingStaging,rows);
+          s7AllianceRankingStaging=merged.rows;
+          s7AllianceRankingWarnings=[...new Set([...s7AllianceRankingWarnings,...(json.warnings||[]),...(merged.warnings||[])])];
+          if(capture.server_confirmed&&capture.server){
+            const specs=new Map((s7AllianceRankingServerSpecs||[]).map(spec=>[String(spec.server),spec]));
+            specs.set(String(capture.server),{server:String(capture.server),expected_rows:capture.expected_rows});
+            s7AllianceRankingServerSpecs=[...specs.values()];
+          }
+        }else{
+          const rows=(json.rows||[]).map(row=>({...row,capture_index:capture.capture_index}));
+          const baseRows=s7GroupingStaging.length?s7GroupingStaging:(s7GroupingDraft?.servers||state.season_grouping?.servers||[]);
+          const merged=mergeS7GroupingDraft(baseRows,rows);
+          s7GroupingStaging=merged.servers;
+          s7GroupingStagingWarnings=[...new Set([...s7GroupingStagingWarnings,...(json.ocr_warnings||[]),...(merged.ocr_warnings||[])])];
+        }
+        updateReview();
+        if(mode==="alliances")renderS7AllianceRankingSummary();
+        else renderS7GroupingBrief();
+      },
+      onFailure:({kind})=>setStatus(s7OcrFailureMessage(kind),true)
+    });
+    if(!result.failures.length&&result.remaining===0){
+      setStatus(`${s7AllianceText("captureDone")} ${result.succeeded}/${captures.length}`);
+    }else if(result.failures.length){
+      setStatus(s7OcrFailureMessage(result.failures[result.failures.length-1].kind),true);
+    }
+  }catch(error){
+    const kind=error?.code==="request_timeout"?"timeout":error?.name==="AbortError"||error?.name==="TimeoutError"?"timeout":"provider";
+    setStatus(s7OcrFailureMessage(kind),true);
+  }finally{
+    s7OcrBusy=false;
+    renderS7AllianceRanking({renderReview:true});
+    renderQueue();
+  }
+}
+$("#s7GroupingAnalyzeBtn")?.addEventListener("click",()=>runS7CaptureAnalysis("top_players"));
+$("#s7GroupingRetryFailedBtn")?.addEventListener("click",()=>runS7CaptureAnalysis("top_players",{retryFailed:true}));
 $("#s7GroupingConfirmBtn")?.addEventListener("click",()=>{
+  if(s7OcrBusy)return;
   if(!allianceCommandAccess().allowed){renderS7GroupingBrief();return}
   const finalized=finalizeConfirmedS7Grouping(s7GroupingStaging);
   if(!finalized.ok){
@@ -5579,6 +5733,7 @@ $("#s7GroupingConfirmBtn")?.addEventListener("click",()=>{
   renderS7GroupingBrief();
 });
 $("#s7GroupingParseBtn")?.addEventListener("click",()=>{
+  if(s7OcrBusy)return;
   if(!allianceCommandAccess().allowed){renderS7GroupingBrief();return}
   const text=String($("#s7GroupingInput")?.value||"");
   const metric=String($("#s7GroupingMetric")?.value||"top10_power_b");
@@ -5591,6 +5746,7 @@ $("#s7GroupingParseBtn")?.addEventListener("click",()=>{
   setS7GroupingProgress(t("s7_grouping_progress_count",{count:s7GroupingStaging.length}));
 });
 $("#s7GroupingApplyBtn")?.addEventListener("click",()=>{
+  if(s7OcrBusy)return;
   if(!allianceCommandAccess().allowed){renderS7GroupingBrief();return}
   const srv=String($("#s7GroupingCorrServer")?.value||"").trim();
   if(!srv)return;
@@ -5643,10 +5799,19 @@ function s7AllianceReadReviewRow(idx,field,value){
   if(field!=="confirmed"){row.confirmed=false;row.needs_review=true;if(field!=="resolve_conflict")row.conflict_resolved=false}
 }
 function renderS7AllianceImageSelection(){
-  const preview=$("#s7AllianceRankingImagePreview"),analyze=$("#s7AllianceRankingAnalyzeBtn");
+  const preview=$("#s7AllianceRankingImagePreview"),analyze=$("#s7AllianceRankingAnalyzeBtn"),retry=$("#s7AllianceRankingRetryFailedBtn"),clear=$("#s7AllianceRankingClearBtn");
   if(!preview)return;
-  if(analyze)analyze.disabled=!s7AllianceRankingPendingImages.length;
-  preview.innerHTML=s7AllianceRankingPendingImages.map((image,index)=>`<div data-s7-ar-image="${index}" style="display:grid;grid-template-columns:48px minmax(120px,1fr);gap:8px;align-items:center;padding:8px;border:1px solid rgba(255,255,255,.12);border-radius:9px"><img src="${esc(image.data_url)}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:6px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px"><small style="grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(image.name)}</small><input class="fieldInput" type="number" min="1" max="99999" data-s7-ar-image-field="server" value="${esc(image.server||"")}" placeholder="${esc(s7AllianceText("captureServer"))}"><select class="fieldSelect" data-s7-ar-image-field="expected"><option value="10"${Number(image.expected_rows)!==9?" selected":""}>10</option><option value="9"${Number(image.expected_rows)===9?" selected":""}>9</option></select><label class="rosterSnapshotToggle" style="grid-column:1/-1;margin:0"><input type="checkbox" data-s7-ar-image-field="confirmed"${image.server_confirmed?" checked":""}><span>${esc(s7AllianceText("confirmServer"))}</span></label></div></div>`).join("");
+  const pending=s7OcrCaptureCandidates(s7AllianceRankingPendingImages).length;
+  const failed=s7OcrCaptureCandidates(s7AllianceRankingPendingImages,{retryFailed:true}).length;
+  if(analyze)analyze.disabled=s7OcrBusy||!pending;
+  if(retry){retry.classList.toggle("hidden",!failed);retry.disabled=s7OcrBusy||!failed;retry.textContent=s7AllianceText("retryFailed")}
+  if(clear)clear.disabled=s7OcrBusy;
+  preview.innerHTML=s7AllianceRankingPendingImages.map((image,index)=>`<div data-s7-ar-image="${index}" style="display:grid;grid-template-columns:48px minmax(120px,1fr);gap:8px;align-items:center;padding:8px;border:1px solid rgba(255,255,255,.12);border-radius:9px">${image.data_url?`<img src="${esc(image.data_url)}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:6px">`:`<span aria-hidden="true" style="width:48px">▧</span>`}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px"><small style="grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(image.name)} · ${esc(s7CaptureStatusText(image))}</small><input class="fieldInput" type="number" min="1" max="99999" data-s7-ar-image-field="server" value="${esc(image.server||"")}" placeholder="${esc(s7AllianceText("captureServer"))}"${s7OcrBusy?" disabled":""}><select class="fieldSelect" data-s7-ar-image-field="expected"${s7OcrBusy?" disabled":""}><option value="10"${Number(image.expected_rows)!==9?" selected":""}>10</option><option value="9"${Number(image.expected_rows)===9?" selected":""}>9</option></select><label class="rosterSnapshotToggle" style="grid-column:1/-1;margin:0"><input type="checkbox" data-s7-ar-image-field="confirmed"${image.server_confirmed?" checked":""}${s7OcrBusy?" disabled":""}><span>${esc(s7AllianceText("confirmServer"))}</span></label><button class="smallBtn" type="button" data-s7-ar-remove="${index}"${s7OcrBusy?" disabled":""}>${esc(t("s7_grouping_remove_image_btn"))}</button></div></div>`).join("");
+  preview.querySelectorAll("[data-s7-ar-remove]").forEach(button=>button.addEventListener("click",()=>{
+    if(s7OcrBusy)return;
+    s7AllianceRankingPendingImages.splice(Number(button.dataset.s7ArRemove),1);
+    renderS7AllianceRanking({renderReview:true});
+  }));
   preview.querySelectorAll("[data-s7-ar-image-field]").forEach((input)=>{
     const sync=()=>{
       const card=input.closest("[data-s7-ar-image]"),item=s7AllianceRankingPendingImages[Number(card?.dataset.s7ArImage)];
@@ -5758,16 +5923,16 @@ function renderS7AllianceRanking({renderReview=false}={}){
   const section=$("#s7GroupingSection"),mode=$("#s7GroupingMode"),top=$("#s7GroupingTopMode"),alliances=$("#s7AllianceRankingMode");
   if(!section||!mode||!top||!alliances)return;
   const access=allianceCommandAccess();
-  if(!access.allowed){alliances.classList.add("hidden");return}
-  const selected=mode.value==="alliances"?"alliances":"top_players";
-  const copyKey=selected==="alliances"?"modeAlliance":"modeTop";
+  const selected=["alliances","top_players"].includes(mode.value)?mode.value:"";
   const options=mode.options;
-  if(options[0])options[0].textContent=s7AllianceText("modeTop");
-  if(options[1])options[1].textContent=s7AllianceText("modeAlliance");
+  if(options[0])options[0].textContent=s7AllianceText("modeChoose");
+  if(options[1])options[1].textContent=s7AllianceText("modeTop");
+  if(options[2])options[2].textContent=s7AllianceText("modeAlliance");
   $("#s7AllianceRankingTitle").textContent=s7AllianceText("title");
   $("#s7AllianceRankingHelp").textContent=s7AllianceText("intro");
   $("#s7AllianceRankingUploadBtn").textContent=s7AllianceText("upload");
   $("#s7AllianceRankingAnalyzeBtn").textContent=s7AllianceText("analyze");
+  $("#s7AllianceRankingRetryFailedBtn").textContent=s7AllianceText("retryFailed");
   $("#s7AllianceRankingClearBtn").textContent=t("s7_grouping_clear_images_btn");
   $("#s7AllianceRankingManualServerLabel").textContent=s7AllianceText("captureServer");
   $("#s7AllianceRankingManualServerConfirmLabel").textContent=s7AllianceText("confirmServer");
@@ -5779,15 +5944,30 @@ function renderS7AllianceRanking({renderReview=false}={}){
   $("#s7AllianceRankingAddRowBtn").textContent=s7AllianceText("addRow");
   $("#s7AllianceRankingRulesLabel").textContent=s7AllianceText("rules");
   $("#s7AllianceRankingSaveBtn").textContent=s7AllianceText("saveSnapshot");
-  const rulesBox=$("#s7AllianceRankingRulesConfirmed");if(rulesBox)rulesBox.checked=s7AllianceRankingRulesConfirmed;
-  top.classList.toggle("hidden",selected!=="top_players");
-  alliances.classList.toggle("hidden",selected!=="alliances");
-  $("#s7GroupingModeLabel").textContent=s7AllianceText("modeAlliance");
+  const rulesBox=$("#s7AllianceRankingRulesConfirmed");if(rulesBox){rulesBox.checked=s7AllianceRankingRulesConfirmed;rulesBox.disabled=s7OcrBusy}
+  const modeLabel=$("#s7GroupingModeLabel"),modeHelp=$("#s7GroupingModeHelp");
+  if(modeLabel)modeLabel.textContent=s7AllianceText("modeLabel");
+  if(modeHelp)modeHelp.textContent=s7AllianceText(selected==="top_players"?"topModeHelp":selected==="alliances"?"allianceModeHelp":"modePrompt");
+  mode.disabled=s7OcrBusy;
+  top.classList.toggle("hidden",selected!=="top_players"||!access.allowed);
+  alliances.classList.toggle("hidden",selected!=="alliances"||!access.allowed);
+  if(!access.allowed){top.classList.add("hidden");alliances.classList.add("hidden");return}
+  for(const id of ["#s7GroupingUploadBtn","#s7GroupingMetric","#s7GroupingParseBtn","#s7GroupingApplyBtn","#s7GroupingConfirmBtn",
+    "#s7AllianceRankingUploadBtn","#s7AllianceRankingManualServer","#s7AllianceRankingManualExpected","#s7AllianceRankingManualServerConfirm",
+    "#s7AllianceRankingManualRank","#s7AllianceRankingManualTag","#s7AllianceRankingManualName","#s7AllianceRankingManualPower",
+    "#s7AllianceRankingAddRowBtn","#s7AllianceRankingSaveBtn"]){
+    const element=$(id);if(element)element.disabled=s7OcrBusy;
+  }
+  const groupingRetry=$("#s7GroupingRetryFailedBtn");if(groupingRetry)groupingRetry.textContent=s7AllianceText("retryFailed");
   if(renderReview){renderS7AllianceImageSelection();renderS7AllianceReviewRows()}
   renderS7AllianceRankingSummary();
   renderS7AllianceRankingHistory();
 }
 function maskS7AllianceRankingPrivate(){
+  s7GroupingPendingImages=[];
+  s7GroupingStaging=[];
+  s7GroupingStagingWarnings=[];
+  s7GroupingDraft=null;
   s7AllianceRankingPendingImages=[];
   s7AllianceRankingStaging=null;
   s7AllianceRankingServerSpecs=[];
@@ -5797,33 +5977,27 @@ function maskS7AllianceRankingPrivate(){
   if(output)output.textContent="";
   if(review)review.textContent="";
   if(preview)preview.textContent="";
+  renderS7GroupingImageSelection();
+  setS7GroupingProgress("");
 }
 $("#s7GroupingMode")?.addEventListener("change",()=>renderS7AllianceRanking({renderReview:true}));
 $("#s7AllianceRankingUploadBtn")?.addEventListener("click",()=>{
   if(!allianceCommandAccess().allowed){s7AllianceSetStatus(t("s7_grouping_error_unauthorized"),true);return}
+  if($("#s7GroupingMode")?.value!=="alliances")return;
   $("#s7AllianceRankingFiles")?.click();
 });
 $("#s7AllianceRankingFiles")?.addEventListener("change",async(event)=>{
+  if($("#s7GroupingMode")?.value!=="alliances"){event.target.value="";return}
   const files=[...(event.target?.files||[])];event.target.value="";
   if(!files.length)return;
-  if(s7AllianceRankingPendingImages.length+files.length>8){
-    s7AllianceSetStatus(t("s7_grouping_error_too_large"),true);return;
-  }
   s7AllianceSetStatus("");
-  const pending=[];
-  for(const file of files){
-    if(!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type||"")){s7AllianceSetStatus(t("s7_grouping_error_invalid_format"),true);return}
-    try{
-      const dataUrl=await imageToDataUrl(file);
-      const total=[...s7AllianceRankingPendingImages,...pending].reduce((sum,image)=>sum+image.data_url.length,0)+dataUrl.length;
-      if(total>MAX_S7_GROUPING_IMAGE_LENGTH){s7AllianceSetStatus(t("s7_grouping_error_too_large"),true);return}
-      pending.push({name:String(file.name||"capture.jpg").slice(0,80),data_url:dataUrl,server:null,server_confirmed:false,expected_rows:10,expected_rows_touched:false});
-    }catch{s7AllianceSetStatus(t("s7_grouping_error_invalid_format"),true);return}
-  }
-  s7AllianceRankingPendingImages.push(...pending);
-  renderS7AllianceRanking({renderReview:true});
+  await addS7CaptureFiles({
+    files,captures:s7AllianceRankingPendingImages,limit:8,allianceMode:true,
+    render:()=>renderS7AllianceRanking({renderReview:true}),setStatus:s7AllianceSetStatus
+  });
 });
 $("#s7AllianceRankingClearBtn")?.addEventListener("click",()=>{
+  if(s7OcrBusy)return;
   s7AllianceRankingPendingImages=[];renderS7AllianceRanking({renderReview:true});s7AllianceSetStatus("");
 });
 $("#s7AllianceRankingRulesConfirmed")?.addEventListener("change",event=>{
@@ -5833,57 +6007,10 @@ $("#s7AllianceRankingManualServer")?.addEventListener("input",event=>{
   if(String(event.target?.value||"").replace(/[^\d]/g,"")==="884"&&$("#s7AllianceRankingManualExpected")?.value==="10")
     $("#s7AllianceRankingManualExpected").value="9";
 });
-$("#s7AllianceRankingAnalyzeBtn")?.addEventListener("click",async()=>{
-  if(!allianceCommandAccess().allowed){s7AllianceSetStatus(t("s7_grouping_error_unauthorized"),true);return}
-  if(!s7AllianceRankingPendingImages.length)return;
-  const btn=$("#s7AllianceRankingAnalyzeBtn");if(btn)btn.disabled=true;
-  s7AllianceSetStatus(s7AllianceText("analyze"));
-  try{
-    const {response,json}=await fetchJsonBounded("/api/advice?action=s7_alliance_ranking_ocr",{
-      method:"POST",headers:authHeaders({"content-type":"application/json"}),
-      body:JSON.stringify({
-        image_data_urls:s7AllianceRankingPendingImages.map(image=>image.data_url),
-        capture_servers:s7AllianceRankingPendingImages.map(image=>({
-          server:image.server_confirmed?image.server:null,expected_rows:image.expected_rows
-        })),
-        alliance_id:state.alliance?.id||"",alliance_tag:state.alliance?.tag||""
-      })
-    },65000);
-    if(!response.ok||!json?.ok){
-      const code=String(json?.error||"");
-      const message=response.status===401||response.status===403?t("s7_grouping_error_unauthorized"):
-        code==="invalid_image_format"?t("s7_grouping_error_invalid_format"):
-        code==="image_too_large"||code==="image_batch_too_large"?t("s7_grouping_error_too_large"):
-        code==="VISION_TIMEOUT"?t("s7_grouping_error_timeout"):t("s7_grouping_error_provider");
-      s7AllianceSetStatus(message,true);return;
-    }
-    const currentSaved=s7AllianceLatestSnapshot();
-    if(!Array.isArray(s7AllianceRankingStaging)){
-      s7AllianceRankingStaging=s7AllianceFlattenSnapshot(currentSaved);
-      s7AllianceRankingServerSpecs=(currentSaved?.servers||[]).map(server=>({server:String(server.server),expected_rows:Number(server.expected_rows||10)}));
-    }
-    const previousRows=s7AllianceRankingStaging;
-    const merged=mergeS7AllianceRankingRows(previousRows,json.rows||[]);
-    s7AllianceRankingStaging=merged.rows;
-    s7AllianceRankingWarnings=[...(json.warnings||[]),...(merged.warnings||[])];
-    const currentSpecs=Array.isArray(s7AllianceRankingServerSpecs)?s7AllianceRankingServerSpecs:[];
-    const incomingSpecs=s7AllianceRankingPendingImages.filter(image=>image.server_confirmed&&image.server).map(image=>({server:image.server,expected_rows:image.expected_rows}));
-    const byServer=new Map(currentSpecs.map(spec=>[String(spec.server),spec]));
-    for(const spec of incomingSpecs)byServer.set(String(spec.server),spec);
-    s7AllianceRankingServerSpecs=[...byServer.values()];
-    s7AllianceRankingPendingImages=[];
-    renderS7AllianceRanking({renderReview:true});
-    const warningCodes=s7AllianceRankingWarnings;
-    const statusKey=warningCodes.some(code=>String(code).includes("conflict"))?"conflict":
-      warningCodes.some(code=>String(code).includes("duplicate"))?"duplicate":
-      warningCodes.some(code=>String(code).includes("server_mismatch"))?"serverMismatch":"warning";
-    s7AllianceSetStatus(warningCodes.length?s7AllianceText(statusKey):s7AllianceText("reliable")+": "+s7AllianceRankingStaging.filter(row=>row.confirmed).length,warningCodes.length>0);
-  }catch(error){
-    const timeout=error?.name==="AbortError"||/timeout/i.test(String(error?.message||""));
-    s7AllianceSetStatus(timeout?t("s7_grouping_error_timeout"):t("s7_grouping_error_network"),true);
-  }finally{if(btn)btn.disabled=false}
-});
+$("#s7AllianceRankingAnalyzeBtn")?.addEventListener("click",()=>runS7CaptureAnalysis("alliances"));
+$("#s7AllianceRankingRetryFailedBtn")?.addEventListener("click",()=>runS7CaptureAnalysis("alliances",{retryFailed:true}));
 $("#s7AllianceRankingAddRowBtn")?.addEventListener("click",()=>{
+  if(s7OcrBusy)return;
   if(!allianceCommandAccess().allowed)return;
   const server=String($("#s7AllianceRankingManualServer")?.value||"").replace(/[^\d]/g,"");
   const serverConfirmed=Boolean($("#s7AllianceRankingManualServerConfirm")?.checked);
@@ -5911,6 +6038,7 @@ $("#s7AllianceRankingAddRowBtn")?.addEventListener("click",()=>{
   s7AllianceSetStatus(s7AllianceText("missingFields"),true);
 });
 $("#s7AllianceRankingSaveBtn")?.addEventListener("click",()=>{
+  if(s7OcrBusy)return;
   if(!allianceCommandAccess().allowed){s7AllianceSetStatus(t("s7_grouping_error_unauthorized"),true);return}
   if(!Array.isArray(s7AllianceRankingStaging)||!s7AllianceRankingStaging.length){s7AllianceSetStatus(s7AllianceText("noData"),true);return}
   const snapshot=createS7AllianceRankingSnapshot({rows:s7AllianceRankingStaging,serverSpecs:s7AllianceRankingServerSpecs,capturedAt:new Date().toISOString(),warnings:s7AllianceRankingWarnings});

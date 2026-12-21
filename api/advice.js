@@ -1884,49 +1884,75 @@ function adviceLanguageDiagnostic(error,locale,family){
       return !part?"":fields.has(name)?part:"*";
     }).join("."):familyPaths[family]||null};
 }
+const SAFE_S7_OCR_LOG_CODES=new Set([
+  "auth_required","alliance_manager_role_required","alliance_scope_mismatch",
+  "invalid_image_format","image_too_large","image_batch_too_large",
+  "SCAN_NOT_CONFIGURED","VISION_UNAVAILABLE","VISION_TIMEOUT","VISION_INVALID_RESPONSE",
+  "VISION_HTTP_ERROR","VISION_INVALID_JSON"
+]);
+function logS7OcrStage(logger,event,mode,req,{status=0,code=""}={}){
+  const index=Number(req?.body?.capture_index);
+  const captureIndex=Number.isInteger(index)&&index>=1&&index<=8?index:null;
+  const safeCode=SAFE_S7_OCR_LOG_CODES.has(String(code))?String(code):"";
+  try{
+    logger?.info?.("s7_ocr",JSON.stringify({
+      event,mode,capture_index:captureIndex,
+      ...(Number.isInteger(Number(status))&&Number(status)>0?{status:Number(status)}:{}),
+      ...(safeCode?{code:safeCode}:{})
+    }));
+  }catch{}
+}
 export function createAdviceHandler({authenticate=requireProductUser,allianceServices=allianceAdviceAuthServices,
   s7GroupingOcr=runS7GroupingVisionOcr,s7AllianceRankingOcr=runS7AllianceRankingVisionOcr,
+  ocrLogger=console,
   reportLanguageFailure=diagnostic=>console.warn("advice_language_diagnostic",JSON.stringify(diagnostic))}={}){
 return async function handler(req,res){
   if(req.method!=="POST")return res.status(405).json({error:"method_not_allowed"});
   if(req.query?.action==="s7_grouping_ocr"){
     res.setHeader("Cache-Control","no-store");
+     const mode="top_players";
+     logS7OcrStage(ocrLogger,"request_received",mode,req);
     let ocrUser=null;
-    try{({user:ocrUser}=await authenticate(req,{consent:true}));}catch(e){return res.status(e?.status||401).json({ok:false,error:e?.code||"auth_required"})}
+     try{({user:ocrUser}=await authenticate(req,{consent:true}));}catch(e){logS7OcrStage(ocrLogger,"authentication_denied",mode,req,{status:e?.status||401,code:e?.code});return res.status(e?.status||401).json({ok:false,error:e?.code||"auth_required"})}
     const authorized=await resolveAuthorizedAllianceAdviceContext(ocrUser?.id,allianceServices);
-    if(!authorized.ok)return res.status(authorized.status).json({ok:false,error:authorized.error});
+     if(!authorized.ok){logS7OcrStage(ocrLogger,"authorization_denied",mode,req,{status:authorized.status,code:authorized.error});return res.status(authorized.status).json({ok:false,error:authorized.error})}
     const cloudAlliance=authorized.alliance;
     const reqAllianceId=String(req.body?.alliance_id||"").trim();
-    if(reqAllianceId&&reqAllianceId!==String(cloudAlliance.id||""))return res.status(403).json({ok:false,error:"alliance_scope_mismatch"});
+     if(reqAllianceId&&reqAllianceId!==String(cloudAlliance.id||"")){logS7OcrStage(ocrLogger,"scope_denied",mode,req,{status:403,code:"alliance_scope_mismatch"});return res.status(403).json({ok:false,error:"alliance_scope_mismatch"})}
     const reqAllianceTag=String(req.body?.alliance_tag||"").trim();
-    if(reqAllianceTag&&normalizeAllianceTag(reqAllianceTag)!==normalizeAllianceTag(cloudAlliance.tag))return res.status(403).json({ok:false,error:"alliance_scope_mismatch"});
+     if(reqAllianceTag&&normalizeAllianceTag(reqAllianceTag)!==normalizeAllianceTag(cloudAlliance.tag)){logS7OcrStage(ocrLogger,"scope_denied",mode,req,{status:403,code:"alliance_scope_mismatch"});return res.status(403).json({ok:false,error:"alliance_scope_mismatch"})}
     const batch=validateS7GroupingImages(req.body);
-    if(!batch.ok)return res.status(batch.status).json({ok:false,error:batch.error});
+     if(!batch.ok){logS7OcrStage(ocrLogger,"request_rejected",mode,req,{status:batch.status,code:batch.error});return res.status(batch.status).json({ok:false,error:batch.error})}
     try{
+       logS7OcrStage(ocrLogger,"provider_started",mode,req);
       const result=await s7GroupingOcr({images:batch.images,selectedMetric:String(req.body?.metric_kind||"unknown")});
+       logS7OcrStage(ocrLogger,"provider_succeeded",mode,req,{status:200});
       return res.status(200).json({ok:true,access_basis:"canonical_cloud_alliance_membership",scanned_at:new Date().toISOString(),rows:result.rows||[],ocr_warnings:result.ocr_warnings||[],needs_manual_review:Boolean(result.needs_manual_review)});
     }catch(error){
       const code=String(error?.code||"VISION_UNAVAILABLE");
       const status=Number(error?.status)||503;
+       logS7OcrStage(ocrLogger,"provider_failed",mode,req,{status,code});
       return res.status(status).json({ok:false,error:code});
     }
   }
   if(req.query?.action==="s7_alliance_ranking_ocr"){
     res.setHeader("Cache-Control","no-store");
+     const mode="alliances";
+     logS7OcrStage(ocrLogger,"request_received",mode,req);
     let rankingUser=null;
     try{({user:rankingUser}=await authenticate(req,{consent:true}));}
-    catch(e){return res.status(e?.status||401).json({ok:false,error:e?.code||"auth_required"})}
+     catch(e){logS7OcrStage(ocrLogger,"authentication_denied",mode,req,{status:e?.status||401,code:e?.code});return res.status(e?.status||401).json({ok:false,error:e?.code||"auth_required"})}
     const authorized=await resolveAuthorizedAllianceAdviceContext(rankingUser?.id,allianceServices);
-    if(!authorized.ok)return res.status(authorized.status).json({ok:false,error:authorized.error});
+     if(!authorized.ok){logS7OcrStage(ocrLogger,"authorization_denied",mode,req,{status:authorized.status,code:authorized.error});return res.status(authorized.status).json({ok:false,error:authorized.error})}
     const cloudAlliance=authorized.alliance;
     const reqAllianceId=String(req.body?.alliance_id||"").trim();
     if(reqAllianceId&&reqAllianceId!==String(cloudAlliance.id||""))
-      return res.status(403).json({ok:false,error:"alliance_scope_mismatch"});
+       {logS7OcrStage(ocrLogger,"scope_denied",mode,req,{status:403,code:"alliance_scope_mismatch"});return res.status(403).json({ok:false,error:"alliance_scope_mismatch"})}
     const reqAllianceTag=String(req.body?.alliance_tag||"").trim();
     if(reqAllianceTag&&normalizeAllianceTag(reqAllianceTag)!==normalizeAllianceTag(cloudAlliance.tag))
-      return res.status(403).json({ok:false,error:"alliance_scope_mismatch"});
+       {logS7OcrStage(ocrLogger,"scope_denied",mode,req,{status:403,code:"alliance_scope_mismatch"});return res.status(403).json({ok:false,error:"alliance_scope_mismatch"})}
     const batch=validateS7AllianceRankingImages(req.body);
-    if(!batch.ok)return res.status(batch.status).json({ok:false,error:batch.error});
+     if(!batch.ok){logS7OcrStage(ocrLogger,"request_rejected",mode,req,{status:batch.status,code:batch.error});return res.status(batch.status).json({ok:false,error:batch.error})}
     const rawHints=Array.isArray(req.body?.capture_servers)?req.body.capture_servers:[];
     const captureServers=batch.images.map((_,i)=>{
       const hint=rawHints[i]||{};
@@ -1935,11 +1961,15 @@ return async function handler(req,res){
       return {server,expected_rows:Number.isInteger(expected)&&expected>=1&&expected<=10?expected:10};
     });
     try{
+       logS7OcrStage(ocrLogger,"provider_started",mode,req);
       const result=await s7AllianceRankingOcr({images:batch.images,captureServers});
+       logS7OcrStage(ocrLogger,"provider_succeeded",mode,req,{status:200});
       return res.status(200).json({ok:true,access_basis:"canonical_cloud_alliance_membership",
         scanned_at:new Date().toISOString(),rows:result.rows||[],warnings:result.warnings||[],needs_review:true});
     }catch(error){
-      return res.status(Number(error?.status)||503).json({ok:false,error:String(error?.code||"VISION_UNAVAILABLE")});
+       const status=Number(error?.status)||503,code=String(error?.code||"VISION_UNAVAILABLE");
+       logS7OcrStage(ocrLogger,"provider_failed",mode,req,{status,code});
+       return res.status(status).json({ok:false,error:code});
     }
   }
   let betaUser=null;try{({user:betaUser}=await authenticate(req,{consent:true,pro:true}));}catch(e){return res.status(e?.status||500).json({ok:false,error:e?.code||"beta_access_failed",message:e?.message||"Access failed"});}
