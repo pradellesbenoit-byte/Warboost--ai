@@ -45,6 +45,8 @@ import {legacySeasonReference} from "./lib/season-legacy-reference.js";
 import {buildSeasonManualGuidance} from "./lib/season-manual-guidance.js";
 import {parseServerGroupingCapture,applyServerGroupingCorrections,buildS7DiplomacyBrief} from "./lib/season7-server-grouping.js";
 import {mergeS7GroupingDraft,finalizeConfirmedS7Grouping,parseLocalizedNumber,MAX_S7_GROUPING_IMAGES,MAX_S7_GROUPING_IMAGE_LENGTH} from "./lib/season7-grouping-ocr.js";
+import {mergeS7AllianceRankingRows,createS7AllianceRankingSnapshot,appendS7AllianceRankingSnapshot,analyzeS7AllianceRankingSnapshot,calculateS7AllianceGrouping,compareS7AllianceRankingSnapshots,confirmS7AllianceRankingRow,parseS7AlliancePower,MAX_S7_ALLIANCE_SNAPSHOTS} from "./lib/season7-alliance-ranking.js";
+import {s7AllianceRankingText} from "./lib/season7-alliance-ranking-i18n.js";
 import {formatS7GroupingWarning} from "./lib/season7-grouping-i18n.js";
 import {createWarBoostSupabaseAuthClient} from "./lib/browser-auth.js";
 import {isNativeWarBoost,mobileSessionStorage,configureMobileAuth} from "./lib/mobile-runtime.js";
@@ -1534,7 +1536,7 @@ function applyLanguage(){
   }
   note?.classList.remove("hidden");
 }
-function saveState(options={}){const renderUi=options?.renderUi!==false,signedInUserId=String(cloudSession?.user?.id||""),ownerId=String(state?.player_id||"");if(signedInUserId&&ownerId&&ownerId!==signedInUserId){if(hasMeaningfulCore(state))rememberAccountState(ownerId,state);const own=readAccountState(signedInUserId);state=hasMeaningfulCore(own)?hydrateCloudState(own,initialState(),signedInUserId):initialState();state.player_id=signedInUserId;state.sync={...state.sync,status:"waiting",last_error:"account_owner_mismatch",pending_cloud_save:false};if(renderUi)render();return false}if(signedInUserId&&!ownerId)state.player_id=signedInUserId;state=repairLegacySquadIdentity(state).state;state=backfillConfirmedHeroPowers(state).state;state.updated_at=new Date().toISOString();state.version=APP_VERSION;localStateRevision++;const localOk=safeLocalSet(STORE_KEY,JSON.stringify(state));if(!localOk)state.sync={...state.sync,status:"waiting",last_error:"local_storage_unavailable",pending_cloud_save:true};rememberLastGoodState(state,"save");if(signedInUserId&&String(state.player_id||"")===signedInUserId)rememberAccountState(signedInUserId,state);if(renderUi)render();if(options.cloudSave!==false&&!suppressPush&&hasMeaningfulCore(state))scheduleServerSave(localOk?350:0);return localOk}
+function saveState(options={}){const renderUi=options?.renderUi!==false,signedInUserId=String(cloudSession?.user?.id||""),ownerId=String(state?.player_id||"");if(signedInUserId&&ownerId&&ownerId!==signedInUserId){maskS7AllianceRankingPrivate();if(hasMeaningfulCore(state))rememberAccountState(ownerId,state);const own=readAccountState(signedInUserId);state=hasMeaningfulCore(own)?hydrateCloudState(own,initialState(),signedInUserId):initialState();state.player_id=signedInUserId;state.sync={...state.sync,status:"waiting",last_error:"account_owner_mismatch",pending_cloud_save:false};if(renderUi)render();return false}if(signedInUserId&&!ownerId)state.player_id=signedInUserId;state=repairLegacySquadIdentity(state).state;state=backfillConfirmedHeroPowers(state).state;state.updated_at=new Date().toISOString();state.version=APP_VERSION;localStateRevision++;const localOk=safeLocalSet(STORE_KEY,JSON.stringify(state));if(!localOk)state.sync={...state.sync,status:"waiting",last_error:"local_storage_unavailable",pending_cloud_save:true};rememberLastGoodState(state,"save");if(signedInUserId&&String(state.player_id||"")===signedInUserId)rememberAccountState(signedInUserId,state);if(renderUi)render();if(options.cloudSave!==false&&!suppressPush&&hasMeaningfulCore(state))scheduleServerSave(localOk?350:0);return localOk}
 function scheduleServerSave(delay=350){cloudDirty=true;clearTimeout(pushTimer);pushTimer=setTimeout(()=>pushServerState(),Math.max(0,Number(delay)||0))}
 function scheduleCloudRetry(delay=8000){
   const view=currentAccountSyncView();
@@ -2686,6 +2688,7 @@ function render(){
     if($("#activityNote"))$("#activityNote").textContent=betaAccessMessage();
      if($("#activityEventGrid"))$("#activityEventGrid").innerHTML="";if($("#playerActivityStatus"))$("#playerActivityStatus").textContent=betaAccessMessage();if($("#playerActivityPill"))$("#playerActivityPill").textContent="—";$("#playerAvailabilitySection")?.classList.add("hidden");$("#eventAvailabilityManagerSection")?.classList.add("hidden");if($("#allianceIdentitySummary"))$("#allianceIdentitySummary").textContent=betaAccessMessage();if($("#allianceParticipationTable"))$("#allianceParticipationTable").innerHTML="";if($("#unlinkedWarBoostAccounts"))$("#unlinkedWarBoostAccounts").innerHTML="";$("#unlinkedWarBoostDetails")?.classList.add("hidden");
     $("#sName").textContent="—";$("#sDay").textContent="—";$("#sProfession").textContent="—";
+    maskS7AllianceRankingPrivate();
     if($("#seasonProfessionLabel"))$("#seasonProfessionLabel").textContent=t("profession");
     if($("#seasonSectionTitle"))$("#seasonSectionTitle").textContent=t("season_state");
     const bar=$("#seasonProgressBar"),progressWrap=bar?.closest(".progress");if(progressWrap)progressWrap.classList.add("hidden");if(bar)bar.style.width="0%";
@@ -2723,7 +2726,7 @@ function render(){
   safeRenderStep("ALLIANCE_ACCESS",renderAllianceAccess);
   safeRenderStep("SEASON_ACCESS",renderSeasonAccess);
    safeRenderStep("ALLIANCE_SUMMARY",()=>renderAllianceCoreSummary(p,a));
-   safeRenderStep("ALLIANCE_MEMBERS",renderMembers);safeRenderStep("ALLIANCE_AVAILABILITY",renderAllianceAvailability);safeRenderStep("ALLIANCE_EVENT_WORKSPACE",renderAllianceEventWorkspace);safeRenderStep("DESERT_STORM",renderDesertStormPlanner);safeRenderStep("CANYON",renderCanyonPlanner);
+    safeRenderStep("ALLIANCE_MEMBERS",renderMembers);safeRenderStep("ALLIANCE_AVAILABILITY",renderAllianceAvailability);safeRenderStep("ALLIANCE_EVENT_WORKSPACE",renderAllianceEventWorkspace);safeRenderStep("S7_ALLIANCE_RANKING",renderS7AllianceRanking);safeRenderStep("DESERT_STORM",renderDesertStormPlanner);safeRenderStep("CANYON",renderCanyonPlanner);
 
   safeRenderStep("SEASON_SUMMARY",()=>renderSeasonCoreSummary(s));
   safeRenderStep("ADVICE",renderAdvice);safeRenderStep("PROVIDER",renderProvider);queueCriticalUiRepaint();
@@ -5374,6 +5377,11 @@ let s7GroupingDraft=null;
 let s7GroupingStaging=[];
 let s7GroupingStagingWarnings=[];
 let s7GroupingPendingImages=[];
+let s7AllianceRankingPendingImages=[];
+let s7AllianceRankingStaging=null;
+let s7AllianceRankingServerSpecs=[];
+let s7AllianceRankingWarnings=[];
+let s7AllianceRankingRulesConfirmed=false;
 function setS7GroupingProgress(msg,isWarn=false){
   const el=$("#s7GroupingProgress");if(!el)return;
   if(!msg){el.textContent="";el.classList.add("hidden");return}
@@ -5561,8 +5569,8 @@ $("#s7GroupingConfirmBtn")?.addEventListener("click",()=>{
     setS7GroupingProgress(msg,true);
     return;
   }
-  s7GroupingDraft=finalized;
-  state.season_grouping=finalized;
+  s7GroupingDraft={...finalized,...(state.season_grouping?.alliance_rankings?{alliance_rankings:state.season_grouping.alliance_rankings}:{})};
+  state.season_grouping=s7GroupingDraft;
   saveState();
   s7GroupingStaging=[];
   s7GroupingStagingWarnings=[];
@@ -5592,10 +5600,336 @@ $("#s7GroupingApplyBtn")?.addEventListener("click",()=>{
   const metric=String($("#s7GroupingMetric")?.value||"top10_power_b");
   const pwrVal=pwrRaw===""?null:parseLocalizedNumber(pwrRaw);
   const current=s7GroupingDraft||state.season_grouping||{servers:[]};
-  s7GroupingDraft=applyServerGroupingCorrections(current,[{server:srv,power:pwrVal,rank:rnkRaw===""?null:Number(rnkRaw),alliance_tag:tagRaw||null,metric_kind:metric,source:"manual_entry"}]);
+  const corrected=applyServerGroupingCorrections(current,[{server:srv,power:pwrVal,rank:rnkRaw===""?null:Number(rnkRaw),alliance_tag:tagRaw||null,metric_kind:metric,source:"manual_entry"}]);
+  s7GroupingDraft={...corrected,...(state.season_grouping?.alliance_rankings?{alliance_rankings:state.season_grouping.alliance_rankings}:{})};
   state.season_grouping=s7GroupingDraft;
   saveState();
   renderS7GroupingBrief();
+});
+function s7AllianceText(key,vars={}){return s7AllianceRankingText(lang,key,vars)}
+function s7AllianceSavedData(){return state?.season_grouping?.alliance_rankings&&typeof state.season_grouping.alliance_rankings==="object"?state.season_grouping.alliance_rankings:{snapshots:[]}}
+function s7AllianceLatestSnapshot(){const history=s7AllianceSavedData().snapshots;return Array.isArray(history)&&history.length?history[history.length-1]:null}
+function s7AllianceFlattenSnapshot(snapshot){return [...(snapshot?.servers||[]).flatMap(server=>(server?.rows||[]).map(row=>({...row,server:String(server.server),selected:true}))),...(snapshot?.unassigned_rows||[]).map(row=>({...row,selected:true}))]}
+function s7AllianceFormatInteger(value){return Number.isSafeInteger(Number(value))?new Intl.NumberFormat(locale,{maximumFractionDigits:0}).format(Number(value)):"—"}
+function s7AllianceFormatDate(value){const time=Date.parse(value||"");return Number.isFinite(time)?new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short"}).format(new Date(time)):"—"}
+function s7AllianceFormatWarning(code){const value=String(code||"");return value.includes("conflict")?s7AllianceText("conflict"):value.includes("duplicate")?s7AllianceText("duplicate"):value.includes("server_mismatch")?s7AllianceText("serverMismatch"):s7AllianceText("warning")}
+function s7AllianceSetStatus(message,isWarn=false){const box=$("#s7AllianceRankingStatus");if(!box)return;if(!message){box.textContent="";box.classList.add("hidden");return}box.className=isWarn?"notice warn":"notice";box.textContent=message;box.classList.remove("hidden")}
+function s7AllianceReadReviewRow(idx,field,value){
+  const row=s7AllianceRankingStaging?.[idx];if(!row)return;
+  if(field==="server"){row.server=String(value||"").replace(/[^\d]/g,"")||null;row.server_confirmed=false;row.server_confirmation=null}
+  else if(field==="server_confirmed"){if(!row.server){s7AllianceSetStatus(s7AllianceText("missingFields"),true);return}row.server_confirmed=Boolean(value);row.server_confirmation=value?"manual":null}
+  else if(field==="rank"){row.rank=Number.isInteger(Number(value))&&Number(value)>=1&&Number(value)<=10?Number(value):null;row.rank_confirmed=false}
+  else if(field==="tag"){row.alliance_tag=String(value||"").trim().slice(0,32)||null;row.identity_confirmed=false}
+  else if(field==="name"){row.alliance_name=String(value||"").trim().slice(0,96)||null;row.identity_confirmed=false}
+  else if(field==="power"){row.power=value===""?null:parseS7AlliancePower(value);row.power_confirmed=false}
+  else if(field==="resolve_conflict"){row.conflict_resolved=Boolean(value)}
+  else if(field==="confirmed"){
+    if(value){
+      const confirmed=confirmS7AllianceRankingRow(row,{resolveConflict:row.conflict_resolved===true});
+      if(!confirmed.ok){
+        s7AllianceSetStatus(s7AllianceText(confirmed.error==="alliance_row_conflict_unresolved"?"conflict":"missingFields"),true);
+        return;
+      }
+      Object.assign(row,confirmed.row);
+    }
+    if(value&&!row.confirmed){
+      s7AllianceSetStatus(s7AllianceText("missingFields"),true);
+      return;
+    }
+    if(!value){row.confirmed=false;row.needs_review=true}
+    s7AllianceSetStatus("");
+    return;
+  }
+  if(field!=="confirmed"){row.confirmed=false;row.needs_review=true;if(field!=="resolve_conflict")row.conflict_resolved=false}
+}
+function renderS7AllianceImageSelection(){
+  const preview=$("#s7AllianceRankingImagePreview"),analyze=$("#s7AllianceRankingAnalyzeBtn");
+  if(!preview)return;
+  if(analyze)analyze.disabled=!s7AllianceRankingPendingImages.length;
+  preview.innerHTML=s7AllianceRankingPendingImages.map((image,index)=>`<div data-s7-ar-image="${index}" style="display:grid;grid-template-columns:48px minmax(120px,1fr);gap:8px;align-items:center;padding:8px;border:1px solid rgba(255,255,255,.12);border-radius:9px"><img src="${esc(image.data_url)}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:6px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px"><small style="grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(image.name)}</small><input class="fieldInput" type="number" min="1" max="99999" data-s7-ar-image-field="server" value="${esc(image.server||"")}" placeholder="${esc(s7AllianceText("captureServer"))}"><select class="fieldSelect" data-s7-ar-image-field="expected"><option value="10"${Number(image.expected_rows)!==9?" selected":""}>10</option><option value="9"${Number(image.expected_rows)===9?" selected":""}>9</option></select><label class="rosterSnapshotToggle" style="grid-column:1/-1;margin:0"><input type="checkbox" data-s7-ar-image-field="confirmed"${image.server_confirmed?" checked":""}><span>${esc(s7AllianceText("confirmServer"))}</span></label></div></div>`).join("");
+  preview.querySelectorAll("[data-s7-ar-image-field]").forEach((input)=>{
+    const sync=()=>{
+      const card=input.closest("[data-s7-ar-image]"),item=s7AllianceRankingPendingImages[Number(card?.dataset.s7ArImage)];
+      if(!item)return;
+      const field=input.dataset.s7ArImageField;
+      if(field==="server"){item.server=String(input.value||"").replace(/[^\d]/g,"")||null;item.server_confirmed=false;const confirm=card.querySelector('[data-s7-ar-image-field="confirmed"]');if(confirm)confirm.checked=false}
+      if(field==="server"&&item.server==="884"&&!item.expected_rows_touched){item.expected_rows=9;const expected=card.querySelector('[data-s7-ar-image-field="expected"]');if(expected)expected.value="9"}
+      if(field==="expected"){item.expected_rows=Number(input.value)===9?9:10;item.expected_rows_touched=true}
+      if(field==="confirmed"){if(input.checked&&!item.server){input.checked=false;s7AllianceSetStatus(s7AllianceText("missingFields"),true);return}item.server_confirmed=input.checked}
+    };
+    input.addEventListener("input",sync);input.addEventListener("change",sync);
+  });
+}
+function renderS7AllianceReviewRows(){
+  const wrap=$("#s7AllianceRankingReview"),box=$("#s7AllianceRankingReviewRows");
+  if(!wrap||!box)return;
+  const rows=Array.isArray(s7AllianceRankingStaging)?s7AllianceRankingStaging:[];
+  wrap.classList.toggle("hidden",!rows.length);
+  box.innerHTML=rows.map((row,index)=>`<article data-s7-ar-row="${index}" style="display:grid;gap:6px;padding:8px;border:1px solid rgba(255,255,255,.14);border-radius:9px">
+    <small class="privacyText">${esc(s7AllianceText("rank"))} ${esc(row.rank||"—")} · ${row.confirmed?esc(s7AllianceText("valueVerified")):esc(s7AllianceText("missingFields"))}${row.has_conflict?` · ${esc(s7AllianceText("conflict"))}`:""}</small>
+    ${row.has_conflict?`<small class="privacyText">${row.conflicts.map(conflict=>`${esc(conflict.alliance_tag||conflict.alliance_name||"—")} · ${esc(s7AllianceFormatInteger(conflict.power))}`).join(" / ")}</small>`:""}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px">
+      <input class="fieldInput" type="number" min="1" max="99999" data-s7-ar-row-field="server" value="${esc(row.server||"")}" placeholder="${esc(s7AllianceText("captureServer"))}">
+      <input class="fieldInput" type="number" min="1" max="10" data-s7-ar-row-field="rank" value="${esc(row.rank||"")}" placeholder="${esc(s7AllianceText("rank"))}">
+      <input class="fieldInput" type="text" maxlength="32" data-s7-ar-row-field="tag" value="${esc(row.alliance_tag||"")}" placeholder="${esc(s7AllianceText("tag"))}">
+      <input class="fieldInput" type="text" maxlength="96" data-s7-ar-row-field="name" value="${esc(row.alliance_name||"")}" placeholder="${esc(s7AllianceText("name"))}">
+      <input class="fieldInput" type="text" inputmode="numeric" data-s7-ar-row-field="power" value="${esc(row.power||"")}" placeholder="${esc(s7AllianceText("power"))}">
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <label class="rosterSnapshotToggle" style="margin:0"><input type="checkbox" data-s7-ar-row-field="server_confirmed"${row.server_confirmed?" checked":""}><span>${esc(s7AllianceText("confirmServer"))}</span></label>
+      ${row.has_conflict?`<label class="rosterSnapshotToggle" style="margin:0"><input type="checkbox" data-s7-ar-row-field="resolve_conflict"${row.conflict_resolved?" checked":""}><span>${esc(s7AllianceText("conflict"))} · ${esc(s7AllianceText("valueVerified"))}</span></label>`:""}
+      <label class="rosterSnapshotToggle" style="margin:0"><input type="checkbox" data-s7-ar-row-field="confirmed"${row.confirmed?" checked":""}><span>${esc(s7AllianceText("valueVerified"))}</span></label>
+    </div>
+  </article>`).join("");
+  box.querySelectorAll("[data-s7-ar-row-field]").forEach((input)=>{
+    const update=()=>{
+      const card=input.closest("[data-s7-ar-row]"),idx=Number(card?.dataset.s7ArRow),field=input.dataset.s7ArRowField;
+      s7AllianceReadReviewRow(idx,field,input.type==="checkbox"?input.checked:input.value);
+      if(field==="confirmed"&&!s7AllianceRankingStaging?.[idx]?.confirmed)input.checked=false;
+      if(field==="confirmed"&&s7AllianceRankingStaging?.[idx]?.confirmed)renderS7AllianceReviewRows();
+      if(field==="server_confirmed"&&!s7AllianceRankingStaging?.[idx]?.server_confirmed)input.checked=false;
+      if(field==="server"){const serverConfirm=card?.querySelector('[data-s7-ar-row-field="server_confirmed"]');if(serverConfirm)serverConfirm.checked=false}
+      if(field!=="confirmed"&&field!=="server_confirmed"){
+        const confirmed=card?.querySelector('[data-s7-ar-row-field="confirmed"]');if(confirmed)confirmed.checked=false;
+      }
+      renderS7AllianceRankingSummary();
+    };
+    input.addEventListener("input",update);input.addEventListener("change",update);
+  });
+}
+function renderS7AllianceRankingHistory(){
+  const details=$("#s7AllianceRankingHistoryDetails"),box=$("#s7AllianceRankingHistory"),summary=$("#s7AllianceRankingHistorySummary");
+  if(!details||!box)return;
+  const snapshots=s7AllianceSavedData().snapshots||[];
+  details.classList.toggle("hidden",!snapshots.length);
+  if(summary)summary.textContent=s7AllianceText("history");
+  box.innerHTML=snapshots.slice(-12).reverse().map((snapshot,index)=>{
+    const rows=(snapshot.servers||[]).flatMap(s=>s.rows||[]),verified=rows.filter(r=>r.confirmed).length;
+    const expected=(snapshot.servers||[]).reduce((sum,s)=>sum+Number(s.expected_rows||10),0);
+    const older=snapshots.length-index-2>=0?snapshots[snapshots.length-index-2]:null;
+    const comparison=older?compareS7AllianceRankingSnapshots(snapshot,older):null;
+    const deltaLine=comparison?.changes?.length?`<small>${esc(s7AllianceText("delta"))}: ${comparison.changes.slice(0,8).map(change=>`#${esc(change.server)} ${esc(s7AllianceText("rank"))} ${esc(change.rank)} ${change.delta>0?"+":""}${esc(s7AllianceFormatInteger(change.delta))}`).join(" · ")}</small>`:"";
+    return `<div class="notice">${esc(s7AllianceFormatDate(snapshot.captured_at))} · ${esc(String(verified))}/${esc(String(expected))} · ${esc(s7AllianceText(snapshot.needs_review?"provisional":"complete"))}${deltaLine}</div>`;
+  }).join("");
+}
+function renderS7AllianceRankingSummary(){
+  const out=$("#s7AllianceRankingOutput");if(!out)return;
+  const saved=s7AllianceLatestSnapshot();
+  const stagingRows=Array.isArray(s7AllianceRankingStaging)?s7AllianceRankingStaging:null;
+  const snapshot=stagingRows?createS7AllianceRankingSnapshot({
+    rows:stagingRows,serverSpecs:s7AllianceRankingServerSpecs,
+    capturedAt:new Date().toISOString(),id:"s7-alliance-review",warnings:s7AllianceRankingWarnings
+  }):saved;
+  if(!snapshot){out.innerHTML=`<p class="privacyText">${esc(s7AllianceText("noData"))}</p>`;return}
+  const analysis=analyzeS7AllianceRankingSnapshot(snapshot,{
+    ownServer:state.player?.server_id,
+    ownAllianceTag:state.alliance?.tag
+  });
+  const tiers=[1,3,5,analysis.servers.some(s=>s.expected_rows===9)?9:10];
+  const serverHtml=analysis.distribution.map((server)=>{
+    const tierHtml=tiers.filter((n,i,a)=>n<=server.expected_rows&&a.indexOf(n)===i).map((n)=>{
+      const tier=server.tiers[String(n)];if(!tier)return "";
+      return `<li><strong>${esc(s7AllianceText(`top${n}`))}:</strong> ${esc(s7AllianceFormatInteger(tier.sum))} · ${tier.complete?esc(s7AllianceText("complete")):esc(s7AllianceText("partial"))} (${tier.known_count}/${tier.expected_count})</li>`;
+    }).join("");
+    const bounds=server.sensitivity_bounds;
+    const low=server.known_sum+bounds.reduce((sum,item)=>sum+item.min,0);
+    const highBounds=bounds.map(item=>item.max);
+    const high=highBounds.some(value=>value===null)?null:server.known_sum+highBounds.reduce((sum,value)=>sum+value,0);
+    const sensitivity=bounds.length?`<p class="privacyText">${esc(s7AllianceText("sensitivity"))}: ${esc(s7AllianceFormatInteger(low))} – ${high===null?"?":esc(s7AllianceFormatInteger(high))}</p>`:"";
+    const rowsHtml=server.rows.slice().sort((a,b)=>Number(a.rank||99)-Number(b.rank||99)).map((row)=>`<li value="${esc(row.rank||"")}"><span>${esc(row.alliance_tag||"")} ${esc(row.alliance_name||"")}</span> · ${row.power?esc(s7AllianceFormatInteger(row.power)):"—"} ${row.confirmed?"":`<em>${esc(s7AllianceText("warning"))}</em>`}</li>`).join("");
+    return `<details class="compactDetails"><summary>#${esc(server.server)} · ${server.confirmed_count}/${server.expected_rows} · ${esc(s7AllianceFormatInteger(server.known_sum))} (${server.complete?esc(s7AllianceText("complete")):esc(s7AllianceText("partial"))})</summary><ul style="margin:6px 0">${tierHtml}</ul>${sensitivity}<ol style="margin:4px 0;padding-inline-start:24px">${rowsHtml}</ol></details>`;
+  }).join("");
+  const own=analysis.own_alliance?`${esc(s7AllianceText("ownRank"))}: #${esc(analysis.own_alliance.rank||"—")} · ${esc(s7AllianceFormatInteger(analysis.own_alliance.power))}`:`${esc(s7AllianceText("ownRank"))}: ${esc(s7AllianceText("notEnough"))}`;
+  const comparable=analysis.comparable_alliances.length
+    ?`<p><strong>${esc(s7AllianceText("comparable"))}:</strong> ${analysis.comparable_alliances.slice(0,8).map(r=>`#${esc(r.server)} ${esc(r.alliance_tag||r.alliance_name||"—")} · ${esc(s7AllianceFormatInteger(r.power))}`).join(" · ")}</p>`
+    :`<p class="privacyText">${esc(s7AllianceText("comparable"))}: ${esc(s7AllianceText("notEnough"))}</p>`;
+  const grouping=calculateS7AllianceGrouping(analysis.servers,{rulesConfirmed:s7AllianceRankingRulesConfirmed});
+  const groupingHtml=grouping.available
+    ?`<p><strong>${esc(s7AllianceText("grouping"))}:</strong> A ${grouping.group_a.map(esc).join(", ")} · B ${grouping.group_b.map(esc).join(", ")} · Δ ${esc(s7AllianceFormatInteger(grouping.difference))}${grouping.provisional?` · ${esc(s7AllianceText("provisional"))}`:""} · ${esc(s7AllianceText("rulesRequired"))}</p>`
+    :`<p class="privacyText">${esc(s7AllianceText(grouping.reason==="grouping_rules_not_confirmed"?"rulesRequired":"notEnough"))}</p>`;
+  const confirmedTotal=analysis.servers.reduce((sum,s)=>sum+s.confirmed_count,0);
+  const expectedTotal=analysis.servers.reduce((sum,s)=>sum+s.expected_rows,0);
+  const distribution=analysis.distribution.map(server=>`#${esc(server.server)}: ${esc(s7AllianceFormatInteger(server.known_sum))}${server.partial?"*":""}`).join(" · ");
+  const warningItems=[...(snapshot.warnings||[]),...s7AllianceRankingWarnings].filter(Boolean);
+  const warningsHtml=warningItems.length?`<ul class="privacyText">${[...new Set(warningItems)].map(w=>`<li>${esc(s7AllianceFormatWarning(w))}</li>`).join("")}</ul>`:"";
+  out.innerHTML=`<h4>${esc(s7AllianceText("outputHeader"))} · ${esc(s7AllianceFormatDate(snapshot.captured_at))}</h4><p><strong>${esc(s7AllianceText("reliable"))}:</strong> ${confirmedTotal}/${expectedTotal} · ${esc(s7AllianceText("coverage"))}: ${analysis.servers.length}/8</p><p><strong>${esc(s7AllianceText("distribution"))}:</strong> ${distribution}</p>${warningsHtml}<p>${own}</p>${comparable}<div style="display:grid;gap:6px">${serverHtml}</div>${groupingHtml}`;
+}
+function renderS7AllianceRanking({renderReview=false}={}){
+  const section=$("#s7GroupingSection"),mode=$("#s7GroupingMode"),top=$("#s7GroupingTopMode"),alliances=$("#s7AllianceRankingMode");
+  if(!section||!mode||!top||!alliances)return;
+  const access=allianceCommandAccess();
+  if(!access.allowed){alliances.classList.add("hidden");return}
+  const selected=mode.value==="alliances"?"alliances":"top_players";
+  const copyKey=selected==="alliances"?"modeAlliance":"modeTop";
+  const options=mode.options;
+  if(options[0])options[0].textContent=s7AllianceText("modeTop");
+  if(options[1])options[1].textContent=s7AllianceText("modeAlliance");
+  $("#s7AllianceRankingTitle").textContent=s7AllianceText("title");
+  $("#s7AllianceRankingHelp").textContent=s7AllianceText("intro");
+  $("#s7AllianceRankingUploadBtn").textContent=s7AllianceText("upload");
+  $("#s7AllianceRankingAnalyzeBtn").textContent=s7AllianceText("analyze");
+  $("#s7AllianceRankingClearBtn").textContent=t("s7_grouping_clear_images_btn");
+  $("#s7AllianceRankingManualServerLabel").textContent=s7AllianceText("captureServer");
+  $("#s7AllianceRankingManualServerConfirmLabel").textContent=s7AllianceText("confirmServer");
+  $("#s7AllianceRankingManualRowLabel").textContent=s7AllianceText("addRow");
+  $("#s7AllianceRankingManualRank").placeholder=s7AllianceText("rank");
+  $("#s7AllianceRankingManualTag").placeholder=s7AllianceText("tag");
+  $("#s7AllianceRankingManualName").placeholder=s7AllianceText("name");
+  $("#s7AllianceRankingManualPower").placeholder=s7AllianceText("power");
+  $("#s7AllianceRankingAddRowBtn").textContent=s7AllianceText("addRow");
+  $("#s7AllianceRankingRulesLabel").textContent=s7AllianceText("rules");
+  $("#s7AllianceRankingSaveBtn").textContent=s7AllianceText("saveSnapshot");
+  const rulesBox=$("#s7AllianceRankingRulesConfirmed");if(rulesBox)rulesBox.checked=s7AllianceRankingRulesConfirmed;
+  top.classList.toggle("hidden",selected!=="top_players");
+  alliances.classList.toggle("hidden",selected!=="alliances");
+  $("#s7GroupingModeLabel").textContent=s7AllianceText("modeAlliance");
+  if(renderReview){renderS7AllianceImageSelection();renderS7AllianceReviewRows()}
+  renderS7AllianceRankingSummary();
+  renderS7AllianceRankingHistory();
+}
+function maskS7AllianceRankingPrivate(){
+  s7AllianceRankingPendingImages=[];
+  s7AllianceRankingStaging=null;
+  s7AllianceRankingServerSpecs=[];
+  s7AllianceRankingWarnings=[];
+  s7AllianceRankingRulesConfirmed=false;
+  const output=$("#s7AllianceRankingOutput"),review=$("#s7AllianceRankingReviewRows"),preview=$("#s7AllianceRankingImagePreview");
+  if(output)output.textContent="";
+  if(review)review.textContent="";
+  if(preview)preview.textContent="";
+}
+$("#s7GroupingMode")?.addEventListener("change",()=>renderS7AllianceRanking({renderReview:true}));
+$("#s7AllianceRankingUploadBtn")?.addEventListener("click",()=>{
+  if(!allianceCommandAccess().allowed){s7AllianceSetStatus(t("s7_grouping_error_unauthorized"),true);return}
+  $("#s7AllianceRankingFiles")?.click();
+});
+$("#s7AllianceRankingFiles")?.addEventListener("change",async(event)=>{
+  const files=[...(event.target?.files||[])];event.target.value="";
+  if(!files.length)return;
+  if(s7AllianceRankingPendingImages.length+files.length>8){
+    s7AllianceSetStatus(t("s7_grouping_error_too_large"),true);return;
+  }
+  s7AllianceSetStatus("");
+  const pending=[];
+  for(const file of files){
+    if(!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type||"")){s7AllianceSetStatus(t("s7_grouping_error_invalid_format"),true);return}
+    try{
+      const dataUrl=await imageToDataUrl(file);
+      const total=[...s7AllianceRankingPendingImages,...pending].reduce((sum,image)=>sum+image.data_url.length,0)+dataUrl.length;
+      if(total>MAX_S7_GROUPING_IMAGE_LENGTH){s7AllianceSetStatus(t("s7_grouping_error_too_large"),true);return}
+      pending.push({name:String(file.name||"capture.jpg").slice(0,80),data_url:dataUrl,server:null,server_confirmed:false,expected_rows:10,expected_rows_touched:false});
+    }catch{s7AllianceSetStatus(t("s7_grouping_error_invalid_format"),true);return}
+  }
+  s7AllianceRankingPendingImages.push(...pending);
+  renderS7AllianceRanking({renderReview:true});
+});
+$("#s7AllianceRankingClearBtn")?.addEventListener("click",()=>{
+  s7AllianceRankingPendingImages=[];renderS7AllianceRanking({renderReview:true});s7AllianceSetStatus("");
+});
+$("#s7AllianceRankingRulesConfirmed")?.addEventListener("change",event=>{
+  s7AllianceRankingRulesConfirmed=Boolean(event.target.checked);renderS7AllianceRankingSummary();
+});
+$("#s7AllianceRankingManualServer")?.addEventListener("input",event=>{
+  if(String(event.target?.value||"").replace(/[^\d]/g,"")==="884"&&$("#s7AllianceRankingManualExpected")?.value==="10")
+    $("#s7AllianceRankingManualExpected").value="9";
+});
+$("#s7AllianceRankingAnalyzeBtn")?.addEventListener("click",async()=>{
+  if(!allianceCommandAccess().allowed){s7AllianceSetStatus(t("s7_grouping_error_unauthorized"),true);return}
+  if(!s7AllianceRankingPendingImages.length)return;
+  const btn=$("#s7AllianceRankingAnalyzeBtn");if(btn)btn.disabled=true;
+  s7AllianceSetStatus(s7AllianceText("analyze"));
+  try{
+    const {response,json}=await fetchJsonBounded("/api/advice?action=s7_alliance_ranking_ocr",{
+      method:"POST",headers:authHeaders({"content-type":"application/json"}),
+      body:JSON.stringify({
+        image_data_urls:s7AllianceRankingPendingImages.map(image=>image.data_url),
+        capture_servers:s7AllianceRankingPendingImages.map(image=>({
+          server:image.server_confirmed?image.server:null,expected_rows:image.expected_rows
+        })),
+        alliance_id:state.alliance?.id||"",alliance_tag:state.alliance?.tag||""
+      })
+    },65000);
+    if(!response.ok||!json?.ok){
+      const code=String(json?.error||"");
+      const message=response.status===401||response.status===403?t("s7_grouping_error_unauthorized"):
+        code==="invalid_image_format"?t("s7_grouping_error_invalid_format"):
+        code==="image_too_large"||code==="image_batch_too_large"?t("s7_grouping_error_too_large"):
+        code==="VISION_TIMEOUT"?t("s7_grouping_error_timeout"):t("s7_grouping_error_provider");
+      s7AllianceSetStatus(message,true);return;
+    }
+    const currentSaved=s7AllianceLatestSnapshot();
+    if(!Array.isArray(s7AllianceRankingStaging)){
+      s7AllianceRankingStaging=s7AllianceFlattenSnapshot(currentSaved);
+      s7AllianceRankingServerSpecs=(currentSaved?.servers||[]).map(server=>({server:String(server.server),expected_rows:Number(server.expected_rows||10)}));
+    }
+    const previousRows=s7AllianceRankingStaging;
+    const merged=mergeS7AllianceRankingRows(previousRows,json.rows||[]);
+    s7AllianceRankingStaging=merged.rows;
+    s7AllianceRankingWarnings=[...(json.warnings||[]),...(merged.warnings||[])];
+    const currentSpecs=Array.isArray(s7AllianceRankingServerSpecs)?s7AllianceRankingServerSpecs:[];
+    const incomingSpecs=s7AllianceRankingPendingImages.filter(image=>image.server_confirmed&&image.server).map(image=>({server:image.server,expected_rows:image.expected_rows}));
+    const byServer=new Map(currentSpecs.map(spec=>[String(spec.server),spec]));
+    for(const spec of incomingSpecs)byServer.set(String(spec.server),spec);
+    s7AllianceRankingServerSpecs=[...byServer.values()];
+    s7AllianceRankingPendingImages=[];
+    renderS7AllianceRanking({renderReview:true});
+    const warningCodes=s7AllianceRankingWarnings;
+    const statusKey=warningCodes.some(code=>String(code).includes("conflict"))?"conflict":
+      warningCodes.some(code=>String(code).includes("duplicate"))?"duplicate":
+      warningCodes.some(code=>String(code).includes("server_mismatch"))?"serverMismatch":"warning";
+    s7AllianceSetStatus(warningCodes.length?s7AllianceText(statusKey):s7AllianceText("reliable")+": "+s7AllianceRankingStaging.filter(row=>row.confirmed).length,warningCodes.length>0);
+  }catch(error){
+    const timeout=error?.name==="AbortError"||/timeout/i.test(String(error?.message||""));
+    s7AllianceSetStatus(timeout?t("s7_grouping_error_timeout"):t("s7_grouping_error_network"),true);
+  }finally{if(btn)btn.disabled=false}
+});
+$("#s7AllianceRankingAddRowBtn")?.addEventListener("click",()=>{
+  if(!allianceCommandAccess().allowed)return;
+  const server=String($("#s7AllianceRankingManualServer")?.value||"").replace(/[^\d]/g,"");
+  const serverConfirmed=Boolean($("#s7AllianceRankingManualServerConfirm")?.checked);
+  const rank=Number($("#s7AllianceRankingManualRank")?.value);
+  const powerRaw=String($("#s7AllianceRankingManualPower")?.value||"").trim();
+  if(!server||!serverConfirmed||!Number.isInteger(rank)||rank<1||rank>10){s7AllianceSetStatus(s7AllianceText("missingFields"),true);return}
+  const power=powerRaw?parseS7AlliancePower(powerRaw):null;
+  const row={server,server_confirmed:true,server_confirmation:"manual",rank,rank_confirmed:false,
+    alliance_tag:String($("#s7AllianceRankingManualTag")?.value||"").trim().slice(0,32)||null,
+    alliance_name:String($("#s7AllianceRankingManualName")?.value||"").trim().slice(0,96)||null,
+    power,power_confirmed:false,identity_confirmed:false,confirmed:false,needs_review:true,
+    source:"manual_entry",captured_at:new Date().toISOString(),selected:true};
+  if(!Array.isArray(s7AllianceRankingStaging)){
+    const saved=s7AllianceLatestSnapshot();
+    s7AllianceRankingStaging=s7AllianceFlattenSnapshot(saved);
+    s7AllianceRankingServerSpecs=(saved?.servers||[]).map(entry=>({server:String(entry.server),expected_rows:Number(entry.expected_rows||10)}));
+  }
+  s7AllianceRankingStaging=mergeS7AllianceRankingRows(s7AllianceRankingStaging,[row]).rows;
+  const specs=new Map((s7AllianceRankingServerSpecs||[]).map(spec=>[String(spec.server),spec]));
+  specs.set(server,{server,expected_rows:Number($("#s7AllianceRankingManualExpected")?.value)===9?9:10});
+  s7AllianceRankingServerSpecs=[...specs.values()];
+  $("#s7AllianceRankingManualRank").value="";$("#s7AllianceRankingManualTag").value="";
+  $("#s7AllianceRankingManualName").value="";$("#s7AllianceRankingManualPower").value="";
+  renderS7AllianceRanking({renderReview:true});
+  s7AllianceSetStatus(s7AllianceText("missingFields"),true);
+});
+$("#s7AllianceRankingSaveBtn")?.addEventListener("click",()=>{
+  if(!allianceCommandAccess().allowed){s7AllianceSetStatus(t("s7_grouping_error_unauthorized"),true);return}
+  if(!Array.isArray(s7AllianceRankingStaging)||!s7AllianceRankingStaging.length){s7AllianceSetStatus(s7AllianceText("noData"),true);return}
+  const snapshot=createS7AllianceRankingSnapshot({rows:s7AllianceRankingStaging,serverSpecs:s7AllianceRankingServerSpecs,capturedAt:new Date().toISOString(),warnings:s7AllianceRankingWarnings});
+  const currentSeason=state.season_grouping&&typeof state.season_grouping==="object"?state.season_grouping:{};
+  const currentRankings=currentSeason.alliance_rankings||{snapshots:[]};
+  const appended=appendS7AllianceRankingSnapshot(currentRankings.snapshots,snapshot,{maxSnapshots:MAX_S7_ALLIANCE_SNAPSHOTS});
+  if(!appended.ok){s7AllianceSetStatus(s7AllianceText("historyFull"),true);return}
+  const previousSeasonGrouping=state.season_grouping;
+  state.season_grouping={
+    ...currentSeason,
+    alliance_rankings:{...currentRankings,snapshots:appended.snapshots,rules_confirmed:s7AllianceRankingRulesConfirmed}
+  };
+  if(!saveState()){
+    state.season_grouping=previousSeasonGrouping;
+    s7AllianceSetStatus(t("sync_needed"),true);return;
+  }
+  s7AllianceRankingStaging=null;s7AllianceRankingWarnings=[];
+  renderS7AllianceRanking({renderReview:true});
+  s7AllianceSetStatus(s7AllianceText("saved"));
 });
 function seasonAdviceContextKey(){return JSON.stringify([state.player_id,state.player?.server_id,lang,state.season?.number,state.season?.lifecycle,state.season?.updated_at,state.season?.day,state.season?.progress_pct,state.season?.profession,state.season?.resistance])}
 $("#seasonAdviceBtn").addEventListener("click",async()=>{

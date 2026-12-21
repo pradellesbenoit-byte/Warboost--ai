@@ -5,6 +5,7 @@ import {profileStateWithoutAvatar} from "../lib/profile-avatar.js";
 import {createSquadCompareHandler} from "../lib/squad-compare-handler.js";
 import {createSquadReviewResolveHandler} from "../lib/squad-review-resolve-handler.js";
 import {normalizeState} from "../lib/normalize.js";
+import {mergeS7GroupingPrivateState} from "../lib/season7-alliance-ranking.js";
 import {recoverHeroData,heroDataSignature} from "../lib/hero-history.js";
 import {requireBetaUser,betaAccessForUserAsync,BETA_CONSENT_VERSION} from "../lib/beta-access.js";
 import {requireProductUser} from "../lib/pro-access.js";
@@ -312,9 +313,14 @@ export default async function handler(req,res){
       if(!previous&&baseUpdatedAt!==null)return res.status(409).json({error:"profile_write_conflict",message:"Le profil cloud a changé. Recharge les données avant de réessayer.",state:null,updated_at:null});
       saveStage="normalization";
       let incoming=normalizeState({...req.body?.state,player_id:playerId});
+      let allianceRankingChanged=false;
       let recovered=null;
       if(previous?.state){
         const previousState=normalizeState({...previous.state,player_id:playerId});
+        const submittedRankings=req.body?.state?.season_grouping?.alliance_rankings;
+        allianceRankingChanged=submittedRankings&&typeof submittedRankings==="object"&&
+          JSON.stringify(previousState.season_grouping?.alliance_rankings||null)!==JSON.stringify(incoming.season_grouping?.alliance_rankings||null);
+        incoming.season_grouping=mergeS7GroupingPrivateState(previousState.season_grouping,incoming.season_grouping);
         incoming.player={...incoming.player,...mergePlayerHqFields(previousState.player,incoming.player,{sameAccount:true})};
         recovered=recoverHeroData(incoming,{historicalStates:[{state:previous.state,captured_at:previous.updated_at,source:"previous_profile"}]});
         incoming=normalizeState({...recovered.state,player_id:playerId});
@@ -328,6 +334,8 @@ export default async function handler(req,res){
       // Explicit authorized alliance/sync operations own roster/rank/link updates.
       const rosterRepair=await canonicalizeAllianceState(incoming,playerId,{allowWrites:false});
       incoming=rosterRepair.state;
+      if(allianceRankingChanged&&!incoming?.alliance?.management_verified)
+        return res.status(403).json({error:"alliance_manager_role_required"});
       saveStage="profile_write";
       let row;
       try{row=await saveOwn(incoming,previous?.updated_at||null)}

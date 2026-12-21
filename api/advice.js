@@ -29,6 +29,7 @@ import {buildSeason7Guidance} from "../lib/season7-guidance.js";
 import {S7_PROFESSIONS_AND_SHOPS} from "../lib/season7-knowledge.js";
 import {buildS7DiplomacyBrief} from "../lib/season7-server-grouping.js";
 import {validateS7GroupingImages,runS7GroupingVisionOcr} from "../lib/season7-grouping-ocr.js";
+import {runS7AllianceRankingVisionOcr,validateS7AllianceRankingImages} from "../lib/season7-alliance-ranking-ocr.js";
 import {buildCanonicalSeasonPlan} from "../lib/season-canonical-registry.js";
 import {apiCopy,apiInline,apiSupplement,apiJoin,apiPublicCopy,adviceCopyScope,hasAdviceCopyScope,withAdviceCopyScope,
   localizedFreshnessInfo as freshnessInfo} from "../server/advice-copy-context.js";
@@ -1884,7 +1885,7 @@ function adviceLanguageDiagnostic(error,locale,family){
     }).join("."):familyPaths[family]||null};
 }
 export function createAdviceHandler({authenticate=requireProductUser,allianceServices=allianceAdviceAuthServices,
-  s7GroupingOcr=runS7GroupingVisionOcr,
+  s7GroupingOcr=runS7GroupingVisionOcr,s7AllianceRankingOcr=runS7AllianceRankingVisionOcr,
   reportLanguageFailure=diagnostic=>console.warn("advice_language_diagnostic",JSON.stringify(diagnostic))}={}){
 return async function handler(req,res){
   if(req.method!=="POST")return res.status(405).json({error:"method_not_allowed"});
@@ -1908,6 +1909,37 @@ return async function handler(req,res){
       const code=String(error?.code||"VISION_UNAVAILABLE");
       const status=Number(error?.status)||503;
       return res.status(status).json({ok:false,error:code});
+    }
+  }
+  if(req.query?.action==="s7_alliance_ranking_ocr"){
+    res.setHeader("Cache-Control","no-store");
+    let rankingUser=null;
+    try{({user:rankingUser}=await authenticate(req,{consent:true}));}
+    catch(e){return res.status(e?.status||401).json({ok:false,error:e?.code||"auth_required"})}
+    const authorized=await resolveAuthorizedAllianceAdviceContext(rankingUser?.id,allianceServices);
+    if(!authorized.ok)return res.status(authorized.status).json({ok:false,error:authorized.error});
+    const cloudAlliance=authorized.alliance;
+    const reqAllianceId=String(req.body?.alliance_id||"").trim();
+    if(reqAllianceId&&reqAllianceId!==String(cloudAlliance.id||""))
+      return res.status(403).json({ok:false,error:"alliance_scope_mismatch"});
+    const reqAllianceTag=String(req.body?.alliance_tag||"").trim();
+    if(reqAllianceTag&&normalizeAllianceTag(reqAllianceTag)!==normalizeAllianceTag(cloudAlliance.tag))
+      return res.status(403).json({ok:false,error:"alliance_scope_mismatch"});
+    const batch=validateS7AllianceRankingImages(req.body);
+    if(!batch.ok)return res.status(batch.status).json({ok:false,error:batch.error});
+    const rawHints=Array.isArray(req.body?.capture_servers)?req.body.capture_servers:[];
+    const captureServers=batch.images.map((_,i)=>{
+      const hint=rawHints[i]||{};
+      const server=normalizeServerId(hint.server)||null;
+      const expected=Number(hint.expected_rows);
+      return {server,expected_rows:Number.isInteger(expected)&&expected>=1&&expected<=10?expected:10};
+    });
+    try{
+      const result=await s7AllianceRankingOcr({images:batch.images,captureServers});
+      return res.status(200).json({ok:true,access_basis:"canonical_cloud_alliance_membership",
+        scanned_at:new Date().toISOString(),rows:result.rows||[],warnings:result.warnings||[],needs_review:true});
+    }catch(error){
+      return res.status(Number(error?.status)||503).json({ok:false,error:String(error?.code||"VISION_UNAVAILABLE")});
     }
   }
   let betaUser=null;try{({user:betaUser}=await authenticate(req,{consent:true,pro:true}));}catch(e){return res.status(e?.status||500).json({ok:false,error:e?.code||"beta_access_failed",message:e?.message||"Access failed"});}
