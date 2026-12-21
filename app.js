@@ -5397,18 +5397,23 @@ function renderS7GroupingImageSelection(){
     renderS7GroupingImageSelection();
   }));
 }
-function renderS7GroupingReviewList(){
-  const wrap=$("#s7GroupingReviewWrap"),list=$("#s7GroupingReviewList"),overEl=$("#s7GroupingOver8Notice"),pill=$("#s7GroupingCountPill");
-  const count=s7GroupingStaging.length||(s7GroupingDraft?.servers?.length||0);
+function updateS7GroupingSelectionBanner(){
+  const overEl=$("#s7GroupingOver8Notice"),pill=$("#s7GroupingCountPill");
+  const selectedCount=s7GroupingStaging.filter(r=>r&&r.selected!==false).length;
+  const count=s7GroupingStaging.length?selectedCount:(s7GroupingDraft?.servers?.length||0);
   if(pill)pill.textContent=`${count}/8`;
+  if(overEl){
+    const over=selectedCount>8;
+    overEl.classList.toggle("hidden",!over);
+    if(over)overEl.textContent=t("s7_grouping_over_8_notice",{count:selectedCount});
+  }
+}
+function renderS7GroupingReviewList(){
+  const wrap=$("#s7GroupingReviewWrap"),list=$("#s7GroupingReviewList");
+  updateS7GroupingSelectionBanner();
   if(!wrap||!list)return;
   if(!s7GroupingStaging.length){wrap.classList.add("hidden");list.innerHTML="";return}
   wrap.classList.remove("hidden");
-  if(overEl){
-    const over=s7GroupingStaging.length>8;
-    overEl.classList.toggle("hidden",!over);
-    if(over)overEl.textContent=t("s7_grouping_over_8_notice",{count:s7GroupingStaging.length});
-  }
   const metrics=[
     ["unknown",t("s7_grouping_metric_unknown")],
     ["top10_power_b",t("s7_grouping_metric_top10")],
@@ -5417,7 +5422,7 @@ function renderS7GroupingReviewList(){
   ];
   list.innerHTML=s7GroupingStaging.map((row,idx)=>{
     const badges=[];
-    if(row.has_conflict)badges.push(`<span class="pill" style="background:#b45309;color:#fff">${esc(t("s7_grouping_conflict_badge"))}</span>`);
+    if(row.has_conflict&&!row.conflict_resolved)badges.push(`<label class="pill" style="background:#b45309;color:#fff;display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" data-s7-field="conflict_resolved"><span>${esc(t("s7_grouping_conflict_badge"))}</span></label>`);
     if(row.needs_manual_review&&row.power===null&&row.rank===null)badges.push(`<span class="pill">${esc(t("s7_grouping_unreadable_badge"))}</span>`);
     if(row.metric_needs_confirm||row.metric_kind==="unknown")badges.push(`<span class="pill">${esc(t("s7_grouping_metric_confirm_badge"))}</span>`);
     const rawParts=row.original_reading?[row.original_reading.server_raw,row.original_reading.power_raw?`${row.original_reading.power_raw}${row.original_reading.power_unit_raw||""}`:null,row.original_reading.rank_raw?`#${row.original_reading.rank_raw}`:null].filter(Boolean).join(" · "):"";
@@ -5443,10 +5448,11 @@ function renderS7GroupingReviewList(){
     card.querySelectorAll("[data-s7-field]").forEach(inp=>{
       const sync=()=>{
         const f=inp.dataset.s7Field,row=s7GroupingStaging[idx];if(!row)return;
-        if(f==="selected")row.selected=inp.checked;
+        if(f==="selected"){row.selected=inp.checked;updateS7GroupingSelectionBanner();}
+        else if(f==="conflict_resolved"){row.conflict_resolved=inp.checked;if(inp.checked)row.has_conflict=false;}
         else if(f==="server")row.server=String(inp.value||"").replace(/[^\d]/g,"");
-        else if(f==="power")row.power=parseLocalizedNumber(inp.value);
-        else if(f==="rank"){const n=Number(inp.value);row.rank=Number.isInteger(n)&&n>=1?n:null}
+        else if(f==="power"){row.power=parseLocalizedNumber(inp.value);if(row.has_conflict){row.conflict_resolved=true;row.has_conflict=false;}}
+        else if(f==="rank"){const n=Number(inp.value);row.rank=Number.isInteger(n)&&n>=1?n:null;if(row.has_conflict){row.conflict_resolved=true;row.has_conflict=false;}}
         else if(f==="metric_kind"){row.metric_kind=inp.value;row.metric_needs_confirm=inp.value==="unknown"}
         else if(f==="alliance_tag")row.alliance_tag=String(inp.value||"").trim().slice(0,16)||null;
       };
@@ -5547,6 +5553,14 @@ $("#s7GroupingAnalyzeBtn")?.addEventListener("click",async()=>{
 $("#s7GroupingConfirmBtn")?.addEventListener("click",()=>{
   if(!allianceCommandAccess().allowed){renderS7GroupingBrief();return}
   const finalized=finalizeConfirmedS7Grouping(s7GroupingStaging);
+  if(!finalized.ok){
+    updateS7GroupingSelectionBanner();
+    const msg=finalized.error==="too_many_servers_selected"
+      ? t("s7_grouping_over_8_notice",{count:finalized.selected_count})
+      : (finalized.ocr_warnings||[]).map(c=>formatS7GroupingWarning(c,lang)).filter(Boolean).join(" · ")||t("s7_grouping_review_needed");
+    setS7GroupingProgress(msg,true);
+    return;
+  }
   s7GroupingDraft=finalized;
   state.season_grouping=finalized;
   saveState();

@@ -131,7 +131,7 @@ function mockRes() {
   assert.equal(srv1001.has_conflict, true);
   assert.ok(conflictMerge.ocr_warnings.includes("conflict_server_1001"));
 
-  // >8 servers -> never silently truncated
+  // >8 servers -> never silently truncated AND save MUST be refused while >8 remain selected
   const overMerge = mergeS7GroupingDraft(step2.servers, [
     { server: "1009", power: 20, rank: 9, metric_kind: "top10_power_b", observed_at: FRESH_TS },
     { server: "1010", power: 19, rank: 10, metric_kind: "top10_power_b", observed_at: FRESH_TS }
@@ -140,9 +140,30 @@ function mockRes() {
   assert.equal(overMerge.over_eight_limit, true);
   assert.ok(overMerge.ocr_warnings.includes("more_than_8_servers_detected_10"));
 
-  // R4/R5 unchecks 1009 & 1010 and confirms exact 8 -> feeds compareServerGroup & buildS7DiplomacyBrief
+  const refusedOver8 = finalizeConfirmedS7Grouping(overMerge.servers, { now: NOW });
+  assert.equal(refusedOver8.ok, false, "save must be refused when >8 servers remain selected");
+  assert.equal(refusedOver8.error, "too_many_servers_selected");
+  assert.equal(refusedOver8.selected_count, 10);
+  assert.equal(refusedOver8.servers.length, 10, "all 10 staging rows must be preserved without truncation");
+  assert.ok(refusedOver8.ocr_warnings.includes("more_than_8_servers_detected_10"));
+
+  // Unresolved conflict or unconfirmed unknown metric MUST also block save until explicitly confirmed
+  const refusedConflict = finalizeConfirmedS7Grouping(conflictMerge.servers, { now: NOW });
+  assert.equal(refusedConflict.ok, false, "unresolved conflict must require explicit confirmation");
+  assert.equal(refusedConflict.error, "unresolved_review_items");
+  assert.deepEqual(refusedConflict.unresolved_conflicts, ["1001"]);
+  assert.equal(refusedConflict.servers.length, 8, "existing rows must remain preserved");
+
+  const unknownMetricRows = step2.servers.map((r) => r.server === "1002" ? { ...r, metric_kind: "unknown", metric_needs_confirm: true } : r);
+  const refusedUnknownMetric = finalizeConfirmedS7Grouping(unknownMetricRows, { now: NOW });
+  assert.equal(refusedUnknownMetric.ok, false, "unknown metric must require explicit confirmation");
+  assert.equal(refusedUnknownMetric.error, "unresolved_review_items");
+  assert.deepEqual(refusedUnknownMetric.unresolved_metrics, ["1002"]);
+
+  // R4/R5 unchecks 1009 & 1010 and confirms exact 8 -> succeeds & feeds compareServerGroup & buildS7DiplomacyBrief
   overMerge.servers.forEach((r) => { if (r.server === "1009" || r.server === "1010") r.selected = false; });
   const confirmed = finalizeConfirmedS7Grouping(overMerge.servers, { now: NOW });
+  assert.equal(confirmed.ok, true);
   assert.equal(confirmed.servers.length, 8);
   const comp = compareServerGroup(confirmed, { own_server: "1004", own_alliance: "ALL4", now: NOW });
   assert.equal(comp.homogeneous_metrics, true);
@@ -258,10 +279,16 @@ function mockRes() {
       assert.equal(text.includes("_"), false, `Raw internal code leaked for ${code} in ${loc}: ${text}`);
     }
   }
+  const esMetricWarn = formatS7GroupingWarning("server_1004_metric_unconfirmed", "es");
+  assert.ok(esMetricWarn.includes("la captura"), `Spanish warning must use 'la captura', got: ${esMetricWarn}`);
+  assert.equal(esMetricWarn.includes("la capture"), false, "Spanish typo 'la capture' must be fixed");
 }
 
-// 7. UI checks & Vercel 12-function Hobby limit
+// 7. UI checks, save-refusal guard & Vercel 12-function Hobby limit
 {
+  const appJs = fs.readFileSync("app.js", "utf8");
+  assert.ok(appJs.includes('if(!finalized.ok){'), "app.js must refuse saving when finalizeConfirmedS7Grouping returns ok:false");
+  assert.ok(appJs.includes('too_many_servers_selected'), "app.js must display localized over-8 notice on refused save");
   const html = fs.readFileSync("index.html", "utf8");
   assert.ok(html.includes('id="s7GroupingUploadBtn"'));
   assert.ok(html.includes('id="s7GroupingFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple'));
