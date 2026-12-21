@@ -28,6 +28,7 @@ import {researchForAllianceManager} from "../lib/event-research-api.js";
 import {buildSeason7Guidance} from "../lib/season7-guidance.js";
 import {S7_PROFESSIONS_AND_SHOPS} from "../lib/season7-knowledge.js";
 import {buildS7DiplomacyBrief} from "../lib/season7-server-grouping.js";
+import {buildSeason7WarPlan} from "../lib/season7-war-plan.js";
 import {buildCanonicalSeasonPlan} from "../lib/season-canonical-registry.js";
 import {apiCopy,apiInline,apiSupplement,apiJoin,apiPublicCopy,adviceCopyScope,hasAdviceCopyScope,withAdviceCopyScope,
   localizedFreshnessInfo as freshnessInfo} from "../server/advice-copy-context.js";
@@ -1946,6 +1947,34 @@ return async function handler(req,res){
     };
     const advice=buildAllianceAdvice(canonicalState,loc,{canonicalRoleVerified:true});
     return res.status(200).json({ok:true,engine:`warboost-alliance-ai-v${ENGINE_VERSION}`,access_basis:"canonical_cloud_alliance_membership",declared_role:authorized.authorization.effective_role,...advice});
+  }
+  if(scope==="season7_war_plan"){
+    const authorized=await resolveAuthorizedAllianceAdviceContext(betaUser?.id,allianceServices);
+    if(!authorized.ok)return res.status(authorized.status).json({ok:false,error:authorized.error});
+    const cloudAlliance=authorized.alliance;
+    const reqAllianceId=String(req.body?.alliance_id||s?.alliance?.id||"").trim();
+    if(reqAllianceId&&reqAllianceId!==String(cloudAlliance.id||"")){
+      return res.status(403).json({ok:false,error:"alliance_scope_mismatch"});
+    }
+    const reqAllianceTag=String(req.body?.alliance_tag||"").trim();
+    if(reqAllianceTag&&normalizeAllianceTag(reqAllianceTag)!==normalizeAllianceTag(cloudAlliance.tag)){
+      return res.status(403).json({ok:false,error:"alliance_scope_mismatch"});
+    }
+    const canonicalState={
+      ...s,
+      player:{...(s?.player||{}),role:authorized.authorization.effective_role,server_id:cloudAlliance.server_id},
+      alliance:{...(s?.alliance||{}),id:cloudAlliance.id,tag:cloudAlliance.tag,name:cloudAlliance.name,server_id:cloudAlliance.server_id,members:authorized.roster}
+    };
+    const plan=buildSeason7WarPlan({
+      state:canonicalState,
+      planInput:req.body?.plan_input||{},
+      locale:loc,
+      now:Date.now(),
+      canonicalRoleVerified:true,
+      allianceScopeId:cloudAlliance.id
+    });
+    if(!plan.ok)return res.status(plan.restricted?403:400).json(plan);
+    return res.status(200).json({ok:true,access_basis:"canonical_cloud_alliance_membership",declared_role:authorized.authorization.effective_role,plan});
   }
   if(scope==="vs")return res.status(200).json({ok:true,...buildVsAdvice(s,loc)});
   if(scope==="season")return res.status(200).json({ok:true,...buildSeasonAdvice(s,loc)});

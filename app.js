@@ -44,6 +44,7 @@ import {selectSeasonProfile,saveSeasonProfile,mergeSeasonProfileState} from "./l
 import {legacySeasonReference} from "./lib/season-legacy-reference.js";
 import {buildSeasonManualGuidance} from "./lib/season-manual-guidance.js";
 import {parseServerGroupingCapture,applyServerGroupingCorrections,buildS7DiplomacyBrief} from "./lib/season7-server-grouping.js";
+import {getSeason7WarPlanCopy} from "./lib/season7-war-plan-copy.js";
 import {createWarBoostSupabaseAuthClient} from "./lib/browser-auth.js";
 import {isNativeWarBoost,mobileSessionStorage,configureMobileAuth} from "./lib/mobile-runtime.js";
 import {commercialSurface,publicOfferCopy} from "./lib/public-offer.js";
@@ -2599,6 +2600,14 @@ function renderSeasonManualCoach(s={}){
       allianceEl.innerHTML=`<strong>${esc(brief.alliance_heading)}</strong><ul>${brief.alliance_actions.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
       allianceEl.classList.remove("hidden");
     }else{allianceEl.innerHTML="";allianceEl.classList.add("hidden")}
+  }
+  const s7WarEntry=$("#s7WarPlanEntry");
+  if(s7WarEntry){
+    const showS7War=Boolean(roleVerified&&adviceAccess&&Number(model.season_number)===7);
+    s7WarEntry.classList.toggle("hidden",!showS7War);
+    const prevWrap=$("#s7WarPlanPreviewWrap");
+    if(prevWrap)prevWrap.classList.toggle("hidden",model.status==="active");
+    if(showS7War&&!$("#s7WarPlanPanel")?.classList.contains("hidden"))renderS7WarPlanContext();
   }
   const avoid=$("#seasonManualAvoid");
   const avoidList=brief?.avoid?.length?brief.avoid:model.avoid;
@@ -5397,6 +5406,97 @@ $("#s7GroupingApplyBtn")?.addEventListener("click",()=>{
   s7GroupingDraft=applyServerGroupingCorrections(s7GroupingDraft||{servers:[]},[{server:srv,power:pwrRaw===""?null:Number(pwrRaw),rank:rnkRaw===""?null:Number(rnkRaw),metric_kind:metric,source:"manual_entry"}]);
   state.season_grouping=s7GroupingDraft;
   renderS7GroupingBrief();
+});
+function renderS7WarPlanContext(){
+  const members=lifecycleActiveRosterMembers(state.alliance?.members||[],state.alliance?.roster_review||[],state.alliance?.former_members||[],state.alliance?.removal_tombstones||[]);
+  const availRows=(state.event_availability||[]).filter(r=>r?.event_type==="season"&&r?.status==="present"&&r?.source&&r.source!=="legacy");
+  const presentKeys=new Set(availRows.flatMap(r=>[r.canonical_member_key,r.lifecycle_key,r.member_key,r.name].filter(Boolean)));
+  const sumEl=$("#s7WarPlanReusedSummary");
+  if(sumEl){
+    const tag=state.alliance?.tag||"—";
+    const grpCount=Array.isArray(state.season_grouping?.servers)?state.season_grouping.servers.length:0;
+    sumEl.textContent=`[${tag}] · Roster: ${members.length} · ${t("s7_war_plan_avail_label")}: ${presentKeys.size} · 8-Server: ${grpCount}`;
+  }
+  const listEl=$("#s7WarPlanAvailList");
+  if(listEl){
+    const prevChecked=new Set([...listEl.querySelectorAll("input[type=checkbox]:checked")].map(el=>el.value));
+    const usePrev=listEl.childElementCount>0;
+    listEl.innerHTML=members.map((m,i)=>{
+      const key=String(m.canonical_member_key||m.lifecycle_key||m.member_key||m.player_id||rosterLifecycleKey(m)||`member:${i}`);
+      const name=String(m.name||m.nickname||key);
+      const checked=usePrev?prevChecked.has(key):(presentKeys.has(key)||presentKeys.has(name));
+      return `<label style="display:flex;align-items:center;gap:6px;font-size:.9rem"><input type="checkbox" value="${esc(key)}"${checked?" checked":""}><span>${esc(name)}</span></label>`;
+    }).join("");
+  }
+}
+function renderS7WarPlanResult(plan){
+  const out=$("#s7WarPlanOutput");if(!out)return;
+  const copy=getSeason7WarPlanCopy(lang);
+  const parts=[];
+  if(plan.preview_warning)parts.push(`<p class="notice warn">${esc(plan.preview_warning)}</p>`);
+  if(plan.plan_status==="conditional_preparation"){
+    parts.push(`<p class="notice warn"><strong>${esc(plan.conditional_banner)}</strong></p>`);
+    parts.push(`<p><strong>${esc(plan.missing_heading)}</strong></p><ul>${(plan.missing_required||[]).map(m=>`<li>${esc(m.text)}</li>`).join("")}</ul>`);
+  }else{
+    const prio=plan.priority_objective;
+    parts.push(`<p><strong>${esc(copy.priorityHeading)}:</strong> ${esc(prio?.name||"")}${prio?.location?` (${esc(prio.location)})`:""}</p>`);
+    if(plan.schedule?.display)parts.push(`<p><strong>${esc(copy.scheduleHeading)}:</strong> ${esc(plan.schedule.display)}</p>`);
+    if(plan.ordered_steps?.length>1)parts.push(`<p><strong>${esc(copy.stepsHeading)}</strong></p><ol>${plan.ordered_steps.map(s=>`<li>${esc(s.name)}${s.location?` — ${esc(s.location)}`:""}</li>`).join("")}</ol>`);
+    parts.push(`<p><strong>${esc(copy.groupsHeading)}</strong> (${esc(plan.plan_confidence_label||"")})</p>`);
+    for(const grp of plan.groups||[]){
+      parts.push(`<div style="margin:6px 0"><strong>${esc(grp.label)} (${grp.members.length})</strong><ul>${grp.members.map(m=>`<li>${esc(m.name)} — ${esc(m.power_display)} (${esc(m.power_source_label)}, ${esc(m.confidence_label)}) · ${esc(m.reason)}</li>`).join("")}</ul></div>`);
+    }
+  }
+  const dip=plan.diplomacy;
+  if(dip){
+    const confHtml=dip.confirmed_agreements?.length?`<ul>${dip.confirmed_agreements.map(d=>`<li>${esc(d.label)} — ${esc(d.status_label)}</li>`).join("")}</ul>`:`<p class="privacyText">${esc(copy.noConfirmedAgreements)}</p>`;
+    const sugHtml=dip.unconfirmed_suggestions?.length?`<ul>${dip.unconfirmed_suggestions.slice(0,4).map(d=>`<li>${esc(d.label)} (${esc(d.status_label)})</li>`).join("")}</ul>`:"";
+    parts.push(`<div style="margin:8px 0"><strong>${esc(dip.heading)}</strong>${dip.grouping_overview?`<p class="privacyText">${esc(dip.grouping_overview)}</p>`:""}<p style="margin:4px 0 2px"><em>${esc(copy.confirmedAgreements)}</em></p>${confHtml}${sugHtml?`<p style="margin:4px 0 2px"><em>${esc(copy.unconfirmedSuggestions)}</em></p>${sugHtml}`:""}</div>`);
+  }
+  if(plan.plan_b)parts.push(`<p><strong>${esc(plan.plan_b.heading)}:</strong> ${esc(plan.plan_b.body)}</p>`);
+  if(plan.warnings?.length)parts.push(`<p><strong>${esc(copy.warningsHeading)}</strong></p><ul>${plan.warnings.map(w=>`<li>${esc(w.text)}</li>`).join("")}</ul>`);
+  if(plan.alliance_message){
+    parts.push(`<div style="margin-top:8px"><strong>${esc(copy.messageHeading)}</strong><textarea id="s7WarPlanMsgBox" class="rosterImportText" rows="3" readonly>${esc(plan.alliance_message)}</textarea><button id="s7WarPlanCopyMsgBtn" class="secondaryBtn wideBtn" type="button" style="margin-top:6px">${esc(t("s7_war_plan_copy_btn"))}</button></div>`);
+  }
+  out.innerHTML=parts.join("");
+  $("#s7WarPlanCopyMsgBtn")?.addEventListener("click",async()=>{
+    const txt=$("#s7WarPlanMsgBox")?.value||"";
+    try{await navigator.clipboard?.writeText(txt)}catch{}
+    const st=$("#s7WarPlanStatus");if(st){st.className="notice";st.textContent=t("s7_war_plan_copied");st.classList.remove("hidden")}
+  });
+}
+$("#s7WarPlanOpenBtn")?.addEventListener("click",()=>{
+  if(!allianceCommandAccess().allowed)return;
+  const panel=$("#s7WarPlanPanel");if(!panel)return;
+  panel.classList.toggle("hidden");
+  if(!panel.classList.contains("hidden"))renderS7WarPlanContext();
+});
+$("#s7WarPlanForm")?.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(!allianceCommandAccess().allowed)return;
+  const st=$("#s7WarPlanStatus");
+  if(st){st.classList.add("hidden");st.textContent=""}
+  const availableKeys=[...document.querySelectorAll("#s7WarPlanAvailList input[type=checkbox]:checked")].map(el=>el.value);
+  const planInput={
+    targets_text:String($("#s7WarPlanTargets")?.value||""),
+    schedule_time:String($("#s7WarPlanSchedule")?.value||""),
+    schedule_tz:String($("#s7WarPlanTz")?.value||""),
+    diplomacy_text:String($("#s7WarPlanDiplomacy")?.value||""),
+    available_member_keys:availableKeys,
+    optional_notes:String($("#s7WarPlanNotes")?.value||""),
+    preview_mode:Boolean($("#s7WarPlanPreviewCheck")?.checked)
+  };
+  try{
+    const {response:r,json:j}=await fetchJsonBounded("/api/advice",{
+      method:"POST",
+      headers:authHeaders({"content-type":"application/json"}),
+      body:JSON.stringify({scope:"season7_war_plan",state,locale:lang,alliance_id:state.alliance?.id||"",alliance_tag:state.alliance?.tag||"",plan_input:planInput})
+    },25000);
+    if(r.ok&&j?.plan){renderS7WarPlanResult(j.plan);return}
+    if(st){st.className="notice warn";st.textContent=j?.preview_warning||j?.message||t("s7_war_plan_restricted");st.classList.remove("hidden")}
+  }catch{
+    if(st){st.className="notice warn";st.textContent=t("sync_needed");st.classList.remove("hidden")}
+  }
 });
 function seasonAdviceContextKey(){return JSON.stringify([state.player_id,state.player?.server_id,lang,state.season?.number,state.season?.lifecycle,state.season?.updated_at,state.season?.day,state.season?.progress_pct,state.season?.profession,state.season?.resistance])}
 $("#seasonAdviceBtn").addEventListener("click",async()=>{

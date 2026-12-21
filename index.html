@@ -346,6 +346,26 @@
       <div id="seasonManualPriorities" class="seasonManualPriorities"></div>
       <div id="seasonTodayAndNext" class="seasonManualPriorities"></div>
       <div id="seasonAllianceAdvice" class="seasonManualPriorities hidden"></div>
+      <div id="s7WarPlanEntry" class="hidden" style="margin-top:10px">
+        <button id="s7WarPlanOpenBtn" class="primaryAction wideBtn" type="button" data-i18n="s7_war_plan_btn">Générer un plan de guerre de saison</button>
+        <div id="s7WarPlanPanel" class="hidden" style="margin-top:10px">
+          <div class="sectionTitle"><h3 data-i18n="s7_war_plan_title">Plan de guerre Saison 7 (R4/R5)</h3><span class="pill">R5/R4</span></div>
+          <p class="privacyText" data-i18n="s7_war_plan_help">Réutilise automatiquement ton roster, les disponibilités confirmées, les puissances enregistrées et le regroupement des 8 serveurs. Complète uniquement les informations manquantes.</p>
+          <div id="s7WarPlanReusedSummary" class="notice" style="margin:8px 0"></div>
+          <form id="s7WarPlanForm" class="settingsForm">
+            <div class="field"><label for="s7WarPlanTargets" data-i18n="s7_war_plan_targets_label">Objectifs / villes ou bâtiments confirmés (1 par ligne, dans l’ordre : Nom | Lieu optionnel)</label><textarea id="s7WarPlanTargets" class="rosterImportText" rows="3" data-i18n-placeholder="s7_war_plan_targets_placeholder" placeholder="Ville niv. 4 | Secteur Nord"></textarea></div>
+            <div class="field"><label for="s7WarPlanSchedule" data-i18n="s7_war_plan_schedule_label">Horaires en jeu (optionnel)</label><input id="s7WarPlanSchedule" class="fieldInput" type="text" maxlength="64" data-i18n-placeholder="s7_war_plan_schedule_placeholder" placeholder="Samedi 20:00"></div>
+            <div class="field"><label for="s7WarPlanTz" data-i18n="s7_war_plan_tz_label">Fuseau horaire (optionnel)</label><input id="s7WarPlanTz" class="fieldInput" type="text" maxlength="48" data-i18n-placeholder="s7_war_plan_tz_placeholder" placeholder="UTC / Heure serveur"></div>
+            <div class="field"><label for="s7WarPlanDiplomacy" data-i18n="s7_war_plan_diplomacy_label">Statut des alliances (optionnel, 1 par ligne : Tag/Serveur | alliée/adverse/neutre/non confirmé | confirmé/suggestion)</label><textarea id="s7WarPlanDiplomacy" class="rosterImportText" rows="3" data-i18n-placeholder="s7_war_plan_diplomacy_placeholder" placeholder="SRV1002 | alliée | confirmé"></textarea></div>
+            <div class="field"><label data-i18n="s7_war_plan_avail_label">Joueurs disponibles confirmés (pré-rempli depuis les disponibilités explicites)</label><div id="s7WarPlanAvailList" style="max-height:160px;overflow:auto;display:grid;gap:4px"></div></div>
+            <div id="s7WarPlanPreviewWrap" class="field hidden"><label style="display:flex;align-items:center;gap:8px"><input id="s7WarPlanPreviewCheck" type="checkbox"><span data-i18n="s7_war_plan_preview_label">Mode prévisualisation (S7 non encore confirmée active)</span></label></div>
+            <details class="seasonCollapsible"><summary data-i18n="s7_war_plan_optional_heading">Champs complémentaires (optionnels)</summary><div class="seasonCollapsibleBody"><div class="field"><label for="s7WarPlanNotes" data-i18n="s7_war_plan_notes_label">Consigne R4/R5 complémentaire (optionnel)</label><textarea id="s7WarPlanNotes" class="rosterImportText" rows="2" maxlength="240"></textarea></div></div></details>
+            <button id="s7WarPlanGenerateBtn" class="primaryAction wideBtn" type="submit" data-i18n="s7_war_plan_generate_btn">Construire le plan S7</button>
+          </form>
+          <div id="s7WarPlanStatus" class="notice warn hidden" role="status" aria-live="polite" style="margin-top:8px"></div>
+          <div id="s7WarPlanOutput" class="seasonManualTopicAnswer" aria-live="polite" style="margin-top:10px"></div>
+        </div>
+      </div>
       <div id="seasonManualAvoid" class="seasonManualAvoid"></div>
       <details id="seasonDetailsCollapsible" class="seasonCollapsible">
         <summary data-i18n="season_details_heading">Détails & plan sur 7 jours</summary>
