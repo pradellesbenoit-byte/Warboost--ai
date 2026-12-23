@@ -647,3 +647,11 @@ html[dir="rtl"] .acqOptionHead{direction:rtl}
 .canyonSummaryText{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font:inherit;font-size:12px;color:#e5edf8;user-select:text}
 .canyonCompactSummary .stormScheduleNote{margin:0}
 .canyonCompactSummary .smallBtn{justify-self:start;min-height:44px}
+
+.publicPricingCard{margin:0 0 12px;padding:14px 16px;border:1px solid rgba(111,216,255,.28);border-radius:18px;background:linear-gradient(135deg,rgba(47,94,255,.12),rgba(20,199,179,.07)),#0b1322}
+.publicPricingCard h2{margin:0 0 10px;font-size:18px;line-height:1.25}
+.publicPricingFacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.publicPricingFacts li{min-width:0;padding:10px 11px;border:1px solid #263a58;border-radius:13px;background:rgba(8,15,27,.72);font-size:13px;font-weight:800;line-height:1.4;overflow-wrap:anywhere}
+.publicPricingCard p{margin:9px 0 0;color:#cbd8ea;font-size:11px;line-height:1.45}
+.publicPricingCard small{display:block;margin-top:7px;color:#9aabc2;font-size:10px;line-height:1.4}
+@media(max-width:520px){.publicPricingCard{padding:13px}.publicPricingCard h2{font-size:17px}.publicPricingFacts{grid-template-columns:1fr}}
