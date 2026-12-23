@@ -653,5 +653,10 @@ html[dir="rtl"] .acqOptionHead{direction:rtl}
 .publicPricingFacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
 .publicPricingFacts li{min-width:0;padding:10px 11px;border:1px solid #263a58;border-radius:13px;background:rgba(8,15,27,.72);font-size:13px;font-weight:800;line-height:1.4;overflow-wrap:anywhere}
 .publicPricingCard p{margin:9px 0 0;color:#cbd8ea;font-size:11px;line-height:1.45}
-.publicPricingCard small{display:block;margin-top:7px;color:#9aabc2;font-size:10px;line-height:1.4}
-@media(max-width:520px){.publicPricingCard{padding:13px}.publicPricingCard h2{font-size:17px}.publicPricingFacts{grid-template-columns:1fr}}
+.publicTrust{margin-top:13px;padding-top:11px;border-top:1px solid #263a58}
+.publicTrust h3{margin:0 0 7px;font-size:13px;line-height:1.35}
+.publicTrustFacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0;padding:0;list-style:none}
+.publicTrustFacts li{padding:7px 9px;border-radius:9px;background:rgba(8,15,27,.5);color:#cbd8ea;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.publicTrustLinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+.publicTrustLinks a{min-height:44px;display:inline-flex;align-items:center;padding:8px 10px;border:1px solid #294564;border-radius:9px;color:#9edcff;font-size:11px;font-weight:700}
+@media(max-width:520px){.publicPricingCard{padding:13px}.publicPricingCard h2{font-size:17px}.publicPricingFacts,.publicTrustFacts{grid-template-columns:1fr}}

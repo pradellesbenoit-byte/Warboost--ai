@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {access,readFile} from "node:fs/promises";
 import {DOMParser} from "@xmldom/xmldom";
-import {INTL_SEO_PAGES,INTL_SEO_CODES,SITE_ORIGIN,pageCanonicalUrl,renderSitemapXml} from "../lib/intl-seo-pages.js";
+import {INTL_SEO_PAGES,INTL_SEO_CODES,INTL_PUBLIC_TRUST_COPY,SITE_ORIGIN,pageCanonicalUrl,renderSitemapXml} from "../lib/intl-seo-pages.js";
 
 const read=path=>readFile(path,"utf8");
 const attr=(tag,name)=>{
@@ -35,13 +35,15 @@ const expectedHreflangs=new Map([
   ...INTL_SEO_CODES.map(code=>[code,pageCanonicalUrl(code)])
 ]);
 
-const expectedDescription="Outil compagnon indépendant : scans de progression, conseils IA d’escouade et de technologie, outils d’organisation d’alliance R4/R5.";
-const expectedTitle="WarBoost – Coach IA et outils pour les joueurs";
+const expectedDescription="Outil compagnon indépendant : scans gratuits par captures d’écran, conseils IA et outils d’alliance. Aucun accès direct au compte de jeu ni automatisation.";
+const expectedTitle="WarBoost – Scans gratuits et coach IA pour les joueurs";
 const expectedUrls=[
   `${SITE_ORIGIN}/`,
   ...INTL_SEO_CODES.map(code=>pageCanonicalUrl(code)),
   `${SITE_ORIGIN}/security.html`,
-  `${SITE_ORIGIN}/privacy.html`
+  `${SITE_ORIGIN}/privacy.html`,
+  `${SITE_ORIGIN}/legal.html`,
+  `${SITE_ORIGIN}/cgv.html`
 ];
 
 const source=await read("index.html");
@@ -61,12 +63,16 @@ for(const html of [source,output]){
   assert.equal(oneMeta(html,"property","og:description"),expectedDescription);
   assert.equal(oneMeta(html,"property","og:site_name"),"WarBoost");
   assert.equal(oneMeta(html,"property","og:type"),"website");
+  assert.equal(oneMeta(html,"property","og:locale"),"fr_FR");
   assert.equal(oneMeta(html,"property","og:url"),`${SITE_ORIGIN}/`);
-  assert.equal(oneMeta(html,"property","og:image"),`${SITE_ORIGIN}/warboost-icon-512.png`);
+  assert.equal(robotsDirectives(html).join(","),"index,follow");
+  assert.equal(tags(html,"meta").some(tag=>attr(tag,"property")?.toLowerCase()==="og:image"),false,
+    "omit an OG image until a true 1200x630 share image is available");
   assert.equal(oneMeta(html,"name","twitter:card"),"summary");
   assert.equal(oneMeta(html,"name","twitter:title"),expectedTitle);
   assert.equal(oneMeta(html,"name","twitter:description"),expectedDescription);
-  assert.equal(oneMeta(html,"name","twitter:image"),`${SITE_ORIGIN}/warboost-icon-512.png`);
+  assert.equal(tags(html,"meta").some(tag=>attr(tag,"name")?.toLowerCase()==="twitter:image"),false,
+    "do not advertise the square app icon as a share card");
   const jsonLd=[...html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
   assert.equal(jsonLd.length,1);
   const website=JSON.parse(jsonLd[0][1]);
@@ -79,6 +85,13 @@ for(const html of [source,output]){
   });
   assert.doesNotMatch(website.description,/Last War|FUNFLY/i);
   assert.match(html,/data-i18n="independent_disclaimer"[^>]*>WarBoost est un outil compagnon indépendant pour les joueurs de Last War: Survival\./);
+  assert.match(html,/class="publicTrust"/);
+  const pricingSection=html.match(/<section class="publicPricingCard"[^>]*>/);
+  assert.ok(pricingSection,"public offer must be present in the initial HTML");
+  assert.doesNotMatch(pricingSection[0],/\bhidden\b|aria-hidden=["']true["']|display:\s*none/i,
+    "public offer must not be hidden before sign-in");
+  assert.match(html,/href="\/security\.html"[^>]*data-i18n="public_security_nav"/);
+  assert.match(html,/href="\/legal\.html"[^>]*data-i18n="legal_notice"/);
   assert.match(html,/<meta name="warboost-build" content="2\.5\.32-HF8\.6\.34-shop-observations-r2"/);
   assert.match(html,/<link rel="manifest" href="\/manifest\.webmanifest"/);
 }
@@ -98,7 +111,7 @@ for(const page of INTL_SEO_PAGES){
   seenTitles.add(titleText);seenDescriptions.add(descText);
   assert.doesNotMatch(titleText,/Last War|FUNFLY/i,`${page.code}: no trademark in title`);
   assert.doesNotMatch(descText,/Last War|FUNFLY/i,`${page.code}: no trademark in description`);
-  assert.doesNotMatch(html,/<meta\b[^>]*name=["']robots["'][^>]*noindex/i,`${page.code}: must be indexable`);
+  assert.deepEqual(robotsDirectives(html),["index","follow"],`${page.code}: should be indexable`);
   const canonical=tags(html,"link").filter(tag=>attr(tag,"rel")?.toLowerCase()==="canonical");
   assert.equal(canonical.length,1,`${page.code}: one canonical`);
   assert.equal(attr(canonical[0],"href"),pageCanonicalUrl(page.code),`${page.code}: self canonical`);
@@ -113,6 +126,11 @@ for(const page of INTL_SEO_PAGES){
   assert.equal(parsed.inLanguage,page.code);
   assert.match(html,/Last War: Survival/i,`${page.code}: must clearly mention independence from Last War: Survival`);
   assert.match(html,/FUNFLY/i,`${page.code}: must clearly mention independence from FUNFLY`);
+  assert.ok(INTL_PUBLIC_TRUST_COPY[page.code]?.summary.includes("WarBoost"),`${page.code}: localized trust summary`);
+  assert.ok(INTL_PUBLIC_TRUST_COPY[page.code]?.payment,`${page.code}: localized payment availability`);
+  assert.ok(html.includes(INTL_PUBLIC_TRUST_COPY[page.code].summary),`${page.code}: trust facts are visible in initial HTML`);
+  assert.ok(html.includes(INTL_PUBLIC_TRUST_COPY[page.code].payment),`${page.code}: payment terms are visible in initial HTML`);
+  assert.ok(html.includes('href="/security.html"')&&html.includes('href="/legal.html"'),`${page.code}: visible trust links`);
   assert.match(html,new RegExp(`href="/\\?lang=${page.appLang.replace("-","\\-")}"`),`${page.code}: CTA must launch app in matching language`);
   for(const target of INTL_SEO_CODES){
     assert.ok(html.includes(`href="/${target}"`),`${page.code}: language switcher missing /${target}`);
@@ -140,7 +158,7 @@ assert.deepEqual(sitemapUrls,expectedUrls);
 assert.equal(new Set(sitemapUrls).size,sitemapUrls.length);
 const xhtmlLinks=[...document.getElementsByTagNameNS("http://www.w3.org/1999/xhtml","link")];
 assert.equal(xhtmlLinks.length,23*23,"expected 23 reciprocal xhtml:link alternates on each of the 23 cluster URLs");
-for(const forbidden of ["/legal.html","/delete-account.html","/reset-password.html","/offline.html","/support-admin.html","/admin-analytics.html","/api/"]){
+for(const forbidden of ["/delete-account.html","/reset-password.html","/offline.html","/support-admin.html","/admin-analytics.html","/api/"]){
   assert.equal(sitemap.includes(forbidden),false,`sitemap must not include ${forbidden}`);
 }
 assert.equal(await read("web-dist/sitemap.xml"),sitemap);
@@ -159,9 +177,38 @@ for(const [page,requireFollow] of [
   }
 }
 
-for(const page of ["privacy.html","security.html"]){
+const staticDescriptions=new Set();
+for(const [page,canonicalUrl,titlePattern] of [
+  ["privacy.html","https://warboost.fr/privacy.html",/<title>WarBoost — Politique de confidentialité<\/title>/],
+  ["security.html","https://warboost.fr/security.html",/<title>WarBoost — Sécurité (?:&amp;|&) confidentialité<\/title>/],
+  ["legal.html","https://warboost.fr/legal.html",/<title>WarBoost — Mentions légales<\/title>/],
+  ["cgv.html","https://warboost.fr/cgv.html",/<title>WarBoost — Conditions générales de vente<\/title>/]
+]){
   const html=await read(`web-dist/${page}`);
-  assert.match(html,/<title>WarBoost — (Politique de confidentialité|Sécurité &amp; confidentialité|Sécurité & confidentialité)<\/title>/);
+  assert.match(html,titlePattern);
+  const title=html.match(/<title>([\s\S]*?)<\/title>/i)?.[1];
+  const description=oneMeta(html,"name","description");
+  assert.ok(description.length>50,`${page}: descriptive summary`);
+  assert.equal(staticDescriptions.has(description),false,`${page}: distinct description`);
+  staticDescriptions.add(description);
+  assert.deepEqual(robotsDirectives(html),["index","follow"],`${page}: public page remains indexable`);
+  const canonicalTags=tags(html,"link").filter(tag=>attr(tag,"rel")?.toLowerCase()==="canonical");
+  assert.equal(canonicalTags.length,1,`${page}: exactly one canonical`);
+  assert.equal(attr(canonicalTags[0],"href"),canonicalUrl,`${page}: self-canonical`);
+  assert.equal(oneMeta(html,"property","og:title"),title,`${page}: OG title matches page`);
+  assert.equal(oneMeta(html,"property","og:description"),description,`${page}: OG description matches page`);
+  assert.equal(oneMeta(html,"property","og:type"),"website");
+  assert.equal(oneMeta(html,"property","og:site_name"),"WarBoost");
+  assert.equal(oneMeta(html,"property","og:locale"),"fr_FR");
+  assert.equal(oneMeta(html,"property","og:url"),canonicalUrl,`${page}: OG URL matches canonical`);
+  assert.equal(oneMeta(html,"name","twitter:card"),"summary");
+  assert.equal(oneMeta(html,"name","twitter:title"),title);
+  assert.equal(oneMeta(html,"name","twitter:description"),description);
+  const jsonLd=[...html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.equal(jsonLd.length,1,`${page}: one factual JSON-LD block`);
+  const data=JSON.parse(jsonLd[0][1]);
+  assert.equal(data["@type"],"WebPage");assert.equal(data.url,canonicalUrl);assert.equal(data.inLanguage,"fr");
+  assert.match(html,/<h1\b/);
 }
 
 await access("web-dist/warboost-icon-512.png");

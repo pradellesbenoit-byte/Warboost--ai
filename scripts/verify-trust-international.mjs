@@ -107,16 +107,18 @@ for(const locale of locales){
 }
 test("French official text: source translation stays synchronized and launch pages carry the required facts",async()=>{
   assert.deepEqual(TRUST_PAGE_SOURCE,sources.messages);
-  const strip=html=>html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,"");
+  const strip=html=>(html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/)?.[1]||html)
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,"");
   for(const page of TRANSLATED_PAGES){
     const original=execFileSync("git",["--no-optional-locks","show",`678a33d:${page}.html`],{encoding:"utf8"});
     const previousStripe="<strong>Stripe</strong> : préparation TEST seulement, si activée. Cette passe ne change aucun paiement ; pas d’accès au compte Last War.";
-    const launchStripe="<strong>Stripe</strong> : aucun paiement n’est traité aujourd’hui ; Stripe n’interviendra qu’à l’ouverture de l’offre PRO payante. Pas d’accès au compte Last War.";
+    const launchStripe="<strong>Stripe</strong> : les paiements de l’abonnement WarBoost PRO sont traités par Stripe lorsque l’abonnement est disponible. Scans gratuits et illimités. PRO optionnel : 4,99 € TTC/mois, renouvellement automatique, résiliable à tout moment. La disponibilité du paiement est indiquée dans l’application.";
     if(page==="security")assert.equal(original.split(previousStripe).length,2,"only the known Stripe TEST entry may change");
     const expected=page==="security"?original.replace(previousStripe,launchStripe):original;
     assert.equal(strip(await readFile(page+".html","utf8")),strip(expected));
   }
   const legal=await readFile("legal.html","utf8"),privacy=await readFile("privacy.html","utf8"),cgv=await readFile("cgv.html","utf8");
+  const security=await readFile("security.html","utf8");
   assert.match(legal,/mise à jour du 19 décembre 2026/);
   assert.match(privacy,/mise à jour du 14 décembre 2026/);
   assert.match(legal,/<a href="\/cgv\.html">conditions générales de vente en vigueur<\/a>/);
@@ -150,8 +152,12 @@ test("French official text: source translation stays synchronized and launch pag
     "portabilité","n’a pas encore vérifié la région effective","indépendant de Last War/FUNFLY",
     "mise à jour du 14 décembre 2026","recadre ou masque les données privées non nécessaires",
     "fichiers que tu es autorisé à transmettre","limiter les données de tiers au strict nécessaire",
-    "limiter leur partage au strict nécessaire"])
+    "limiter leur partage au strict nécessaire","Stripe","4,99 € TTC/mois","renouvellement automatique",
+    "La disponibilité du paiement est indiquée dans l’application"])
     assert.ok(privacy.toLowerCase().includes(fact.toLowerCase()),`privacy fact missing: ${fact}`);
+  assert.match(security,/les paiements de l’abonnement WarBoost PRO sont traités par Stripe lorsque l’abonnement est disponible/);
+  assert.match(security,/La disponibilité du paiement est indiquée dans l’application/);
+  assert.doesNotMatch(`${security}\n${privacy}`,/aucun paiement n’est traité aujourd’hui|offre PRO payante ouvre|futur PRO/i);
   for(const html of [legal,privacy,await readFile("security.html","utf8")])
     assert.doesNotMatch(html,/Stripe TEST|préparation TEST|Checkout · TEST|À COMPLÉTER AVANT LIVE/);
   for(const page of Object.keys(TRUST_PAGE_KEYS)){

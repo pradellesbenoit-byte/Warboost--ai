@@ -1,4 +1,4 @@
-// Public FREE launch on warboost.fr: the PRO offer is "coming soon", no TEST
+// Public FREE launch on warboost.fr: scans stay free; PRO is optional, no TEST
 // or purchase surface is rendered, and the API refuses every Stripe TEST path
 // on the public hosts while the isolated test host keeps working.
 // Synthetic only: PGlite fixture, mocked fetch, no network, no real account.
@@ -39,9 +39,17 @@ await test("23 locales carry the public offer copy, without beta/TEST wording",a
     for(const key of ["commercial_preview_title","commercial_preview_note","commercial_payment_not_ready","beta_release_label","beta_pro_short","beta_access_title","tagline"])
       assert.ok(!FORBIDDEN.test(t(key)),`${locale}.${key}: ${t(key)}`);
   }
-  assert.equal(PUBLIC_OFFER_COPY.fr.status,"Prochainement disponible");
+  assert.equal(PUBLIC_OFFER_COPY.fr.status,"PRO en option");
   assert.equal(PUBLIC_OFFER_COPY.fr.price,"4,99 € TTC / mois");
-  assert.match(PUBLIC_OFFER_COPY.fr.note,/Accès gratuit sans paiement/);
+  assert.match(PUBLIC_OFFER_COPY.fr.note,/Scans gratuits et illimités/);
+  assert.match(PUBLIC_OFFER_COPY.fr.note,/renouvellement automatique/);
+  assert.match(PUBLIC_OFFER_COPY.fr.note,/résiliation à tout moment/);
+  assert.match(PUBLIC_OFFER_COPY.fr.note,/disponibilité du paiement est indiquée dans l’application/);
+  const trustKeys=["public_trust_title","public_trust_credentials","public_trust_no_direct_access","public_trust_no_bot","public_trust_screenshots","public_trust_independent"];
+  for(const locale of locales){
+    const t=translator(locale);
+    for(const key of trustKeys)assert.ok(t(key).trim()&&t(key)!==key,`${locale}.${key} must be localized`);
+  }
 });
 
 await test("surface: public hosts never get TEST; LIVE needs a server-ready state; native stays native",async()=>{
