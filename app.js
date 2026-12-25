@@ -1585,12 +1585,25 @@ async function fetchJsonBounded(input,init={},timeoutMs=12000){
   }finally{finish()}
 }
 
+let cloudInitPromise=null;
 async function initCloudAuth(){
-  cloud=null;cloudSession=null;cloudRecoveryRedirect="";cloudDataConfig={url:"",key:""};cloudProfileVerified=false;canonicalRosterReady=false;cloudInit={status:"loading-config",configured:false,transport:"direct-supabase-auth-api",error:null};renderAuth();
+  if(cloudInitPromise)return cloudInitPromise;
+  if(cloudSession||cloudInit.status==="ready")return;
+  cloudInit={status:"loading-config",configured:false,transport:"direct-supabase-auth-api",error:null};
+  cloudInitPromise=loadCloudAuth();
+  try{renderAuth();await cloudInitPromise}
+  finally{cloudInitPromise=null;renderAuth()}
+}
+async function loadCloudAuth(){
   let cfg;
   try{
-    const {response:r,json}=await fetchJsonBounded("/api/cloud-config",{cache:"no-store"},8000);cfg=json;
-    if(!r.ok)throw Object.assign(new Error("cloud-config request failed"),{code:"cloud_config_unreachable"});
+    // Bound the body as well as the headers: a stalled JSON response must allow retry.
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+    try{
+      const response=await fetch("/api/cloud-config",{cache:"no-store",signal:controller.signal});
+      if(!response.ok)throw new Error("cloud_config_unreachable");
+      cfg=await response.json();
+    }finally{clearTimeout(timer)}
   }catch(error){cloudInit={status:"config-unreachable",configured:false,transport:"direct-supabase-auth-api",error:error?.code||error?.name||"network"};renderAuth();renderBeta();return}
   if(!cfg?.configured||!cfg?.url||!cfg?.key){cloudInit={status:"config-missing",configured:false,transport:"direct-supabase-auth-api",error:"missing_config"};renderAuth();renderBeta();return}
   cloudRecoveryRedirect=/^https:\/\//i.test(String(cfg?.recovery_redirect_url||""))?String(cfg.recovery_redirect_url):"";
@@ -1760,7 +1773,8 @@ async function applySessionCore(session){
       proState={active:false,status:"free",configured:false,plan:null,beta:true,payments_enabled:false,commercial_preview:true,subscription:null};
       betaState={release:true,enforced:false,configured:false,allowed:false,access_status:"sign-in-required",consent_version:BETA_CONSENT_VERSION,payments_enabled:false,pro_included:true};
        clearActiveProfileAvatarFromMemory();
-      clearSignedOutAuthUi();
+      // Guest bootstrap must not wipe input entered while configuration was pending.
+      clearSignedOutAuthUi(cloudInitPromise&&!previousUserId?{documentRef:null}:undefined);
       try{resetPendingScanUi()}catch{}
       void restorePendingScans();
     }
@@ -1829,9 +1843,23 @@ function renderAuth(){
   $("#authLoggedIn")?.classList.toggle("hidden",!logged);
   if($("#authPill"))$("#authPill").textContent=logged?t("connected"):(cloudInit.status==="ready"?t("ready"):t("local"));
   if(logged&&$("#authIdentity"))$("#authIdentity").textContent=`WarBoost · ${cloudSession.user.email||""}`;
-  if(!logged&&pendingAuthEmail())revealEmailConfirmation(pendingAuthEmail());
-  const msg=$("#authMessage");
-  if(!logged&&msg&&["config-missing","config-unreachable","client-error","auth-unreachable"].includes(cloudInit.status)){msg.className="notice warn";msg.textContent=cloudAuthFailureMessage()}
+  if(!logged&&!cloudInitPromise&&cloudInit.status==="ready"&&pendingAuthEmail())revealEmailConfirmation(pendingAuthEmail());
+  const msg=$("#authMessage"),initPending=Boolean(cloudInitPromise);
+  const initFailed=["config-missing","config-unreachable","client-error","auth-unreachable"].includes(cloudInit.status);
+  const retry=$("#authCloudRetryBtn");
+  if(retry){retry.classList.toggle("hidden",logged||!initFailed);retry.disabled=initPending}
+  if(!logged&&msg&&(initPending||initFailed)){
+    msg.className=`notice${initPending?"":" warn"}`;
+    msg.textContent=initPending?t("syncing"):cloudAuthFailureMessage();
+    msg.dataset.cloudInitMessage="true";
+    msg.classList.remove("hidden");
+  }else if(msg?.dataset.cloudInitMessage==="true"){
+    msg.className="notice hidden";msg.textContent="";delete msg.dataset.cloudInitMessage;
+  }
+  if(!logged){
+    const controlsWaiting=initPending||initFailed||Boolean(finishAuthLoading);
+    for(const id of ["loginBtn","signupBtn","verifyOtpBtn","resendOtpBtn","forgotPasswordBtn"]){const control=$("#"+id);if(control)control.disabled=controlsWaiting}
+  }
   renderBeta();renderPro();
 }
 function renderBeta(){
@@ -1864,10 +1892,12 @@ function renderBeta(){
   $$('.moduleCard').forEach(x=>{const locked=Boolean(checking||!cloudSession?.user||(betaState.enforced&&!betaState.allowed)||(restoreFailed&&!betaPrivateDataVisible()));x.classList.toggle("betaLocked",locked);x.setAttribute("aria-disabled",locked?"true":"false")});
   const fab=$("#betaFeedbackBtn");if(fab)fab.classList.toggle("hidden",Boolean(!cloudSession?.user||(betaState.enforced&&!betaState.allowed)));
 }
-function authMessage(text,ok=false){const el=$("#authMessage");if(!el)return;el.className=`notice${ok?"":" warn"}`;el.textContent=text}
+function authMessage(text,ok=false){const el=$("#authMessage");if(!el)return;delete el.dataset.cloudInitMessage;el.className=`notice${ok?"":" warn"}`;el.textContent=text}
 
-function pendingAuthEmail(){return String(localStorage.getItem(PENDING_AUTH_EMAIL_KEY)||"").trim().toLowerCase()}
-function rememberPendingAuthEmail(email){const value=String(email||"").trim().toLowerCase();if(value)localStorage.setItem(PENDING_AUTH_EMAIL_KEY,value);return value}
+function normalizeAuthEmail(email){return String(email||"").replace(/\u3000/g," ").trim().toLowerCase()}
+function normalizeAuthOtp(value){return String(value||"").replace(/[０-９]/g,d=>String.fromCharCode(d.charCodeAt(0)-0xfee0)).replace(/\D/g,"")}
+function pendingAuthEmail(){return normalizeAuthEmail(localStorage.getItem(PENDING_AUTH_EMAIL_KEY)||"")}
+function rememberPendingAuthEmail(email){const value=normalizeAuthEmail(email);if(value)localStorage.setItem(PENDING_AUTH_EMAIL_KEY,value);return value}
 function clearPendingAuthEmail(){localStorage.removeItem(PENDING_AUTH_EMAIL_KEY)}
 function revealEmailConfirmation(email){
   const value=rememberPendingAuthEmail(email||pendingAuthEmail());
@@ -2234,6 +2264,12 @@ async function reconcileAuthenticatedRuntime(reason="runtime",{force=false}={}){
 }
 async function performIdleResume(reason="idle-return"){
   if(idleResumeInFlight)return idleResumeInFlight;
+  // No Auth transport to verify yet. Only the masked public UI is available.
+  if(!cloudSession&&cloudInit.status!=="ready"){
+    startForegroundRefreshes();
+    await loadingScreen?.hide();
+    return {ok:true,skipped:true,reason:"guest-cloud-pending"};
+  }
   const task=(async()=>{
     loadingScreen?.show("resume","cloud");
     // Do not reset scan/form state. Unsafe temporary work defers navigation and
@@ -6244,7 +6280,7 @@ $("#proActionBtn")?.addEventListener("click",openProAction);
 function bindAuthControls(){
 $("#loginBtn")?.addEventListener("click",async()=>{
   if(!cloud)return authMessage(cloudAuthFailureMessage());
-  const email=$("#authEmail").value.trim().toLowerCase(),password=$("#authPassword").value;
+  const email=normalizeAuthEmail($("#authEmail").value),password=$("#authPassword").value;
   if(!email||!password)return authMessage(t("auth_invalid"));
   setAuthBusy(true);
   try{
@@ -6260,7 +6296,7 @@ $("#loginBtn")?.addEventListener("click",async()=>{
 });
 $("#forgotPasswordBtn")?.addEventListener("click",async()=>{
   if(!cloud)return authMessage(cloudAuthFailureMessage());
-  const email=$("#authEmail").value.trim().toLowerCase();
+  const email=normalizeAuthEmail($("#authEmail").value);
   if(!email)return authMessage(t("password_reset_enter_email"));
   setAuthBusy(true);
   try{
@@ -6273,7 +6309,7 @@ $("#forgotPasswordBtn")?.addEventListener("click",async()=>{
 });
 $("#signupBtn")?.addEventListener("click",async()=>{
   if(!cloud)return authMessage(cloudAuthFailureMessage());
-  const email=$("#authEmail").value.trim().toLowerCase(),password=$("#authPassword").value;
+  const email=normalizeAuthEmail($("#authEmail").value),password=$("#authPassword").value;
   if(!email||password.length<6)return authMessage(t("auth_invalid"));
   setAuthBusy(true);
   try{
@@ -6289,7 +6325,7 @@ $("#signupBtn")?.addEventListener("click",async()=>{
 });
 $("#verifyOtpBtn")?.addEventListener("click",async()=>{
   if(!cloud)return authMessage(cloudAuthFailureMessage());
-  const email=pendingAuthEmail()||$("#authEmail").value.trim().toLowerCase(),token=$("#authOtp").value.replace(/\D/g,"");
+  const email=pendingAuthEmail()||normalizeAuthEmail($("#authEmail").value),token=normalizeAuthOtp($("#authOtp").value);
   if(!email)return authMessage(t("auth_invalid"));
   if(token.length<6||token.length>8)return authMessage(t("otp_full"));
   setAuthBusy(true);
@@ -6303,7 +6339,7 @@ $("#verifyOtpBtn")?.addEventListener("click",async()=>{
 });
 $("#resendOtpBtn")?.addEventListener("click",async()=>{
   if(!cloud)return authMessage(cloudAuthFailureMessage());
-  const email=$("#authEmail").value.trim().toLowerCase()||pendingAuthEmail();
+  const email=normalizeAuthEmail($("#authEmail").value)||pendingAuthEmail();
   if(!email)return authMessage(t("auth_invalid"));
   setAuthBusy(true);
   try{
@@ -6312,6 +6348,11 @@ $("#resendOtpBtn")?.addEventListener("click",async()=>{
     revealEmailConfirmation(email);authMessage(t("auth_confirmation_resent"),true);
   }catch{authMessage(t("auth_cloud_unreachable"))}
   finally{setAuthBusy(false)}
+});
+$("#authCloudRetryBtn")?.addEventListener("click",async()=>{
+  if(cloudSession||cloudInitPromise||finishAuthLoading)return;
+  try{await initCloudAuth()}
+  catch(error){cloudInit={status:"auth-unreachable",configured:Boolean(cloudDataConfig.url),transport:"direct-supabase-auth-api",error:error?.code||"auth_unreachable"};renderAuth();renderBeta()}
 });
 }
 $("#betaCodeActivateBtn")?.addEventListener("click",activateBetaCode);
@@ -6448,6 +6489,12 @@ $("#loadingRetry")?.addEventListener("click",async()=>{
     openDrawer("account");
     return;
   }
+  if(stage==="offline"&&!cloudSession?.user){
+    idleLifecycle?.continueOffline();
+    await loadingScreen?.hide();
+    openDrawer("account");
+    return;
+  }
   if(idleLifecycle?.isIdleDue()){
     await idleLifecycle.returnFrom("manual-retry",{bypassRetryThrottle:true});
     return;
@@ -6495,7 +6542,15 @@ async function initializeWarBoost(){
   startForegroundRefreshes({refreshTime:true});
   render();renderAuth();renderBeta();
   loadingScreen?.setStage("session");
-  try{await initCloudAuth()}catch{}
+  // Keep normal authenticated bootstrap ordering. Only release the public shell
+  // early if configuration itself is still pending after the splash minimum.
+  const guestTimer=setTimeout(()=>{
+    if(!cloudSession&&cloudInit.status==="loading-config")void loadingScreen?.hide();
+  },3000);
+  try{await initCloudAuth()}catch(error){
+    cloudInit={status:"auth-unreachable",configured:Boolean(cloudDataConfig.url),transport:"direct-supabase-auth-api",error:error?.code||"auth_unreachable"};
+    renderAuth();renderBeta();
+  }finally{clearTimeout(guestTimer)}
   loadingScreen?.setStage("scans");
   let scanRestoreTimer=null;
   await Promise.race([
@@ -6509,9 +6564,8 @@ async function initializeWarBoost(){
     serviceWorkerUpdatePromise,
     new Promise(resolve=>setTimeout(()=>resolve({ok:false,timeout:true}),1600))
   ]);
-  const cloudUnavailable=["config-unreachable","config-missing"].includes(cloudInit?.status)
-    ||Boolean(cloudSession?.access_token&&betaConsentAccepted()&&betaState?.restore_error);
-  if(cloudUnavailable){loadingScreen?.setStage("offline");loadingScreen?.setRetryVisible(true)}
+  const cloudUnavailable=Boolean(cloudSession?.access_token&&betaConsentAccepted()&&betaState?.restore_error);
+  if(cloudUnavailable&&loadingScreen?.isVisible()){loadingScreen?.setStage("offline");loadingScreen?.setRetryVisible(true)}
   else await loadingScreen?.hide();
   idleLifecycle?.start({markReady:true});
 }

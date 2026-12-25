@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import vm from "node:vm";
 import {
   createLoadingScreenController,
   LOADING_ARTWORK_PATH,
@@ -249,7 +250,7 @@ assert.match(app,/persistAcrossReload:false/);
 assert.match(app,/freshLaunch\.start\(\)/);
 assert.doesNotMatch(app,/returnViewController\?\.capture\(\)/);
 assert.match(app,/dataset\.artwork=found\?"available":"missing"/);
-assert.match(app,/onSuspend:\(\)=>\{stopForegroundRefreshes\(\);loadingScreen\?\.show\("resume","cloud"\)\}/);
+assert.match(app,/onSuspend:\(\)=>\{ownerStatisticsMenu\?\.closePanel\(\);stopForegroundRefreshes\(\);loadingScreen\?\.show\("resume","cloud"\)\}/);
 assert.doesNotMatch(app,/onSuspend:[^\n]*closeDrawers/);
 assert.match(app,/finishOperation\(\)/);
 assert.match(index,/loading-screen\.css\?v=warboost-startup-screen-r2/);
@@ -272,4 +273,45 @@ assert.equal(LOADING_ARTWORK_PATH,"/assets/warboost-loading-scene.webp");
 assert.equal(artwork.subarray(0,4).toString("ascii"),"RIFF");
 assert.equal(artwork.subarray(8,12).toString("ascii"),"WEBP");
 
+// Exercise the actual guest startup with deterministic timers and no network.
+for(const failure of ["http","headers","body"]){
+  const timers=new Map(),sessions=[];
+  let calls=0,hidden=false;
+  const ctx=vm.createContext({
+    AbortController,cloud:null,cloudSession:null,cloudInit:{status:"starting"},
+    isNativeWarBoost:false,configureMobileAuth(){},renderAuth(){},renderBeta(){},
+    setTimeout(fn,ms){timers.set(ms,fn);return ms},clearTimeout(ms){timers.delete(ms)},
+    loadingScreen:{hide(){hidden=true}},
+    async fetch(url,{signal,cache}){
+      calls++;
+      assert.equal(url,"/api/cloud-config");assert.equal(cache,"no-store");
+      const stall=()=>new Promise((_,reject)=>signal.addEventListener("abort",()=>reject(signal.reason)));
+      if(calls===1){
+        if(failure==="http")return {ok:false};
+        if(failure==="headers")return stall();
+        return {ok:true,json:stall};
+      }
+      return {ok:true,json:async()=>({configured:true,url:"https://fixture.invalid",key:"synthetic"})};
+    },
+    createWarBoostSupabaseAuthClient:()=>({auth:{getSession:async()=>({data:{session:null}}),onAuthStateChange(){}}}),
+    applySession(session){sessions.push(session)}
+  });
+  vm.runInContext(app.slice(app.indexOf("let cloudInitPromise="),app.indexOf("async function refreshBeta(")),ctx);
+  const start=app.indexOf("const guestTimer=");
+  const boot=vm.runInContext(`(async()=>{${app.slice(start,app.indexOf('loadingScreen?.setStage("scans")',start))}})()`,ctx);
+  await new Promise(resolve=>setImmediate(resolve));
+  if(failure!=="http"){
+    timers.get(3000)();assert.equal(hidden,true);
+    timers.get(8000)();
+  }
+  await boot;
+  assert.equal(ctx.cloudInit.status,"config-unreachable");
+  assert.equal(calls,1);assert.deepEqual(sessions,[]);
+  await Promise.all([ctx.initCloudAuth(),ctx.initCloudAuth()]);
+  assert.equal(ctx.cloudInit.status,"ready");assert.equal(calls,2);
+  assert.deepEqual(sessions,[null]);
+  ctx.cloudSession={user:{id:"fixture"}};ctx.cloudInit.status="config-unreachable";
+  await ctx.initCloudAuth();assert.equal(calls,2);assert.equal(ctx.cloudSession.user.id,"fixture");
+  console.log(`PASS guest ${failure}: single retry, no authenticated session replaced`);
+}
 console.log("WarBoost loading, safe resume, route restoration, artwork slot, and localization: PASS");
