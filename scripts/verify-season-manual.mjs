@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {buildSeasonAdvice} from "../api/advice.js";
-import {translationEntry} from "../i18n.js";
+import {LANGUAGES,translationEntry} from "../i18n.js";
+import {legacySeasonReference} from "../lib/season-legacy-reference.js";
 import {SEASON_MANUAL_LOCALES} from "../lib/season-manual-copy.js";
 import {buildSeasonManualGuidance} from "../lib/season-manual-guidance.js";
 import {SEASON7_ADVANCED_COPY,getSeasonAdviceLocaleCopy} from "../lib/season-advice-copy.js";
@@ -75,6 +76,20 @@ test("existing Season coach uses only the confirmed main squad for the S7 awaken
   });
   assert.match(unconfirmed.mobile_brief.priorities[2],/not reliably confirmed/i);
   assert.doesNotMatch(unconfirmed.mobile_brief.priorities[2],/review Carlie|Carlie.*matching/i);
+});
+
+test("guest startup and S7 support every selector locale, including US English",()=>{
+  const season=save("1001",7,"active",{day:4,profession:"Engineer"});
+  for(const [locale] of LANGUAGES){
+    if(locale==="auto")continue;
+    assert.doesNotThrow(()=>buildSeasonManualGuidance({},locale,{now}),locale);
+    assert.doesNotThrow(()=>buildSeasonManualGuidance(season,locale,{now,state:{season}}),locale);
+  }
+  for(const locale of ["en-US","en_US","en"]){
+    assert.deepEqual(legacySeasonReference(1,locale),legacySeasonReference(1,"en-GB"));
+    assert.deepEqual(getSeasonAdviceLocaleCopy(locale),getSeasonAdviceLocaleCopy("en-GB"));
+    assert.deepEqual(buildSeason7Guidance({season},locale,now),buildSeason7Guidance({season},"en-GB",now));
+  }
 });
 
 test("the existing Season coach carries all 22 localized S7 references without English fallback",()=>{

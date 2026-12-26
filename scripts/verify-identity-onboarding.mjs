@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import vm from "node:vm";
 import {profileIdentity,validPlayerIdentity,identityOnboardingRequired,applyIdentityProfile} from "../lib/identity-onboarding.js";
 import {createIdentityOnboardingService} from "../lib/identity-onboarding-service.js";
 import {LANGUAGES,translator} from "../i18n.js";
@@ -116,6 +117,43 @@ assert.match(api,/service.complete\(String\(user.id\)/,"actor comes from auth, n
 assert.ok(!api.includes("req.body.player_id"));
 assert.equal(fs.readdirSync(new URL("../api/",import.meta.url)).filter(name=>name.endsWith(".js")&&!name.startsWith("_")).length,12);
 const app=fs.readFileSync(new URL("../app.js",import.meta.url),"utf8");
-assert.match(app,/identityOnboardingController\?\.sync\(\)/);
-assert.match(app,/String\(cloudSession\?\.user\?\.id\|\|""\)!==ownerId/,"late result cannot affect a different account");
-console.log("PASS: mandatory identity, validation, partial preservation, canonical authority, duplicate checks, revisions, same-account CAS, isolation, all locales and fallback.");
+// Personal access must not mount the blocking identity dialog. The service above
+// still checks complete identity, authority, ownership and revision on explicit writes.
+assert.doesNotMatch(app,/createIdentityOnboardingController|identityOnboardingController/);
+const gate=app.slice(app.indexOf("function requireBetaAccess()"),app.indexOf("function requireBetaConsent()"));
+for(const profile of [{},{name:"QA Pilot"},{name:"QA Pilot",server_id:"123"}]){
+  const state={player:profile,alliance:{tag:""}};
+  const ctx=vm.createContext({state,betaAccessAllowed:()=>true});
+  vm.runInContext(gate,ctx);
+  assert.equal(ctx.requireBetaAccess(),true);
+  assert.equal(validPlayerIdentity(profileIdentity(state)),false);
+  assert.equal(state.alliance.tag,"");
+  ctx.betaAccessAllowed=()=>false;
+  ctx.openDrawer=()=>{};ctx.setTimeout=()=>{};
+  assert.equal(ctx.requireBetaAccess(),false);
+}
+const joinSource=app.slice(app.indexOf("async function joinPendingAlliance("),app.indexOf("function handleJoinLink("));
+for(const [tag,code,owner,accept,expected] of [
+  ["","TEST","a",true,0],["QAA","","a",true,0],["QAA","TEST","b",true,0],
+  ["QAA","TEST","a",false,0],["QAA","TEST","a",true,1]
+]){
+  let calls=0,cleared=false;
+  const ctx=vm.createContext({state:{player_id:"a",player:identity,alliance:{tag,invite_code:"old"}},
+    cloudSession:{user:{id:"a"},access_token:"fixture"},profileIdentity,validPlayerIdentity,
+    pendingJoinCode:()=>code,clearPendingJoinCode:()=>{cleared=true},window:{confirm:()=>accept},
+    betaAccessAllowed:()=>true,betaConsentAccepted:()=>true,t:key=>key,authHeaders:()=>({}),
+    fetchJsonBounded:async()=>{calls++;return {response:{ok:true},json:{}}}});
+  vm.runInContext(joinSource,ctx);
+  await ctx.joinPendingAlliance(owner);
+  assert.equal(calls,expected);
+  assert.equal(cleared,!accept);
+  if(expected){
+    ctx.fetchJsonBounded=async()=>{
+      ctx.cloudSession.user.id="b";
+      return {response:{ok:true},json:{alliance:{id:"late"}}};
+    };
+    assert.equal(await ctx.joinPendingAlliance(owner),false);
+    assert.equal(ctx.state.alliance.id,undefined,"late join cannot affect a different account");
+  }
+}
+console.log("PASS: optional personal identity, strict alliance identity, partial preservation, canonical authority, duplicate checks, revisions, same-account CAS, isolation, all locales and fallback.");
